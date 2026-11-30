@@ -1,11 +1,11 @@
 {
-  "stage": "test-reviewer",
+  "stage": "test-writer",
   "status": "running",
-  "step": 3,
-  "review": "",
+  "step": 4,
+  "review": "docs/plans/gh-12/reviews/test-reviewer-1.md",
   "rounds": {
     "plan": 1,
-    "test": 1,
+    "test": 2,
     "code": 1,
     "acceptance": 1
   },
