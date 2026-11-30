@@ -19,8 +19,13 @@ switching is a real token exchange and not a UI filter.
 history with infinite scroll, the composer, edit and delete, and the live
 connection with typing indicators.
 
-Nothing else in doc 06 §3's tree exists yet: threads, canvas, presence and
-assets are all later.
+**Designs** — `src/features/canvas/`: the Designs page (`/d`) listing the
+workspace's designs and **New design**, and an open design (`/d/:documentId`) with
+its title renamed in place. Its types are generated from Canvas (`src/types/canvas.ts`).
+There is no canvas yet: the area is empty.
+
+Nothing else in doc 06 §3's tree exists yet: threads, presence and assets are all
+later.
 
 ## Rules worth knowing before you change anything here
 
@@ -88,6 +93,6 @@ must say `import type`.
 
 ## Configuration
 
-`VITE_AUTH_URL` and `VITE_MESSAGING_URL`, both baked in at build time by Vite
+`VITE_AUTH_URL`, `VITE_MESSAGING_URL`, `VITE_ASSET_URL` and `VITE_CANVAS_URL`, all baked in at build time by Vite
 and therefore set as build args in `docker/frontend/Dockerfile`. Everything is
 in `.env.example`.

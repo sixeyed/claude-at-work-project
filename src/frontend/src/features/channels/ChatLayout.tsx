@@ -20,7 +20,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import * as session from '../../lib/auth/session'
 import type { Session } from '../../lib/auth/session'
@@ -263,6 +263,19 @@ export function ChatLayout({ current, children }: Props) {
               userId={current.profile.id}
               onNavigate={closeDrawer}
             />
+            <NavLink
+              to="/d"
+              data-testid="designs-link"
+              onClick={closeDrawer}
+              className={({ isActive }) =>
+                [
+                  'mx-2 mb-2 block rounded px-2 py-1 text-sm',
+                  isActive ? 'bg-accent text-accent-ink' : 'text-ink hover:bg-surface-sunken',
+                ].join(' ')
+              }
+            >
+              Designs
+            </NavLink>
           </nav>
 
           <div className="border-t border-border">

@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `cc60f55a2ccc-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `6857d520d620-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `cc60f55a2ccc-dirty` |
-| Unit | ✅ passed | 2141 | 0 | 0 | `cc60f55a2ccc-dirty` |
-| Integration | ⚪ not run | | | | |
-| End-to-end | ✅ passed | 27 | 0 | 0 | `cc60f55a2ccc-dirty` |
+| Lint | ✅ passed | | | | `6857d520d620-dirty` |
+| Unit | ✅ passed | 2206 | 0 | 0 | `6857d520d620-dirty` |
+| Integration | ✅ passed | 653 | 0 | 0 | `6857d520d620-dirty` |
+| End-to-end | ✅ passed | 28 | 0 | 0 | `6857d520d620-dirty` |
 
 ## Failures
 
@@ -35,6 +35,14 @@ None.
 | Scenario | Result |
 |---|---|
 | On a phone, Ada picks a channel from the drawer, replies in a thread and goes Back | ✅ passed |
+
+### Designs
+
+1 of 1 passed.
+
+| Scenario | Result |
+|---|---|
+| Grace opens the design Ada created and renamed | ✅ passed |
 
 ### Direct messages
 
@@ -146,15 +154,15 @@ None.
 
 | Service | Unit | Integration |
 |---|---|---|
-| asset | ✅ 39 passed | — |
-| auth | ✅ 116 passed | — |
-| canvas | ✅ 2 passed | — |
-| messaging | ✅ 136 passed | — |
-| other | ✅ 943 passed | — |
-| shared | ✅ 94 passed | — |
-| testkit | ✅ 130 passed | — |
-| worker | ✅ 19 passed | — |
-| frontend | ✅ 662 passed | — |
+| asset | ✅ 39 passed | ✅ 34 passed |
+| auth | ✅ 116 passed | ✅ 171 passed |
+| canvas | ✅ 19 passed | ✅ 20 passed |
+| messaging | ✅ 136 passed | ✅ 325 passed |
+| other | ✅ 943 passed | ✅ 54 passed |
+| shared | ✅ 94 passed | ✅ 26 passed |
+| testkit | ✅ 133 passed | ✅ 6 passed |
+| worker | ✅ 19 passed | ✅ 17 passed |
+| frontend | ✅ 707 passed | — |
 
 ## Coverage
 
@@ -164,7 +172,7 @@ Unit tests only.
 |---|---|---|
 | asset | `██████░░░░` 66% | `█████░░░░░` 54% |
 | auth | `██████░░░░` 61% | `██░░░░░░░░` 23% |
-| canvas | `█████████░` 96% | — |
+| canvas | `██████░░░░` 64% | `███░░░░░░░` 31% |
 | contracts | `██████████` 100% | — |
 | messaging | `█████░░░░░` 56% | `███░░░░░░░` 31% |
 | shared | `█████████░` 90% | `███████░░░` 75% |

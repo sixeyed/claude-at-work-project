@@ -548,8 +548,21 @@ op.create_table(
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+- **`rename_document` stamps `updated_at` with `clock_timestamp()`, not `now()`** (plan Task 6 said
+  `now()`). `now()` is the transaction's start, so a rename that waited on the row lock could be stamped
+  earlier than the one it followed. Pinned by `test_any_member_renames_and_it_moves_to_the_top` (later
+  than before) and `test_concurrent_renames…`; no test separates the two clocks.
+- **`createDesign` in `lib/api/canvas.ts` fails on `data === undefined`, not `error !== undefined`**:
+  `POST /documents` declares no error response (no input to refuse), so `openapi-typescript` types
+  `error` as `never`. No test; `tsc` is the check.
+- **Plan review finding 4 (a create in flight across a workspace switch) is guarded**:
+  `DesignsPage` navigates only if the workspace is still the one the press started in (the rule
+  `DirectMessageList` uses). No test pins it.
+- **Plan review finding 3** read as the plan said: `tsc` was red until Task 9, and clean after.
+- **Doc 06's D48 paragraph** names the Designs link and the two new shell screens (finding 5).
+- **No bug found by a first real run** — the by-hand run on Compose was not done (left for the human);
+  the journey ran green first time through `scripts/test.sh e2e`.
+- **`DesignTitle.tsx`** is the title component the file map allowed ("any title component").
 
 ## Not in this plan
 

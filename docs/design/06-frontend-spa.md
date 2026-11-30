@@ -78,8 +78,10 @@ fewer moving parts than configuring a library out of doing the things it exists 
 
 **Corrected 2026-08-16.** There is no `/src/app`: the router and the providers
 are `App.tsx` and `main.tsx` at the root of `/src`, which is small enough not to
-need a folder of its own. `/features/canvas`, `/features/presence`,
-`/features/assets` and `/lib/yjs` are the eventual shape and do not exist yet.
+need a folder of its own. `/features/presence`, `/features/assets` and `/lib/yjs` are the
+eventual shape and do not exist yet. **Updated 2026-11-30:** `/features/canvas` exists as of
+issue gh-12 — the Designs page (`/d`) and an open design (`/d/:documentId`) with its
+in-place rename; the canvas itself (Yjs, toolbar, layers) is not built.
 `/features/threads` exists as of 2026-10-02 (§5.2, *Threads*).
 
 ### Layout below 768px — added 2026-11-23 (register D48)
@@ -96,13 +98,14 @@ Responsive web only: no manifest, no service worker (D20 stays open).
   an ancestor of the route's content, `MessageList`, `MessageComposer` or `ThreadPanel`, so a
   rotation re-renders and never remounts — drafts and scroll positions survive.
 - **The drawer.** `ChatLayout` shows a top bar with ☰ (**Open sidebar**) on every shell screen
-  (`/`, a channel, a DM, `/search`, `/settings`). The sidebar is the same `<aside>` at every
+  (`/`, a channel, a DM, `/search`, `/settings`, `/d`, a design). The sidebar is the same `<aside>` at every
   width; narrow and open it is a modal `role="dialog"` named **Sidebar** over a **Dismiss
   sidebar** backdrop, with `<main>` and the top bar `inert`; narrow and closed it carries
   `hidden`. Opening focuses **Close sidebar**; Tab and Shift+Tab wrap inside; every close
   (Close sidebar, the backdrop, Escape, or a navigation made from the drawer) returns focus to
   ☰. Closing on navigation is an `onNavigate` prop on the channel list, DM list, search box and
-  workspace switcher, plus `CreateChannelDialog`'s `onCreated` — not a location listener, which
+  workspace switcher, the sidebar's **Designs** link (`onClick={closeDrawer}`; `/d` and
+  `/d/:documentId` are shell screens too), plus `CreateChannelDialog`'s `onCreated` — not a location listener, which
   would miss a search resubmitted on `/search` and a workspace switch. A new DM closes the
   drawer once it opens, not at the pick; a refused create leaves it open. It opens on arrival
   whenever the path becomes `/` while narrow (the first load, the return from sign-in, an

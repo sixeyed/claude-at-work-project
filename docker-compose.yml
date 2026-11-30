@@ -243,6 +243,8 @@ services:
       POSTGRES_DSN: ${CANVAS_POSTGRES_DSN}
       REDIS_CACHE_URL: ${REDIS_CACHE_URL}
       REDIS_REALTIME_URL: ${REDIS_REALTIME_URL}
+      # The SPA calls the design routes directly, from another origin.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
     ports:
       - "${CANVAS_PORT}:8000"
     depends_on:

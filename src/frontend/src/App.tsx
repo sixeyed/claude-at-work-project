@@ -5,9 +5,12 @@ import {
   Routes,
   useLocation,
   useNavigate,
+  useParams,
   useSearchParams,
 } from 'react-router-dom'
 
+import { DesignsPage } from './features/canvas/DesignsPage'
+import { DesignView } from './features/canvas/DesignView'
 import { ChannelView } from './features/channels/ChannelView'
 import { ChatLayout } from './features/channels/ChatLayout'
 import { SearchPage } from './features/search/SearchPage'
@@ -143,6 +146,31 @@ function SearchRoute() {
   )
 }
 
+function DesignsRoute() {
+  const state = useSession()
+  if (state.status !== 'signedIn') return null
+  return (
+    <DesignsPage
+      accessToken={state.session.accessToken}
+      workspaceId={state.session.activeWorkspaceId}
+    />
+  )
+}
+
+function DesignRoute() {
+  const state = useSession()
+  const { documentId } = useParams()
+  if (state.status !== 'signedIn') return null
+  return (
+    // Keyed by the design, so an open editor never carries from one design to another.
+    <DesignView
+      key={documentId}
+      accessToken={state.session.accessToken}
+      workspaceId={state.session.activeWorkspaceId}
+    />
+  )
+}
+
 function SettingsRoute() {
   const state = useSession()
   if (state.status !== 'signedIn') return null
@@ -177,6 +205,22 @@ export function App() {
         element={
           <Protected>
             <SearchRoute />
+          </Protected>
+        }
+      />
+      <Route
+        path="/d"
+        element={
+          <Protected>
+            <DesignsRoute />
+          </Protected>
+        }
+      />
+      <Route
+        path="/d/:documentId"
+        element={
+          <Protected>
+            <DesignRoute />
           </Protected>
         }
       />
