@@ -5,3 +5,4 @@
 07 code-writer: cd /home/runner/work/claude-at-work-project/caw-gh-12/src/services; for f in asset/asset/db.py asset/asset/migrations.py asset/asset/migrate.py asset/asset/al …
 07 code-writer: uv run python -m canvas.openapi > src/frontend/openapi/canvas.json && wc -l src/frontend/openapi/canvas.json
 08 code-reviewer: uv run python -m canvas.openapi | diff - src/frontend/openapi/canvas.json && echo same
+09 acceptance-reviewer: scripts/smoke.sh --out build/acceptance/standard > build/acceptance/standard.log 2>&1; tail -20 build/acceptance/standard.log
