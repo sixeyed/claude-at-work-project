@@ -47,11 +47,15 @@ jobs:
           KEY: gh-${{ github.event.issue.number }}
           SENDER: ${{ github.event.sender.login }}
           STUB: ${{ vars.DELIVER_STUB == '1' }}
+        # bash, not the default `bash -e`: pipefail, so a failed trigger fails through `tee`.
+        shell: bash
         run: |
           args=(trigger "$KEY" --sender "$SENDER")
           [ "$STUB" != true ] || args+=(--stub)
+          # The backend comes from DELIVERY_URL: an explicit --backend would make the CLI
+          # ignore it, since it takes the two as a pair from one source.
           # Only the delivery package: none of the services' dependencies.
-          uv run --quiet --frozen --package collabhub-delivery delivery --backend github "${args[@]}" | tee "$RUNNER_TEMP/trigger.txt"
+          uv run --quiet --frozen --package collabhub-delivery delivery "${args[@]}" | tee "$RUNNER_TEMP/trigger.txt"
           {
               echo "## $(cat "$RUNNER_TEMP/trigger.txt")"
               [ "$STUB" != true ] || { echo; echo "A stub run: the repo variable DELIVER_STUB is 1."; }
