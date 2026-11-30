@@ -223,6 +223,17 @@ async def test_a_rename_in_another_workspace_is_404_and_changes_nothing(
     assert allowed.status_code == 200
 
 
+async def test_renaming_a_missing_or_malformed_id_is_the_same_404(client, ada):
+    own = await create(client, ada)
+    assert (await rename(client, ada, own["id"], "Fine")).status_code == 200
+
+    for missing in (str(uuid7()), "not-a-uuid"):
+        refused = await rename(client, ada, missing, "Valid name")
+        assert refused.status_code == 404
+        assert refused.headers["content-type"].startswith(PROBLEM)
+        assert refused.json()["detail"] == NOT_FOUND
+
+
 async def test_any_member_renames_and_it_moves_to_the_top(client, ada, grace, tokens):
     a, _b, _c = [await create(client, ada) for _ in range(3)]
 

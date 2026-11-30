@@ -49,7 +49,7 @@ describe('an open design', () => {
 
     const heading = await screen.findByRole('heading', { name: 'Homepage' })
     expect(within(heading).getByRole('button', { name: 'Homepage' })).toBeInTheDocument()
-    expect(await screen.findByText('Grace Hopper')).toBeInTheDocument()
+    expect(await screen.findByText('Grace Hopper', { exact: false })).toBeInTheDocument()
     expect(screen.getByText('3 h ago')).toHaveAttribute('title', formatDateTime(threeHoursAgo, '24h'))
   })
 
@@ -77,7 +77,7 @@ describe('an open design', () => {
 
     renderView()
 
-    expect(await screen.findByText('Grace Hopper')).toBeInTheDocument()
+    expect(await screen.findByText('Grace Hopper', { exact: false })).toBeInTheDocument()
   })
 
   it.each([

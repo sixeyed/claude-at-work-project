@@ -81,7 +81,10 @@ describe('renaming a design', () => {
     await user.keyboard('{Enter}')
     await waitFor(() => expect(patches()).toHaveLength(1))
 
-    expect(screen.queryByRole('heading', { name: 'Homepage' })).not.toBeInTheDocument()
+    // The title's own control: an optimistic build closes the editor and shows this button.
+    // (Not the heading — a heading holding the input takes its value as its name.)
+    expect(screen.queryByRole('button', { name: 'Homepage' })).not.toBeInTheDocument()
+    expect(input).toBeInTheDocument()
     expect(input).toHaveAttribute('readonly')
     expect(input).toHaveValue('Homepage')
     expect(sent()).toEqual(['Homepage'])
