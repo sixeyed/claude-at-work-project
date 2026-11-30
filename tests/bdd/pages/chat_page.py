@@ -167,6 +167,44 @@ class ChatPage:
         self.page.goto(self.base_url)
         self.page.wait_for_load_state("networkidle")
 
+    # --- designs ----------------------------------------------------------
+
+    def _go_to_designs(self) -> None:
+        """Click Designs in the sidebar and wait for the page."""
+        self._ensure_drawer_open()
+        self._press(self.page.get_by_test_id("designs-link"))
+        expect(self.page.get_by_test_id("designs-page")).to_be_visible()
+
+    def create_design(self) -> None:
+        """From the Designs page, press New design and wait to be on the new design."""
+        self._go_to_designs()
+        self._press(self.page.get_by_test_id("new-design"))
+        expect(self.page.get_by_test_id("design-view")).to_be_visible()
+
+    def rename_design(self, name: str) -> None:
+        """Click the title, type a name and press Enter; wait for the input to close.
+
+        The input closes only when the server's answer has arrived, so afterwards the
+        title is the saved name, not the optimistic one.
+        """
+        self._press(self.page.get_by_test_id("design-title"))
+        field = self.page.get_by_test_id("design-title-input")
+        expect(field).to_be_visible()
+        field.fill(name)
+        field.press("Enter")
+        expect(field).to_have_count(0)
+
+    def open_design_from_list(self, name: str) -> None:
+        """Open a design from the Designs page by its name, and wait for it."""
+        self._go_to_designs()
+        row = self.page.locator(f'[data-testid="design-row"][data-design-name="{name}"]').first
+        self._press(row)
+        expect(self.page.get_by_test_id("design-view")).to_be_visible()
+
+    def has_design_title(self, name: str) -> bool:
+        """Whether the open design is titled `name`, waiting for it to be."""
+        return _holds(lambda: expect(self.page.get_by_test_id("design-title")).to_have_text(name))
+
     # --- session ----------------------------------------------------------
 
     def sign_out(self) -> None:

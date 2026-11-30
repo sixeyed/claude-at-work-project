@@ -10,6 +10,10 @@ import type { Attachment, Channel, Message, MessagePage, ThreadPage } from '../l
 import type { WorkspaceMember } from '../lib/auth/api'
 import type { Session } from '../lib/auth/session'
 import type { Chip } from '../stores/attachments'
+import type { components as CanvasComponents } from '../types/canvas'
+
+type Design = CanvasComponents['schemas']['DocumentResponse']
+type DesignPage = CanvasComponents['schemas']['DocumentPage']
 
 const AT = '2026-09-15T09:00:00Z'
 
@@ -127,6 +131,24 @@ export function aWorkspaceMember(
     role: overrides.role ?? 'member',
     joinedAt: AT,
   }
+}
+
+/** A design as `DocumentResponse` carries it. Pass an `id` where a test holds two. */
+export function aDesign(overrides: Partial<Design> = {}): Design {
+  return {
+    id: '0199a000-0000-7000-8000-0000000000d1',
+    name: 'Untitled design',
+    ownerId: 'user-ada',
+    createdAt: AT,
+    updatedAt: AT,
+    myRole: 'owner',
+    ...overrides,
+  }
+}
+
+/** One page of designs, in the order the server sends them. */
+export function aDesignPage(items: Design[], nextCursor: string | null = null): DesignPage {
+  return { items, nextCursor }
 }
 
 export function aSession(overrides: Partial<Session> = {}): Session {
