@@ -147,6 +147,8 @@ describe('the header strip', () => {
     join(ALAN, 'n1')
     for (const [index, other] of others.entries()) join(other.id, `c${index}`)
 
+    // Names come from the directory: wait for one before reading the strip.
+    await screen.findByRole('listitem', { name: 'Person p2' })
     const more = await screen.findByRole('listitem', { name: '2 more' })
 
     expect(more).toHaveTextContent('+2')

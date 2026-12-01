@@ -297,9 +297,11 @@ async def test_a_disconnect_tells_each_joined_design_once(
     in_a = await joined(yclient, canvas_url, ada, design_a)
     in_b = await joined(yclient, canvas_url, hopper, design_b)
 
+    # `sid` is None once the client has closed, so the expectation is built first.
+    left = peer_event("peer_left", tokens.GRACE, leaver)
+    assert left[1][0]["connectionId"]
     await leaver.close()
 
-    left = peer_event("peer_left", tokens.GRACE, leaver)
     assert await in_a.next_presence() == left
     assert await in_b.next_presence() == left
     newcomer = await yclient(canvas_url, grace)
@@ -334,8 +336,10 @@ async def test_presence_crosses_pods(
         assert await awareness(remote, 5) == expected
         assert await awareness(local, 5) == expected
         await sender.presence_silent(1, only=AWARENESS)
+        gone = peer_event("peer_left", tokens.GRACE, remote)  # before close: sid is then None
+        assert gone[1][0]["connectionId"]
         await remote.close()
-        assert await sender.next_presence(5) == peer_event("peer_left", tokens.GRACE, remote)
+        assert await sender.next_presence(5) == gone
 
 
 async def test_presence_stores_nothing(

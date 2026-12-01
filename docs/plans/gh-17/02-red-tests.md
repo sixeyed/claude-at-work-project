@@ -61,6 +61,11 @@ Testids the page objects need, from the plan: `remote-cursor` (exact name text),
 - *Code-reviewer items* (no `@acked`, re-render cost, `useWorkspaceMembers` in the cursor component): the last is pinned by the `scriptDirectory`-style test (`peer who joined after the directory loaded`), which fails if the component naming cursors does not report unknown ids. The other two are not testable here.
 - Plan-reviewer-1's findings were folded into the round-2 plan and are tested as listed there (heard-before-ack ×2, `selectedAt`, fixed heartbeat clock, `skip_sid` on leave/disconnect).
 
+## Review responses (round 2, to test-reviewer-1)
+1. **Fixed.** `test_a_disconnect_tells_each_joined_design_once` and `test_presence_crosses_pods` build the `peer_left` expectation (and assert its `connectionId` is non-empty) *before* `close()`, since `sid` is `None` afterwards. Still red at the first positive read (`TimeoutError`); all 18 integration tests fail as before. The reviewer's sketch verified the build that passes them.
+2. **Fixed.** The seven-person test awaits the named item `Person p2` (directory loaded) before `2 more` and the name list. Red unchanged (load failure: `./PresenceBar` missing).
+3. **Left for a later stage** (minor): cursor colour is not pinned; the plan leaves the cursor DOM open. Code-reviewer to check it uses `colourFor(userId)`.
+
 ## For the code-writer
 - **Initial send.** The tests assume `setJoined(true)` sends the state once, and do not assume it opens a throttle window (the throttle tests wait 100 ms after it before timing moves).
 - **`selectedAt`** is a counter shared across connections, starting at 1 for the first change; 0 means "never selected". `firstSeen` must be strictly increasing per new connection even when `Date` does not move.
