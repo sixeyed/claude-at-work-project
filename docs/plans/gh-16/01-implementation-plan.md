@@ -19,8 +19,7 @@ function or a DOM component, so it is testable below the browser.
 pytest + testcontainers · React 19, `yjs`, `konva` + `react-konva`, TanStack Query, Vitest ·
 pytest-bdd + Playwright · Helm.
 
-**Issue:** `docs/plans/gh-16/00-issue.md` — read it first. This plan argues from it and does not
-repeat it.
+**Issue:** `docs/plans/gh-16/00-issue.md` — read it first; this plan does not repeat it.
 
 **Worktree:** `/home/runner/work/claude-at-work-project/caw-gh-16`, branch `feature/gh-16`, from
 `main` at `31c3e75` (gh-12 merged: `documents`, `/d/:documentId`, Canvas's Alembic and OpenAPI).
@@ -45,16 +44,16 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 7 | How "1 MB" is counted — **assumed** | `MAX_UPDATE_BYTES = 1_048_576`; an update of exactly that is accepted, one byte more refused | The issue says "1 MB". A binary MiB is how the other byte limits here are written (`CANVAS_MAX_DOC_BYTES` = 25 MiB). Changing to 1,000,000 is one constant and two test literals |
 | 8 | The refusal's status | `413`, detail `"That change is too large."` | The issue leaves it to the plan. 413 is what a REST upload of the same would get; 400 would say the bytes were malformed, which is decision 9's case |
 | 9 | A payload that isn't a Yjs update | `400` `"That is not a Yjs update."`, nothing stored or relayed — checked by decoding it into a throwaway `pycrdt.Doc` | Not in the issue. One undecodable row in the log would make every later fold, and so every join, fail for that design forever. The alternative (store anything) is a durability bug |
-| 10 | engine.io frame limit | `max_http_buffer_size = 2 * MAX_UPDATE_BYTES` on the server | engine.io's default is 1,000,000 bytes and it **closes the socket** on a bigger frame (`engineio/async_socket.py:153-159`, `base_server.py:36`). Left alone, an update between 1,000,000 and 1 MiB would drop the connection, and a too-large one would never reach the handler to be refused — the client would reconnect and resend it forever |
+| 10 | An update too large for any frame | Two parts. **The provider never sends bytes over `MAX_UPDATE_BYTES`** — a merged window or a handshake diff over it is dropped unsent and treated exactly as a 413 ack (`onRefused`: reset, rejoin, notice). **The server** sets `max_http_buffer_size = 2 * MAX_UPDATE_BYTES`, so every update the provider may send, with its framing, reaches the handler | engine.io **closes the socket** on a frame over its limit, before any handler runs (`engineio/async_socket.py:155-158, 242-263`; default 1,000,000 at `base_server.py:36`). Raising the limit only moves that cliff: a 3 MB paste would drop the socket, the handshake would resend it, forever. With the client check, the SPA never reaches the cliff at any size. The limit is written twice (`canvas.rules` and `canvasSync.ts`): the server's is the rule, the client's a pre-check to keep the socket; both are tested on the same boundary and doc 03 §3.2 names the number. A non-SPA client sending over 2 MiB is still disconnected — that is engine.io's answer, not a loop, since nothing resends it |
 | 11 | How `seq` is allocated | `seq bigint GENERATED ALWAYS AS IDENTITY`, one sequence for all designs; PK `(document_id, seq)` as doc 03 §4 | `max(seq)+1` races between pods, or needs the document lock on every append. Yjs updates commute, so a gap or a commit out of `seq` order is harmless |
-| 12 | How the fold is locked | `SELECT … FROM documents WHERE id = … FOR UPDATE` in the fold's transaction; delete **exactly the seqs read** (`seq = ANY(:seqs)`); `updated_at = clock_timestamp()` | The issue offers a row or an advisory lock. The row lock is the one `rename_document` already serializes on. Appends take no lock, so they never wait for a fold |
-| 13 | When the 200-row fold runs | Inline in `sync_update`, **after** the relay and before the ack | Peers never wait for it; only the sender's ack does, once per 200 updates. A background task would make "the second finds nothing" untestable without sleeps |
+| 12 | How the fold is locked | `SELECT … FROM documents WHERE id = … FOR NO KEY UPDATE` — SQLAlchemy `.with_for_update(key_share=True)` (`sqlalchemy/dialects/postgresql/base.py:2181-2182`) — in the fold's transaction; delete **exactly the seqs read** (`seq = ANY(:seqs)`); `updated_at = clock_timestamp()` | The issue offers a row or an advisory lock. An append's FK check takes `FOR KEY SHARE` on the `documents` row, which `FOR UPDATE` blocks and `FOR NO KEY UPDATE` does not. So folds serialize with each other (and with `rename_document`'s `UPDATE`, which takes the same lock), and **appends never wait for a fold**. `FOR UPDATE` would hold every sender's ack behind any fold of that design |
+| 13 | When the 200-row fold runs | Inline in `sync_update`, **after** the relay and before the ack | Peers never wait for it; only the sender's ack does, once per 200 updates. A background task would make "the second finds nothing" untestable without sleeps. A fold that raises after the append committed gives the sender a 500 ack for a stored update; the SPA acts only on 413, so that is harmless — the handler's comment says so |
 | 14 | Order inside `join_document` | authorize → enter `doc:` and `presence:` → fold if the log has rows → read state → emit `sync_step1` → return the ack | python-socketio sends an ack when the handler returns, so `sync_step1` reaches the client **before** the ack (see Corrections). The provider never depends on that order |
 | 15 | Sending only to joined rooms | `sync_step1`/`sync_update` from a connection not in `doc:{id}` get the same 404 as a foreign design | Otherwise any connection could write to any design id it guessed (Conventions §5.4) |
 | 16 | Socket ack helpers | `_acked`, `_ok`, `_problem`, `_token_from` move from `messaging/realtime.py` to a new `shared/realtime.py`; Messaging keeps its private names as imports | A rule a family shares lives in one function. The alternative, a copy in Canvas, drifts. `realtime_writes.py` imports them from `messaging.realtime` and needs no change |
 | 17 | The canvas socket's lifetime | Opened by the open design (`useCanvasDoc`), keyed on the access token; closed on leaving `/d/:id` | Doc 06 §5.1 says "created lazily". A socket in `ChatLayout` would sit open on every chat screen for nothing |
-| 18 | When the provider sends local edits | Only after the join ack, at most one `sync_update` per 50 ms: the first local update opens a 50 ms window, and `Y.mergeUpdates` of everything in it is sent when the window closes. A disconnect drops the window; the handshake's diff resends it | The issue's timing. Not waiting for acks, and resending by state vector, is the issue's rule |
-| 19 | When the handshake sends a diff | Always, unless `Y.decodeUpdate(diff)` has no structs **and** an empty delete set | A deletion advances no state vector, so comparing vectors would lose an offline delete |
+| 18 | When the provider sends local edits | Every local update, at any time, goes into `pending`. The first update in an empty `pending` opens a 50 ms window; when it closes, `Y.mergeUpdates(pending)` is sent **if joined**. A window that closes before the join ack keeps `pending`, and the ack sends it at once. A disconnect clears `pending` (the handshake's diff covers it) | The issue's timing. The server emits `sync_step1` before its ack (Correction 2), so the client's diff is computed before the ack: an edit between the two is in no diff, and a rule of "drop until joined" would lose it. An edit both in a diff and in `pending` is sent twice; Yjs ignores the duplicate |
+| 19 | When the handshake sends a diff | Always, unless `Y.decodeUpdate(diff)` has no structs **and** an empty delete set | A deletion advances no state vector, so comparing vectors would lose an offline delete. Once a doc holds any delete, every handshake therefore sends a `sync_update` and appends a row — harmless (idempotent; folded on the next join); the provider's header says so |
 | 20 | A rect or ellipse being drawn — **assumed** | Held as a `draft` box in the editor and written as one `createShape` on pointer-up; under 2 canvas units in either dimension creates nothing | Req 1's Escape cancels the shape, which is simplest when nothing was written yet. The draft is a gesture, not document content (Req 3). Writing on pointer-down would put half-drawn shapes on every screen |
 | 21 | Placing text — **assumed** | A click opens the text box; the shape is created by the commit (Enter or blur) if the text is non-empty; Escape cancels. Editing an existing text to empty keeps the shape with `""` | Req 4 writes text once, so creation is that write too. Deleting an emptied shape would be a second, silent delete. One branch to change either way |
 | 22 | Text box keys — **assumed** | Enter commits, so text is one line; Escape cancels the edit | Req 4 names Enter as a commit. Shift+Enter for a newline is one branch to add |
@@ -62,7 +61,9 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 24 | `z` for a new shape — **assumed** | One above the highest `z` of **every** entry in `shapes`, unknown types included; `0` in an empty doc | Req 3 leaves unknown shapes untouched; counting them keeps a newer client's shape from being painted over by accident |
 | 25 | "First 30 characters" — **assumed** | 30 code points (`Array.from`), as `canvas.rules.NAME_MAX` counts | An emoji is one character to a user. UTF-16 units would split it |
 | 26 | Palette and defaults | Ink `#1e1e1e`, Grey `#868e96`, Red `#e03131`, Orange `#f08c00`, Yellow `#fcc419`, Green `#2f9e44`, Blue `#1971c2`, Violet `#9c36b5`. New rect/ellipse fill Blue, text fill Ink, stroke Ink, rotation 0; a new text box is 200 × 24 | The issue leaves the colours to the plan |
-| 27 | Offline banner and notice — **assumed** | The banner shows while `status` is `disconnected` (not while first connecting). The too-large notice stays until its **Dismiss** button | The issue gives the texts, not their lifetimes. Either is one condition |
+| 27 | Offline banner and notice — **assumed** | The banner shows while `status` is `disconnected` (not while first connecting). The too-large notice stays until its **Dismiss** button. A refusal clears `joinedDocumentId` until the fresh doc's join is acked | The issue gives the texts, not their lifetimes. Either is one condition |
+| 31 | Where editing keys are heard — **assumed** | A `keydown` listener on `document`, added by `DesignEditor` while mounted; `inField` is true when the event target is an `input`, `textarea`, `select` or `contenteditable` anywhere on the page | Konva's container is a plain `<div>`: after a click on the canvas focus stays on `body`, so a listener on the editor root never hears Delete or Escape. The alternative, a focusable root that grabs focus on stage pointer-down, steals focus from the title field mid-rename. One effect either way |
+| 32 | Canvas's CORS list in the chart | The Canvas ConfigMap sets `CORS_ALLOWED_ORIGINS` to `[origin]`, exactly as Messaging's | Conventions §6 and ADR 261015: Traefik reports `X-Forwarded-Proto: http`/`ws` behind https, so an empty list makes engine.io rebuild `http://host` and refuse the browser's `https://` origin. Canvas's REST never needed it; its socket does |
 | 28 | How Vitest meets Konva | Never. `CanvasStage.tsx` is the only importer of `konva`/`react-konva`, and `src/test/setup.ts` mocks it for every test with a stub that records its props; Konva itself is proven by the journey | The issue leaves it to the plan. jsdom has no canvas, and a canvas mock would test the mock |
 | 29 | Shape ids | A 15-line `uuidv7()` in `src/lib/uuid7.ts` | The issue says UUID v7. `crypto.randomUUID()` is v4, and a dependency for one function is more to pin than to write |
 | 30 | The register | D10, D11, D21 → 🟢; **D50** new, 🟢; ADRs for D11 and D50 | As the issue's *Record*, renumbered |
@@ -74,9 +75,8 @@ nearest: nothing indexes, exports or renders a design server-side; `pycrdt` only
 
 1. **D47 is taken** — gh-8's message-actions menu. The socket-path entry is **D50**, the next free ID.
    Every "D47" in the issue's *Decided already* and *Record* means D50 here.
-2. **`sync_step1` arrives before the join ack**, not after it as *Timing* draws (`t2`). The ack is the
-   handler's return value, and the handler emits `sync_step1` before it returns. The gap rule still
-   holds, because the rooms are entered before either (decision 14).
+2. **`sync_step1` arrives before the join ack**, not after it as *Timing* draws (`t2`): the ack is the
+   handler's return value. The gap rule holds (rooms entered first, decision 14); decision 18 covers the client.
 3. **`charts/collabhub/values.yaml` already runs Canvas at 2 replicas.** Only `values-k3d.yaml` (1) changes.
 
 ## Test approach — recommendation to the test pair
@@ -102,11 +102,12 @@ from a browser folds in `pycrdt` and comes back after a reload, and a dropped ne
 journey — the journey drives one drag and the palette, not a move or a resize; those are proven as
 the operations Konva's callbacks call. That `yjs` and `pycrdt` share the v1 format is proven only by
 the journey's reload (a browser's updates folded by `pycrdt` and served back); the integration tests
-use `pycrdt` clients on both ends. The Compose ping override and the `.env.example` lines are config,
+use `pycrdt` clients on both ends. `connectCanvas`'s URL, `path` and transports (the module is mocked
+in every Vitest test) — proven by the journey. That engine.io disconnects a non-SPA client's frame
+over 2 MiB (decision 10) is engine.io's behaviour, not tested. The Compose ping override and the `.env.example` lines are config,
 read by the reviewer.
 
-**Baseline**, from `docs/test-report.md` at `6857d520d620-dirty`: unit 2206 passed, integration 653,
-end-to-end 28. Expected counts are "N or more".
+**Baseline** (`docs/test-report.md` at `6857d520d620-dirty`): unit 2206, integration 653, e2e 28 — "N or more".
 
 **Dependencies are GREEN's** (Task 6): the test-writer may not change `package.json`, `uv.lock` or a
 `pyproject.toml`. So `yjs` and `pycrdt` are absent at red, and every new file that needs them fails to
@@ -119,6 +120,7 @@ load. That is the right red only for **new** files; no existing file imports eit
   "No such design."}}` — never a 403 (CH004).
 - `verify_user_token(…, sensitive=False)`: the canvas socket is not in Conventions §5.2's set.
 - **Append, commit, relay, then ack.** WebSocket only (D30). Backplane on R2 with `channel="canvas"`.
+  The chart gives Canvas the explicit `CORS_ALLOWED_ORIGINS` (decision 32); Compose already does.
 - `document_state` and `document_updates` reference `documents` (same database); no soft delete on
   either. `update` is a reserved word in Postgres: raw SQL in tests quotes it (`"update"`).
 - New env vars `CANVAS_SOCKET_PING_INTERVAL_SECONDS` (25) and `CANVAS_SOCKET_PING_TIMEOUT_SECONDS`
@@ -149,15 +151,13 @@ Paths shortened from `src/services/canvas/`, `src/frontend/src/` and `features/c
 | `canvas/canvas/settings.py` | modify | ping settings in, interval out | 6 |
 | `canvas/canvas/rules.py` · `crdt.py` · `updates.py` · `models.py` · `alembic/versions/0002_document_log.py` | modify · create · create · modify · create | rules, fold, store, tables | 7 |
 | `canvas/canvas/realtime.py` · `main.py` · `docker/canvas/Dockerfile` | create · modify · modify | the namespace; `build_asgi_app`; CMD | 8 |
-| `charts/collabhub/templates/ingress.yaml` · `values.yaml` · `values-k3d.yaml` · `templates/canvas/networkpolicy.yaml` (comment) · `docker-compose.test.yml` · `.env.example` | modify | reachable | 9 |
+| `charts/collabhub/templates/ingress.yaml` · `values.yaml` · `values-k3d.yaml` · `templates/canvas/configmap.yaml` (CORS) · `templates/canvas/networkpolicy.yaml` (comment) · `docker-compose.test.yml` · `.env.example` | modify | reachable | 9 |
 | `lib/uuid7.ts`, `lib/realtime/socket.ts`, `lib/config.ts` (comment), `shapes.ts`, `useShapes.ts`, `view.ts`, `keys.ts`, `stageProps.ts`, `canvasSync.ts`, `useCanvasDoc.ts` | create (socket, config modify) | the SPA's rules and sync | 10 |
 | `DesignEditor.tsx`, `Toolbar.tsx`, `FillPalette.tsx`, `LayersPanel.tsx`, `TextEditor.tsx`, `CanvasStage.tsx`, `DesignView.tsx` | create ×6 · modify | the editor | 11 |
 | doc 03, doc 06, conventions §6, register, two ADRs, `ch06/gherkin/00-scenario-vocabulary.md` | modify · create | the record | 12 |
 
-Deliberately unchanged: `tests/bdd/conftest.py` and the integration `TABLES` — both `TRUNCATE
-documents … CASCADE`, which reaches both new tables. No OpenAPI change (no REST route changes), so no
-regeneration. `charts/collabhub/templates/canvas/networkpolicy.yaml` already allows R2 egress and the
-ingress controller; only its comment changes.
+Unchanged: `tests/bdd/conftest.py` and the integration `TABLES` (`TRUNCATE documents … CASCADE` reaches
+both new tables); OpenAPI (no REST change); the NetworkPolicy's rules (R2 egress and ingress allowed).
 
 ## How this plan runs
 
@@ -167,9 +167,6 @@ ingress controller; only its comment changes.
 | GREEN — Canvas | 6–9 | code-writer | Tasks 1–2 pass |
 | GREEN — SPA | 10–11 | code-writer | Tasks 3–4 pass; `tsc` clean |
 | Finish | 12–13 | code-writer | the record; verification, where the journey first runs |
-
-One red phase: the SPA's tests type against `stageProps.ts` and `shapes.ts` interfaces given below,
-not a generated contract.
 
 ---
 
@@ -227,7 +224,7 @@ server → client:  sync_step1(bytes) · sync_step2(bytes) · update(bytes)
 **Store** — `canvas.updates`: `append_update(session, document_id, update) -> int` (commits, returns
 `seq`); `log_size(session, document_id) -> int`; `load_state(session, document_id) -> tuple[bytes |
 None, list[bytes]]` (snapshot, log in `seq` order); `lock_and_read(session, document_id) ->
-tuple[bytes | None, list[LogRow]]` (`FOR UPDATE` on the live `documents` row, no commit);
+tuple[bytes | None, list[LogRow]]` (`FOR NO KEY UPDATE` on the live `documents` row, decision 12; no commit);
 `write_fold(session, document_id, folded, seqs) -> None` (upserts `document_state`, `update_seq +=
 len(seqs)`, deletes exactly `seqs`, sets `documents.updated_at = clock_timestamp()`; no commit);
 `fold_document(session, document_id) -> bool` (the three in one transaction; `False` and no write when
@@ -271,7 +268,7 @@ inside the test for the store-level ones.
 | `test_the_log_folds_at_the_threshold` | `serve_canvas(canvas_snapshot_every_updates=3)`: after 2 acks, 2 rows and no state; after the 3rd, no rows, a state, `update_seq == 3` |
 | `test_a_join_folds_a_log` · `test_a_join_with_no_log_changes_nothing` | Req 10; `updated_at` moves on the first, not on the second |
 | `test_an_append_does_not_touch_updated_at` | `updated_at` unchanged by 2 acked updates |
-| `test_an_update_appended_during_a_fold_is_kept_for_the_next` | `lock_and_read` in session 1 reads rows 1–3; session 2 appends row 4 and commits; `write_fold` + commit; row 4 remains, the state holds 1–3 and not 4; a later `fold_document` takes 4. A delete-all build loses row 4 |
+| `test_an_update_appended_during_a_fold_is_kept_for_the_next` | `lock_and_read` in session 1 reads rows 1–3; session 2's `append_update` of row 4, wrapped in `asyncio.wait_for(…, 5)`, commits **while session 1 still holds its lock**; `write_fold` + commit; row 4 remains, the state holds 1–3 and not 4; a later `fold_document` takes 4. A delete-all build loses row 4; a `FOR UPDATE` build fails on the `TimeoutError` (the append's FK check waits for the lock) instead of hanging |
 | `test_two_folds_at_once_fold_once` | `asyncio.gather` of two `fold_document` on separate sessions → `{True, False}`, `update_seq == 3`, log empty |
 | `test_a_fold_moves_the_design_up_the_list` | A made before B; edit A, join A (fold); `GET /api/v1/documents` lists A first |
 
@@ -284,7 +281,10 @@ relation `document_updates` does not exist.
 `test_the_ingress_routes_the_canvas_socket` — exactly one `/canvas/socket.io` Prefix path to
 `collabhub-canvas`, and `/socket.io` still Messaging's. Add `test_k3d_runs_two_canvas_pods`
 (`templates/canvas/deployment.yaml`, `replicas == 2`) and `test_the_canvas_ping_is_configured`
-(ConfigMap has both ping keys, no `CANVAS_SNAPSHOT_INTERVAL_SECONDS`). Red: `AssertionError` on each.
+(ConfigMap has both ping keys, no `CANVAS_SNAPSHOT_INTERVAL_SECONDS`), and
+`test_the_canvas_socket_checks_the_configured_origin` (decision 32: the ConfigMap's
+`CORS_ALLOWED_ORIGINS == '["http://a.localhost"]'`, the `origin` `_render` already sets; an empty
+list, the deployed failure, fails it too). Red: `AssertionError` on each, `KeyError: 'CORS_ALLOWED_ORIGINS'` on the last.
 
 ## Task 3: The SPA's rules and sync (RED)
 
@@ -320,6 +320,8 @@ export function toCanvasPoint(view: View, screen: Point): Point
 export function keyAction(key: string, s: { drawing: boolean; selectedId: string | null; inField: boolean }): 'delete' | 'cancel-draw' | null
 // canvasSync.ts
 export const SEND_INTERVAL_MS = 50
+export const MAX_UPDATE_BYTES = 1_048_576                       // = canvas.rules.MAX_UPDATE_BYTES (decision 10)
+export function tooLarge(bytes: Uint8Array): boolean            // byteLength > MAX_UPDATE_BYTES
 export interface SyncEvents { onJoined(role: 'owner' | 'editor'): void; onRefused(): void }
 export class CanvasSync { constructor(socket: Socket, documentId: string, doc: Y.Doc, events: SyncEvents); destroy(): void }
 // useCanvasDoc.ts
@@ -350,8 +352,8 @@ or of `yjs`, both GREEN's (Tasks 6, 10). `uuid7.test.ts` imports neither.
 | `shapes.test.ts` | `createShape` writes every schema field (rotation 0, decision 26's defaults), a v7 id, in **one** transaction (count `afterTransaction`); `z` is 0 in an empty doc and max+1 over gaps (`0, 5 → 6`) **including an unknown `type: 'star'` entry**; `readShapes` skips the unknown entry, and every op leaves it byte-for-byte; paint order by `z` then id — two shapes with equal `z` whose ids sort opposite to insertion; `layerOrder` is its reverse; `layerLabel` at 29, 30 and 31 characters and with an emoji at position 30; `boxFromDrag` up-left normalises, 1.9 units is `null`, 2 is a box; `normaliseTransform` with `scaleX 2, scaleY 0.5` and a negative scale; ops on a missing id write nothing; **with two docs exchanging updates:** a move concurrent with a delete ends deleted on both (fails a `moveShape` that re-sets the shape's map), two concurrent moves converge, two concurrent `setText`s converge to one value |
 | `view.test.ts` | pan subtracts both deltas; ctrl and meta each zoom in and out; 0.25 and 4 hold against further zoom, both directions; the canvas point under the pointer is the same before and after a zoom; `toCanvasPoint` inverts the transform at scale ≠ 1 and offset ≠ 0 |
 | `keys.test.ts` | Delete and Backspace with a selection → `delete`; each with `inField` → `null`; with no selection → `null`; Escape while drawing → `cancel-draw`, not drawing → `null`; another key → `null` |
-| `canvasSync.test.ts` (`FakeSocket`, real `Y.Doc`, `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`) | on `connect` emits `join_document(id)`; `onJoined('editor')` from the ack; `sync_step1` handled **before** the ack (the server's real order) and after; on `sync_step1` emits `sync_step1(id, clientSV)` and a `sync_update` of the diff — not when there is nothing, **sent when the only change is an offline delete** (decision 19); `sync_step2` and `update` applied from both `ArrayBuffer` and `Uint8Array`, and never echoed; local edit at 0 → nothing at 49 ms, one `sync_update` at 50; edits at 0, 10, 40 → one send whose bytes rebuild all three on a fresh doc; an edit at 60 → second send at 110; nothing sent before the join ack (then the handshake carries it); disconnect inside a window → nothing sent, and after reconnect the handshake's diff holds the edit; a 413 ack → `onRefused` once, a 404 or 400 ack → not; `destroy()` stops all of it (a later `update` changes nothing) |
-| `useCanvasDoc.test.tsx` (`renderHookWithProviders`) | `enabled` opens one canvas socket with the token, disabled opens none; `status` connecting → connected → disconnected, `joinedDocumentId` set on the ack and cleared on disconnect; `connect_error` closes the socket and opens no other; **token rotation** closes the old socket, opens one with the new token, keeps the same `doc` instance and its edits, and rejoins; **unmount** emits `leave_document(id)` on the connected socket, closes it, and destroys the doc (`doc.on('destroy')`); **a refusal** gives a new, empty `doc`, destroys the old one, emits `join_document` again, sets `notice` to `"That change was too large and was undone"`, and drops a second local edit that was still unacknowledged (*Where the rules meet* 3); `dismissNotice` clears it |
+| `canvasSync.test.ts` (`FakeSocket`, real `Y.Doc`, `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`) | on `connect` emits `join_document(id)`; `onJoined('editor')` from the ack; `sync_step1` handled **before** the ack (the server's real order) and after; on `sync_step1` emits `sync_step1(id, clientSV)` and a `sync_update` of the diff — not when there is nothing, **sent when the only change is an offline delete** (decision 19); `sync_step2` and `update` applied from both `ArrayBuffer` and `Uint8Array`, and never echoed; local edit at 0 → nothing at 49 ms, one `sync_update` at 50; edits at 0, 10, 40 → one send whose bytes rebuild all three on a fresh doc; an edit at 60 → second send at 110; **the window between the diff and the ack** (decision 18): the join ack held with a deferred responder, `sync_step1` answered, then a local edit, 60 ms advanced → no `sync_update` yet; the ack released → exactly one `sync_update`, whose bytes applied to a doc built from the diff alone add the edit (fails a build that drops edits until joined, and one that sends before the ack); an edit before `connect` while disconnected reaches a fresh doc through the handshake's sends; disconnect inside a window → nothing sent, and after reconnect the handshake's diff holds the edit; `tooLarge` at `1_048_576` false and `1_048_577` true (`new Uint8Array(n)`, literals); **a 3,000,000-character `setText`** after a small edit that was sent → after 50 ms no further `sync_update`, `onRefused` once (fails a build that sends it, which a real server would answer by closing the socket); the same edit made offline → on the next `sync_step1` no `sync_update`, `onRefused` once; a 413 ack → `onRefused` once, a 404 or 400 ack → not; `destroy()` stops all of it (a later `update` changes nothing) |
+| `useCanvasDoc.test.tsx` (`renderHookWithProviders`) | `enabled` opens one canvas socket with the token, disabled opens none; `status` connecting → connected → disconnected, `joinedDocumentId` set on the ack and cleared on disconnect; `connect_error` closes the socket and opens no other; **token rotation** closes the old socket, opens one with the new token, keeps the same `doc` instance and its edits, and rejoins; **unmount** emits `leave_document(id)` on the connected socket, closes it, and destroys the doc (`doc.on('destroy')`); **a refusal** gives a new, empty `doc`, destroys the old one, emits `join_document` again, sets `notice` to `"That change was too large and was undone"`, clears `joinedDocumentId` until the new join's ack sets it again (decision 27), and drops a second local edit that was still unacknowledged (*Where the rules meet* 3); `dismissNotice` clears it |
 
 ## Task 4: The editor and its parents (RED)
 
@@ -389,7 +391,7 @@ Canvas region with `enabled = sameWorkspace`.
 | File | Tests | Expected red |
 |---|---|---|
 | `LayersPanel.test.tsx` (`LayersPanel({ doc, selectedId, onSelect })`) | rows frontmost first, with two shapes of equal `z`; labels; each row's swatch has the fill as its background (`toHaveStyle`); `aria-pressed` on the selected row only; a click calls `onSelect(id)`; an update applied from a second doc adds a row with no prop change — `useShapes`'s subscription, which the panel and the editor both read through | load failure |
-| `DesignEditor.test.tsx` (stub stage via `stageProps()`, `latestCanvasSocket()`) | Rectangle: `onDrawStart(10,10)`, `onDrawMove(110,60)`, `onDrawEnd()` → one rect `{10,10,100,50}`, one transaction, a "Rectangle" row; Escape between move and end → nothing, and the draft is gone from the stage props; Ellipse the same; Text: `onPlaceText` opens a focused text box, typing "Hello" writes **nothing** (zero transactions), Enter writes one text shape; blur commits too; Escape writes nothing; `onEditText(id)` opens the box with the current text, Enter writes it once; select from a row and from `onSelect` — the palette shows 8 colours and Red sets the fill and the row's swatch; `onMove` writes x/y; `onTransformEnd` with scale 2 × 0.5 writes width × 2, height × 0.5; Delete and Backspace remove the selection; **Backspace in the text box** edits the text and the shape stays; Backspace in an `<input>` outside the editor (rendered beside it) leaves the shape; a wheel through `onWheel` changes the stage's `view` and emits nothing, writes nothing; an unknown-type entry reaches neither the stage nor the panel; the banner appears on `serverDisconnect()` and not while first connecting; the status element's `data-status`/`data-joined-document` follow the socket; a 413 ack to a `sync_update` shows the notice, and Dismiss hides it | load failure |
+| `DesignEditor.test.tsx` (stub stage via `stageProps()`, `latestCanvasSocket()`) | Rectangle: `onDrawStart(10,10)`, `onDrawMove(110,60)`, `onDrawEnd()` → one rect `{10,10,100,50}`, one transaction, a "Rectangle" row; Escape between move and end → nothing, and the draft is gone from the stage props; Ellipse the same; Text: `onPlaceText` opens a focused text box, typing "Hello" writes **nothing** (zero transactions), Enter writes one text shape; blur commits too; Escape writes nothing; `onEditText(id)` opens the box with the current text, Enter writes it once; select from a row and from `onSelect` — the palette shows 8 colours and Red sets the fill and the row's swatch; `onMove` writes x/y; `onTransformEnd` with scale 2 × 0.5 writes width × 2, height × 0.5; **keys go where a browser sends them** (decision 31): after `stageProps().onSelect(id)` the test asserts `document.activeElement === document.body`, then `fireEvent.keyDown(document.activeElement, …)` — Delete removes the selection, and in a second test Backspace does; Escape the same way between `onDrawMove` and `onDrawEnd` cancels the draft (each fails a listener on the editor root); **Backspace in the text box** edits the text and the shape stays; Backspace in an `<input>` outside the editor (rendered beside it, focused) leaves the shape, while Delete from `body` afterwards removes it; a wheel through `onWheel` changes the stage's `view` and emits nothing, writes nothing; an unknown-type entry reaches neither the stage nor the panel; the banner appears on `serverDisconnect()` and not while first connecting; the status element's `data-status`/`data-joined-document` follow the socket; a 413 ack to a `sync_update` shows the notice, and Dismiss hides it | load failure |
 | `DesignView.test.tsx` | rewrite *shows an empty canvas area with no placeholder text* as *the canvas area holds the editor*: the region contains the Tools toolbar and an empty Layers panel | `AssertionError` (region is empty) |
 | `App.designs.test.tsx` (real routes) | opening `/d/:id` opens one canvas socket; navigating to `/d` emits `leave_document(id)` on it and closes it; a workspace switch while open closes it and opens **no** canvas socket for the new token | `Error: connectCanvas() has not been called` — the file loads, its other tests run |
 
@@ -477,7 +479,8 @@ op.create_table("document_updates",
 ```
 
 - [ ] Models, migration, `rules.py` additions, `crdt.py`, `updates.py` to Task 1–2's interfaces. The
-  lock reads `Document` with `deleted_at IS NULL` (CH009) and `.with_for_update()`.
+  lock reads `Document` with `deleted_at IS NULL` (CH009) and `.with_for_update(key_share=True)` —
+  `FOR NO KEY UPDATE`, never plain `FOR UPDATE` (decision 12); the function's docstring says why.
 - [ ] Task 1's rule and crdt tests pass; `test_migrations.py` passes.
 
 ## Task 8: The namespace (GREEN)
@@ -496,6 +499,8 @@ op.create_table("document_updates",
 ## Task 9: Reachable (GREEN)
 
 - [ ] `ingress.yaml`: `/canvas/socket.io` in Canvas's prefix list; the comment says it is routed.
+- [ ] `templates/canvas/configmap.yaml`: `CORS_ALLOWED_ORIGINS` from the required `origin`, copied
+  from Messaging's ConfigMap with its comment (decision 32).
 - [ ] `values.yaml` canvas env: the two ping keys at 25/20, `CANVAS_SNAPSHOT_INTERVAL_SECONDS` gone.
   `values-k3d.yaml`: canvas `replicaCount: 2`, commented like Messaging's ("so real-time crosses pods").
 - [ ] `docker-compose.test.yml` canvas: both ping values `"2"`, commented as Messaging's. `.env.example`:
@@ -507,8 +512,10 @@ op.create_table("document_updates",
   cached snapshot per update), `view.ts`, `keys.ts`, `stageProps.ts`, `connectCanvas` in `socket.ts`
   (the namespace on the URL, the path as `path` — the module's header explains why both).
 - [ ] `canvasSync.ts`: remote updates applied with the instance as origin, so the local `update`
-  listener skips them; `new Uint8Array(payload)` for every binary arrival; `destroy()` removes every
-  listener it added with `off(event, listener)` and clears the window.
+  listener skips them; `new Uint8Array(payload)` for every binary arrival; `pending` and the window
+  as decision 18; every outgoing byte array — window or diff — checked with `tooLarge` before `emit`
+  (decision 10); `destroy()` removes every listener it added with `off(event, listener)` and clears
+  the window. The header notes decision 19's extra row per handshake once a doc holds a delete.
 - [ ] `useCanvasDoc.ts`: the doc keyed on `documentId` and a refusal generation, created and destroyed
   in one effect (StrictMode-safe); the socket effect keyed on `[accessToken, enabled]`, as
   `useChannelSocket`'s on the token; `connect_error` disconnects as there.
@@ -518,8 +525,9 @@ op.create_table("document_updates",
 
 - [ ] `Toolbar`, `LayersPanel`, `FillPalette`, `TextEditor` and `DesignEditor` to Task 4's markup.
   The editor holds tool, selection, editing id, draft and view in `useState`; every write goes
-  through `shapes.ts`. Keys on the editor root's `keydown` via `keyAction`, `inField` from the event
-  target (`input`, `textarea`, `select`, `contenteditable`).
+  through `shapes.ts`. Keys on a `document` `keydown` listener added in an effect and removed on
+  unmount (decision 31), via `keyAction`, `inField` from the event target (`input`, `textarea`,
+  `select`, `contenteditable`).
 - [ ] `CanvasStage.tsx` — the only Konva importer: `Stage` with the view's position and scale, one
   `Layer`, `Rect`/`Ellipse`/`Text` per shape (an `Ellipse` is positioned by its centre: `x + width/2`),
   a `Transformer` on the selection; on `transformend` report the raw box and scale, then reset the
@@ -537,7 +545,8 @@ op.create_table("document_updates",
   as built, decision 12–13), §6 (ping settings in, interval out), §8 (append-then-relay-then-ack), §9
   closed. Doc 06: §2's real-time row and renderer row (Konva), §5.1 (the canvas socket's lifetime,
   decision 17), §5.3 (the schema, the provider's rules, decisions 18–19), §9 renderer closed.
-  Conventions §6: Canvas's `channel="canvas"` and `/canvas/socket.io`. The vocabulary doc: a ruling
+  Conventions §6: Canvas's `channel="canvas"` and `/canvas/socket.io`, and that the chart now sets
+  Canvas's `CORS_ALLOWED_ORIGINS` as it does Messaging's. The vocabulary doc: a ruling
   for the new phrases and the moved ones.
 - [ ] Sweep `grep -rn "not routed until real-time\|Real-time editing is not built\|SNAPSHOT_INTERVAL\|app_factory" src docs/design charts docker README.md`
   and the NetworkPolicy and `config.ts` comments.
@@ -550,7 +559,8 @@ op.create_table("document_updates",
   `.claude/hooks/security.sh`.
 - [ ] **First real run** on `docker compose up -d --build`, two browsers: draw, move, resize, recolour
   and type in one, watch the other; reload; drop the network and draw; zoom to both limits; paste a
-  2 MB string into a text box and read the notice. Fix what it finds with a test, and record it.
+  3 MB string into a text box (above the 2 MiB frame limit) and read the notice, with the socket
+  still `connected`. Fix what it finds with a test, and record it.
 - [ ] If `main` moved, merge it and rerun the above. Fill in *Found while building*.
 
 ## Found while building
@@ -559,23 +569,32 @@ op.create_table("document_updates",
 
 ## Not in this plan
 
-- Presence, cursors, `awareness_update`, `peer_left`; undo, multi-select, reordering, rotation,
-  stroke editing; the 25 MB document cap and the R1 cache; offline edits that survive a reload.
-- Metrics from doc 03 §7.
+- Everything under the issue's *Not in this issue*, and doc 03 §7's metrics.
 
 ## Self-review
 
-- **Requirements:** 1 → Tasks 4, 5, 11 · 2 → 3, 4, 11 · 3 → 3, 10 · 4 → 3, 4 · 5 → 3 · 6 → 3, 4 ·
-  7 → 4, 5 · 8 → 2, 3, 5 · 9 → 2, 5 · 10 → 2, 7 · 11 → 3, 4, 5 · 12 → 1, 2, 3, 4 · 13 → 2 · 14 → 3, 4,
-  5 · 15 → 1, 2, 9.
+- **Requirements:** 1 → Tasks 4, 5, 11 · 2 → 3, 4, 11 · 3 → 3, 10 · 4 → 3, 4 · 5 → 3 · 6 → 3, 4 · 7 → 4, 5 · 8 → 2, 3, 5 · 9 → 2, 5 · 10 → 2, 7 · 11 → 3, 4, 5 · 12 → 1–4 · 13 → 2 · 14 → 3–5 · 15 → 1, 2, 9.
 - **Where the rules meet:** fold and append → `test_an_update_appended_during_a_fold…`,
   `test_two_folds_at_once…`; join and read → `test_a_joiner_is_in_the_room…`; refusal → the hook's
   refusal test; Delete while editing → the editor; concurrent edits → `shapes.test.ts`; list →
   `test_a_fold_moves_the_design_up_the_list`.
-- **Paths:** first joiner, late joiner, two pods, restart → `test_sync.py`; token rotation, offline →
-  `useCanvasDoc`/`canvasSync`; leaving and switching → `App.designs.test.tsx` through the real routes;
-  second tab → `test_a_second_tab…`.
-- **Names:** `sync_step1`, `sync_step2`, `sync_update`, `update`, `join_document`, `leave_document`
-  everywhere; `canvas-status` with `data-joined-document`; D50, never D47.
-- **Ripple:** `test_canvas_chart.py`'s `/canvas` assertion and DesignView's empty-region test are RED
-  work (Tasks 2, 4); no GREEN task writes a test.
+- **Paths:** first joiner, late joiner, two pods, restart, second tab → `test_sync.py`; rotation,
+  offline → `useCanvasDoc`/`canvasSync`; leaving, switching → `App.designs.test.tsx`. **Ripple:** the
+  chart's `/canvas` assertion and DesignView's empty-region test are RED work; no GREEN task writes a test.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. Fixed — decision 32, a RED chart test (Task 2), the ConfigMap line (Task 9), Task 12's §6 line.
+2. Fixed — `FOR NO KEY UPDATE` (decision 12, Task 7); the concurrent-append test times out on a
+   `FOR UPDATE` build instead of hanging.
+3. Fixed — the provider never sends over `MAX_UPDATE_BYTES` and treats it as a 413 (decision 10);
+   canvasSync tests for `tooLarge`'s boundary, a 3,000,000-character edit live and offline; Task 13 at 3 MB.
+4. Fixed — a `document` listener (decision 31, Task 11); the editor tests fire keys at `body`.
+5. Fixed — `pending` survives until the ack (decision 18); a canvasSync test edits inside that window.
+
+Left-for-later minors: decisions 13, 19 and 27 now carry the 500 note, the duplicate-row note and E14;
+`connectCanvas` is under *What no test covers*. Not taken: the yjs-bytes fixture (making it needs
+`yjs`, a GREEN dependency) and a destroy assertion through `App` (the doc isn't reachable there; the
+hook's unmount test asserts it).
