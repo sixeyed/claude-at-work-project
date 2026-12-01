@@ -97,4 +97,8 @@ Round 3, answering `reviews/code-writer-sendback-3.md` (code exists, so these no
 S1. **Fixed.** `canvasSync.test.ts` reads the sent bytes with `Y.decodeUpdate` instead of applying them to an empty doc (Yjs parks a struct whose predecessor is missing). A new `keysIn` helper returns the `parentSub` of each `Item`. "Sends the diff the server lacks" and the second-window test (`sent()[1]`) expect `['two']` and `['b']`. The offline delete expects zero structs. Wrong builds are unchanged: a whole-state send carries `one` / `stays`, so each still fails one.
 S2. **Fixed.** `App.designs.test.tsx` keeps the first `test/socket` instance (`sockets ??= await import(...)`), which is the one the mock is bound to, and calls `sockets.resetSockets()` in `afterEach`. The assertions are unchanged.
 
+Round 4, answering `reviews/code-reviewer-sendback-4.md`.
+
+R1. **Added** `test_a_state_read_across_a_concurrent_fold_keeps_every_update` to `test_snapshots.py`, as the send-back gave it. It fails against the current code, and the other 8 tests in the file pass (`1 failed, 8 passed`). Observed red: `AssertionError: assert {} == {'a': 1, 'b': 1, 'c': 1}`. Wrong build: `load_state` reads the snapshot, then the log, in separate statements. It passes when the log is read first, or with a single REPEATABLE READ transaction whose snapshot is taken before the lock wait. For the code-writer: read `_log` before `_snapshot` in `load_state`, with a docstring line saying why, and a note in doc 03 §5.
+
 4. **Left for the code pair**: `is_update` must handle a decode failure that is not an ordinary exception; the tests demand `False`.
