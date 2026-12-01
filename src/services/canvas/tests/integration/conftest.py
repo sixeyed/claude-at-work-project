@@ -143,6 +143,8 @@ class YClient:
         self.doc = Doc()
         self.shapes = self.doc.get("shapes", type=Map)
         self.client = None  # set by `connect`
+        self.server_vector = b""  # the `sync_step1` the server sent, kept by `handshake`
+        self.received = b""  # the `sync_step2` the server sent, kept by `handshake`
 
     async def connect(self) -> YClient:
         import socketio
@@ -195,12 +197,14 @@ class YClient:
         event, (server_vector,) = await self.next_event()
         assert event == "sync_step1", event
         server_vector = bytes(server_vector)
+        self.server_vector = server_vector
         mine = self.doc.get_update(server_vector)
         ack = await self.client.call("sync_step1", (design_id, self.doc.get_state()), timeout=10)
         assert ack == {"ok": True}, ack
         event, (diff,) = await self.next_event()
         assert event == "sync_step2", event
-        self.doc.apply_update(bytes(diff))
+        self.received = bytes(diff)
+        self.doc.apply_update(self.received)
         if mine != Doc().get_update() and len(mine) > _EMPTY_UPDATE_LENGTH:
             sent = await self.send(design_id, mine)
             assert sent == {"ok": True}, sent

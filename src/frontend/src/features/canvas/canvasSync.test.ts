@@ -175,6 +175,8 @@ describe('the handshake', () => {
     expect(sent()).toHaveLength(1)
     Y.applyUpdate(server, sent()[0])
     expect(keysOf(server)).toEqual(['one', 'two'])
+    // Only what the server lacks: a build that sends the whole state would carry `one` too.
+    expect(keysOf(applyAll(sent()))).toEqual(['two'])
   })
 
   it('sends nothing when there is nothing to send', async () => {
@@ -211,6 +213,8 @@ describe('the handshake', () => {
     expect(sent()).toHaveLength(1)
     Y.applyUpdate(server, sent()[0])
     expect(keysOf(server)).toEqual(['stays'])
+    // The delete alone: a build that re-sends the whole state would carry `stays` as well.
+    expect(keysOf(applyAll(sent()))).toEqual([])
   })
 
   it('applies sync_step2 from an ArrayBuffer and from a Uint8Array', async () => {

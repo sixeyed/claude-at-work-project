@@ -29,7 +29,7 @@ Observed red = the first line printed. "Load" = the file does not load; every te
 | `shared/unit/test_realtime.py` (8) | unit | 1 | a helper that changed in the move; token from the query before `auth` | `ModuleNotFoundError: No module named 'shared.realtime'` (load) | yes |
 | `testkit/unit/test_canvas_chart.py` +4 | unit (chart) | 2 | no `/canvas/socket.io` route (or a broader `/canvas` one); k3d at 1 pod; no ping keys or interval kept; empty CORS list | `assert 0 == 1`; `assert 1 == 2`; `KeyError: 'CANVAS_SOCKET_PING_INTERVAL_SECONDS'`; `KeyError: 'CORS_ALLOWED_ORIGINS'` | yes |
 | `canvas/integration/test_migrations.py` +2 | integration | 2 | no FK on the log; `seq` not generated | `ProgrammingError … relation "document_updates" does not exist` | yes |
-| `canvas/integration/test_sync.py` (19) | integration | 2 | see below | every one: setup `ImportError: cannot import name 'build_asgi_app' from 'canvas.main'` | yes |
+| `canvas/integration/test_sync.py` (21; review 1 miscounted 19/20 — now +1 handshake test) | integration | 2 | see below | every one: setup `ImportError: cannot import name 'build_asgi_app' from 'canvas.main'` | yes |
 | `canvas/integration/test_snapshots.py` (8) | integration | 2 | see below | setup `ImportError … 'build_asgi_app'` (all use `canvas_url`/`serve_canvas`) | yes, but see Departures 4 |
 | `lib/uuid7.test.ts` (5) | Vitest | 3 | `randomUUID()` (v4); time not in the first 48 bits; ids that don't sort | `Failed to resolve import "./uuid7"` (load) | yes |
 | `shapes.test.ts` (30) | Vitest | 3 | see below | `Failed to resolve import "yjs"` (load) | yes |
@@ -84,3 +84,12 @@ Expected red at run time (cannot run before GREEN):
 - **Test-writer helpers added** (in `src/test/`): `fakeConnectCanvas`, `latestCanvasSocket`, `openedCanvasSockets` in `socket.ts` (`resetSockets` clears both); `canvasStage.tsx` (`CanvasStage`, `stageProps`, `resetStage`); `setup.ts` mocks `connectCanvas` and `../features/canvas/CanvasStage`. Canvas integration `conftest.py`: `serve_canvas`, `canvas_url`, `yclient` (a `YClient` with `join`, `handshake`, `edit`, `send`, `next_event`, `silent`), `make_design`, `hopper`.
 - The BDD page object expects `data-testid`s: `canvas-status`, `canvas-offline`, `canvas-stage`, `tool-rect`, `tool-ellipse`, `layer-row` (text is exactly the label), `layer-swatch` (`data-fill`), `fill-swatch` (`data-fill`).
 - Existing test files I touched as RED work: `test_canvas_chart.py`, `DesignView.test.tsx`, `test_migrations.py` (additions), and the three step modules (steps moved to `steps/conftest.py`, wording unchanged, `Grace opens "…"` generalised to `(Ada|Grace)`). `docs/plans/ch06/gherkin/00-scenario-vocabulary.md` is Task 12's.
+
+## Review responses
+
+Round 2, answering `reviews/test-reviewer-1.md`. Reran `test_sync.py` (all error at setup, `build_asgi_app`, as before) and `canvasSync.test.ts` (load failure, `yjs` missing, as before). `yjs`/`pycrdt` are still not installed, so the changed assertions are unrun.
+
+1. **Fixed.** `canvasSync.test.ts`: "sends the diff the server lacks" also applies the sent bytes to an empty `Y.Doc` and expects only `['two']`; the offline-delete test expects `[]` there (a full-state resend would carry `stays`). Wrong build: the whole state sent.
+2. **Fixed.** New `test_the_handshake_sends_only_what_the_other_side_lacks`: log seeded with `a`; the client already holds `a` and adds `b`. It asserts the `sync_step1` vector equals the seed doc's state (not empty), the `sync_step2` bytes applied to an empty doc hold nothing, and the stored row holds only `b`. `YClient.handshake` now keeps `server_vector` and `received`. Wrong builds: an empty-vector `sync_step1`; a full-state `sync_step2`; the client's full state stored.
+3. **Fixed** (count in the table).
+4. **Left for the code pair**: `is_update` must handle a decode failure that is not an ordinary exception; the tests demand `False`.

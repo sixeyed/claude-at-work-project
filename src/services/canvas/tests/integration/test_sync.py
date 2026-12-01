@@ -202,6 +202,43 @@ async def test_the_handshake_gives_each_side_what_it_lacks(
     assert _held(stored[0]) == {"mine": "made before joining"}
 
 
+async def test_the_handshake_sends_only_what_the_other_side_lacks(
+    canvas_url, ada, grace, make_design, yclient, engine
+):
+    """Both halves are diffs: the server's vector is its real state, and neither side
+    repeats what the other holds. Wrong builds: an empty `sync_step1` vector; a
+    `sync_step2` that is the full state; the client's full state stored."""
+    from pycrdt import Doc, Map
+
+    design = await make_design(canvas_url, ada)
+    seed = Doc()
+    seed_map = seed.get("shapes", type=Map)
+    before = seed.get_state()
+    seed_map["a"] = "held by both"
+    shared_update = seed.get_update(before)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text('INSERT INTO document_updates (document_id, "update") VALUES (:id, :u)'),
+            {"id": uuid.UUID(design), "u": shared_update},
+        )
+
+    client = await yclient(canvas_url, grace)
+    client.doc.apply_update(shared_update)  # she already holds `a`
+    client.edit("b", "hers alone")
+    assert (await client.join(design))["ok"] is True
+    await client.handshake(design)
+
+    # The vector the server offered is the state of a doc holding `a`, not an empty one.
+    assert client.server_vector == seed.get_state()
+    assert client.server_vector != Doc().get_state()
+    # The server sent nothing she holds: applied to an empty doc, its diff has no `a`.
+    assert _held(client.received) == {}
+    # And she sent only `b`.
+    stored = await rows(engine, design)
+    assert len(stored) == 1
+    assert _held(stored[0]) == {"b": "hers alone"}
+
+
 # --- acknowledging and relaying --------------------------------------------------------
 
 
