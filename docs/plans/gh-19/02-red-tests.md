@@ -115,12 +115,11 @@ appear in `chat_page.py` only. `Ada sees … highlighted` needs `data-highlighte
   and `Couldn't copy the link.`
 - **`jump.test.ts` — one test split in two**: `finds the target when it is loaded, before it asks
   for a window` flips `windowAnchor` against a loaded target, which the plan's "found" row implied.
-- **`MessageList.jump.test.tsx`** drops the carried-over `does not pull to the bottom when a
-  message arrives mid-jump`, `holds reads off when a jump starts on the open channel…` and `keeps a
-  page fetched across a reconnect (Timing 2)`: each is built on paging back through pages and the
-  cap, and a live message is not inserted into a detached window at all now (decision 16 —
-  `MessageList.window.test.tsx` covers it, and the refetch-in-flight rule is in `useMessages.test.ts`).
-  The plan did not list them; flagging so the reviewer can ask for them back.
+- **`MessageList.jump.test.tsx`** drops the carried-over `keeps a page fetched across a reconnect
+  (Timing 2)` (built on paging back through pages and the cap; the refetch-in-flight rule is in
+  `useMessages.test.ts`). The other two carried-over tests are back, rewritten for the new
+  fixtures (round 2): `does not pull to the bottom when a message arrives during the highlight` and
+  `holds reads off when a link is followed on the open channel, after flushing a held read`.
 - **`follows only the latest target`** holds A's window and releases it after the navigation. The
   plan says "both orders"; whether B's request is issued while A's is still held is the
   implementation's to choose (a reset cancels A, or the jump waits for it), so the other order cannot
@@ -149,8 +148,12 @@ appear in `chat_page.py` only. `Ada sees … highlighted` needs `data-highlighte
 
 - **Wire shape the stubs answer**: `{ items, nextCursor, prevCursor }` for history; `prevCursor` is
   absent on a plain `aMessagePage(items)` — `reachesPresent` must read absent as "reaches the present".
-- **A hand-seeded cache** (`pageParams: [undefined]`, `MessageList.jump`'s `cachedLatest`) must still
-  refetch the **latest** page while the list holds an anchor: decision 29 as written.
+- **A hand-seeded cache** (`pageParams: [{ latest: true }]`, `MessageList.jump`'s `cachedLatest`) must
+  refetch the **latest** page while the list holds an anchor: decision 29 as written. (Round 2: the
+  seed was `[undefined]`, which the plan's design doesn't read as the latest page.)
+- Round 2: the new `MessageList.jump` tests need the list to keep the plan's rules that a live
+  message during the highlight doesn't stick the reader, and a link followed on the open channel
+  flushes a held read — both on an attached list.
 - **Jump to latest** is a button named exactly "Jump to latest"; the notice is `role="status"` with
   the text above; a 404 on `around` must not render `role="alert"` (decision 19). The panel's notice
   for a missing reply is `role="status"` inside the "Thread" complementary.
@@ -171,3 +174,17 @@ appear in `chat_page.py` only. `Ada sees … highlighted` needs `data-highlighte
   `detail`s `"No such message."` / `"No such channel."`.
 - `test_history_window.py` posts `m01…m30` through the API; `test_newer_pages_walk…` expects 6 newer
   pages of 4 from `around=m05&limit=4` (window `m06…m03`).
+
+## Review responses (round 2, to `test-reviewer-1.md`)
+
+All changed tests rerun; each still fails at red (`useMessages`, `useChannelSocket`, `MessageList.jump/window`, `ChannelView.link`, Python `test_history_window.py`). Typecheck errors are still only the missing names. The green side was not rerun by me (no build exists); each fix applies the reviewer's own verified adjustment.
+
+1. **Fixed.** The 404 comparison drops `traceId`; status and `detail == "No such message."` stay.
+2. **Fixed.** Post-`act` reads are `vi.waitFor(hasPreviousPage === false)` in the hook tests and both socket tests, which no longer wait on `isFetching`.
+3. **Fixed.** `target = replyAt(1)`, on page 12; a ten-page cap now fails the highlight.
+4. **Fixed.** `cachedLatest()` seeds `pageParams: [{ latest: true }]`; the claim about an `undefined` latest param is dropped from the file and the report.
+5. **Fixed.** A second `atBottom()` before the second-request wait.
+6. **Fixed.** `sending while detached…` acks after 50 ms, so it fails a build whose send-return trigger can't see a settled mutation.
+7. **Fixed.** `a newer page keeps the reader…` sleeps 2100 ms past the highlight first; it fails a build that sticks to the bottom on a newer page.
+8. **Fixed.** Both carried-over tests are restored in `MessageList.jump.test.tsx` on `cachedLatest()` with the target loaded (59 of 60): a live message during the highlight doesn't scroll; a link followed on the open channel flushes the held read, then nothing is read until the highlight ends. Both fail at red.
+9. **Fixed.** A `MutationObserver` on `document.body`, attached before render, records any `role="alert"` node ever added; asserted false at the end.

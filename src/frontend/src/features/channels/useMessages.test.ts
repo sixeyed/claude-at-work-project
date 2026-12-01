@@ -673,8 +673,9 @@ describe('useMessages — windows', () => {
     expect(asked()).toEqual([{ around: ANCHOR }, { cursor: 'p1', direction: 'newer' }])
     // Newest page first in the cache; the select puts the list oldest first.
     expect(cacheOf(queryClient)?.pages.map((p) => p.items[0].id)).toEqual([m(7).id, m(5).id])
+    // The observer is notified on a timer, so the hook's state lags the cache: wait on it.
+    await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(false))
     expect(result.current.data?.map((x) => x.id)).toEqual([m(5).id, m(7).id])
-    expect(result.current.hasPreviousPage).toBe(false)
   })
 
   it('hasPreviousPage follows the first page’s prevCursor', async () => {
@@ -752,7 +753,7 @@ describe('useMessages — windows', () => {
     await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(true))
     await act(() => result.current.fetchPreviousPage())
     expect(asked().at(-1)).toEqual({ cursor: 'p1', direction: 'newer' })
-    expect(result.current.hasPreviousPage).toBe(false)
+    await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(false))
     const before = asked().length
 
     refetchHistory(queryClient, key)

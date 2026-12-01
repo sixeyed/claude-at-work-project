@@ -231,7 +231,9 @@ async def test_around_a_message_you_cannot_see_answers_as_an_unknown_one(
     assert hidden.status_code == 404
     assert hidden.status_code == unknown.status_code
     assert hidden.json()["detail"] == "No such message."
-    assert hidden.json() == unknown.json()
+    # traceId is generated per request, so it is the one field that differs.
+    without_trace = {k: v for k, v in hidden.json().items() if k != "traceId"}
+    assert without_trace == {k: v for k, v in unknown.json().items() if k != "traceId"}
 
 
 async def test_around_a_message_from_another_workspace_is_404(client, ada, tokens, seeded):

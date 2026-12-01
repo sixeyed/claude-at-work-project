@@ -672,7 +672,8 @@ describe('useChannelSocket — a window and the live socket (gh-19 decision 30a)
     expect(allItems(queryClient).map((m) => m.id)).not.toContain(live.id)
 
     release()
-    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+    // Last effect: the newer page reaching the present, not `isFetching` (true before it lands).
+    await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(false))
 
     const pages = queryClient.getQueryData<InfiniteData<MessagePage>>(
       messageKeys.list(WORKSPACE, CHANNEL),
@@ -687,7 +688,7 @@ describe('useChannelSocket — a window and the live socket (gh-19 decision 30a)
     act(() => void result.current.fetchPreviousPage())
     await vi.waitFor(() => expect(newerRequests()).toHaveLength(1))
     release()
-    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+    await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(false))
     const live = aMessage({ id: messageIdAt(9), channelId: CHANNEL, body: 'live' })
 
     act(() => socket.serverEmit('message_received', live))

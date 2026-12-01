@@ -45,7 +45,7 @@ import { createTestQueryClient, renderWithProviders } from '../../test/render'
 import { FakeSocket } from '../../test/socket'
 import { useChatStore } from '../../stores/chat'
 import { MessageList } from './MessageList'
-import { messageKeys, refetchHistory } from './useMessages'
+import { messageKeys, refetchHistory, upsertMessage } from './useMessages'
 
 const CHANNEL = 'channel-general'
 const ADA = 'user-ada'
@@ -234,15 +234,15 @@ const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'
 
 /**
  * The cache as the list would have it after the latest page loads, for a mount
- * that refetches. Seeded by hand, so the first param is `undefined` — which the
- * list must still read as the latest page (decision 14), never as the anchor it
- * holds in its options (decision 29).
+ * that refetches. Seeded with `{ latest: true }`, the first param TanStack stores
+ * after any real load of the latest page: the refetch reads it, never the anchor
+ * the list holds in its options (decision 29).
  */
 function cachedLatest(): QueryClient {
   const queryClient = createTestQueryClient()
   queryClient.setQueryData<InfiniteData<HistoryPage, unknown>>(KEY, {
     pages: [pageFor(new URLSearchParams(), {})],
-    pageParams: [undefined],
+    pageParams: [{ latest: true }],
   })
   return queryClient
 }
@@ -304,6 +304,19 @@ describe('MessageList — opening a message link', () => {
       answer: (params) =>
         params.get('around') ? problem(404, 'No such message.') : undefined,
     })
+    // Decision 19: the 404 must never flash the list's error, even for the renders
+    // before the reset clears it — so watch every node added, not just the end state.
+    let alertEverAdded = false
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (
+            node instanceof HTMLElement &&
+            (node.getAttribute('role') === 'alert' || node.querySelector('[role="alert"]'))
+          )
+            alertEverAdded = true
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
     const { location } = renderList({ target: missing })
 
     // While the present is on its way the notice is up, and the 404 is not an error.
@@ -320,6 +333,9 @@ describe('MessageList — opening a message link', () => {
     expect(spy).not.toHaveBeenCalled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(location().search).toBe('')
+    // MutationObserver callbacks are microtasks: they have run by now.
+    observer.disconnect()
+    expect(alertEverAdded).toBe(false)
   })
 
   it('ends on a failed window load with the list’s own error', async () => {
@@ -455,6 +471,63 @@ describe('MessageList — opening a message link', () => {
     await flush()
     expect(highlighted()).toEqual([])
     expect(marks(socket)).toEqual([messageIdAt(60)])
+    expect(useChatStore.getState().readingChannelId).toBe(CHANNEL)
+  })
+
+  it('does not pull to the bottom when a message arrives during the highlight', async () => {
+    layoutEveryElement({ clientHeight: 500, scrollHeight: 1200, scrollTop: 700 })
+    const spy = stubScrollIntoView()
+    const queryClient = cachedLatest()
+    const target = messageIdAt(59)
+    renderList({ target, queryClient })
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), WAIT)
+    expect(highlighted()).toEqual([target])
+
+    // At the bottom of a 1200px list, free to move: a pull would write 1200.
+    const scroller = screen.getAllByRole('article')[0].parentElement as HTMLElement
+    scroller.scrollTop = 700
+    fireEvent.scroll(scroller)
+    act(() => upsertMessage(queryClient, KEY, m(61)))
+    await screen.findByText('message 61')
+
+    // The highlight is still running (the target is highlighted), so nothing moved the reader.
+    expect(highlighted()).toEqual([target])
+    expect(scroller.scrollTop).toBe(700)
+    expect(scrolledTo(spy)).toEqual([target])
+  })
+
+  it('holds reads off when a link is followed on the open channel, after flushing a held read', async () => {
+    fakeClock()
+    setPageAttention({ visible: true, focused: true })
+    layoutEveryElement({ clientHeight: 500, scrollHeight: 1200, scrollTop: 700, frozen: true })
+    stubScrollIntoView()
+    serveHistory()
+    const target = messageIdAt(59)
+    const { socket, queryClient } = renderList({ nav: [`${GENERAL}?message=${target}`] })
+
+    await flush(() => marks(socket).length > 0)
+    expect(marks(socket)).toEqual([messageIdAt(60)])
+    // A newer message inside the read's window: its read is held by the throttle.
+    act(() => upsertMessage(queryClient, KEY, m(61)))
+    await flush()
+    expect(marks(socket)).toEqual([messageIdAt(60)])
+
+    // The link is followed on the mounted list: the held read goes out at once,
+    // no time having passed, and then nothing is read while the highlight runs.
+    go(`${GENERAL}?message=${target}`)
+    await flush(() => highlighted().length > 0)
+    expect(marks(socket)).toEqual([messageIdAt(60), messageIdAt(61)])
+    expect(useChatStore.getState().readingChannelId).toBeNull()
+
+    act(() => upsertMessage(queryClient, KEY, m(62)))
+    await flush()
+    await act(() => vi.advanceTimersByTimeAsync(1999))
+    expect(marks(socket)).toEqual([messageIdAt(60), messageIdAt(61)])
+
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    await flush()
+    expect(highlighted()).toEqual([])
+    expect(marks(socket)).toEqual([messageIdAt(60), messageIdAt(61), messageIdAt(62)])
     expect(useChatStore.getState().readingChannelId).toBe(CHANNEL)
   })
 

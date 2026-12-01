@@ -180,15 +180,15 @@ describe('ChannelView — a link to a reply', () => {
 
   it('the thread pages back to an older reply with no cap', async () => {
     const spy = stubScrollIntoView()
-    // Twelve pages of one reply: the target is on the twelfth, past any ten-page cap.
+    // Twelve pages of one reply, newest first: the oldest reply is on the twelfth, past any ten-page cap.
     const pages = Array.from({ length: 12 }, (_, i) => [replyAt(12 - i)])
-    const target = replyAt(12)
+    const target = replyAt(1)
     renderShell(`/c/${GENERAL}?thread=${root.id}&message=${target.id}`, { threadPages: pages })
 
     const aside = await panel()
 
     await vi.waitFor(
-      () => expect(rowIn(aside, 'reply number 12')).toHaveAttribute('data-highlighted', 'true'),
+      () => expect(rowIn(aside, 'reply number 1')).toHaveAttribute('data-highlighted', 'true'),
       WAIT,
     )
     expect(threadCursors()).toEqual([null, ...Array.from({ length: 11 }, (_, i) => `t${i + 2}`)])

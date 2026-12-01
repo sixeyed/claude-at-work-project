@@ -221,6 +221,8 @@ describe('MessageList — a window short of the present', () => {
 
     atBottom()
     await screen.findByText('message 14', {}, WAIT)
+    // Another scroll to the bottom asks for the next page; nothing else does.
+    atBottom()
     // Short of the present still: 15 and 16 are above it, and the request for them is held.
     await vi.waitFor(() => expect(newerAsked(asked)).toHaveLength(2), WAIT)
     expect(jumpToLatest()).toBeInTheDocument()
@@ -282,6 +284,9 @@ describe('MessageList — a window short of the present', () => {
   it('a newer page keeps the reader where they were', async () => {
     serveHistory()
     await openWindow()
+    // The window opened on a link, so its 2 s highlight is running — and that alone
+    // already stops a stick to the bottom. Wait it out: only the newer-page rule is left.
+    await sleep(2100)
     const element = scrollerEl()
     // 100px a message plus 800 of padding: five messages leave 1300, seven 1500.
     Object.defineProperty(element, 'scrollHeight', {
@@ -385,7 +390,12 @@ describe('MessageList — a window short of the present', () => {
     const sent = m(17, { authorId: ADA, body: 'sent from the window' })
     state.total = 17
     state.override = { [sent.id]: sent }
-    socket.onEmit('send_message', () => ({ ok: true, data: sent }))
+    // Acked after a beat, as a network would: an ack in the same tick settles the
+    // mutation before an observer of it is ever notified.
+    socket.onEmit(
+      'send_message',
+      () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, data: sent }), 50)),
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'send' }))
 
