@@ -1,0 +1,8 @@
+01 plan-writer done [10.9m 93 turns $4.11 · opus · default · 1 refused]: I've written the plan for presence in a design, 584 lines. On the Canvas side, `awareness_update` is checked by a new pure module, `canvas/presence.py`. The server fills in `userId` and `connectionId` from the handshake and relays the event to `presence:{id}`, skipping the sender. `join_document` sends `peer_joined`; `leave_document` and `disconnect` send `peer_left`, once per design. Nothing is stored. On the SPA side, a `PresenceStore` is fed by an `AwarenessClient`. That client throttles the pointer, sends a 15 s heartbeat, re-sends its state when someone joins and drops peers after 30 s. The editor draws named cursors in a DOM layer over the canvas, outlines and chips for other people's selections, and the people present in the header.
+
+I recommend BDD: one two-browser journey, because only real browsers prove a pointer reaches another person's page, named from the directory. Every rule is tested lower down.
+
+The plan records 24 decisions of its own, 11 of them marked assumed. The weightiest assumed one: the SPA writes the 30 s timeout as a constant instead of reading it from the join ack. I checked the issue's python-socketio assumptions against the installed source; each holds. The issue gets three corrections:
+- its new register entry becomes D51, because D49 and D50 are already taken;
+- the design-visibility rule it calls D48 is D49;
+- the Konva assumption isn't needed, because the editor's own pan and zoom state places the cursors.
