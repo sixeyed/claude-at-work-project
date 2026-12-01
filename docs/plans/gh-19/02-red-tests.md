@@ -188,3 +188,7 @@ All changed tests rerun; each still fails at red (`useMessages`, `useChannelSock
 7. **Fixed.** `a newer page keeps the reader…` sleeps 2100 ms past the highlight first; it fails a build that sticks to the bottom on a newer page.
 8. **Fixed.** Both carried-over tests are restored in `MessageList.jump.test.tsx` on `cachedLatest()` with the target loaded (59 of 60): a live message during the highlight doesn't scroll; a link followed on the open channel flushes the held read, then nothing is read until the highlight ends. Both fail at red.
 9. **Fixed.** A `MutationObserver` on `document.body`, attached before render, records any `role="alert"` node ever added; asserted false at the end.
+
+## Review responses (round 3, to `code-writer-sendback-3.md`)
+
+Fixed. `does not pull to the bottom when a message arrives during the highlight` now calls `serveHistory()` before `renderList`, as its siblings do, so the mount refetch succeeds and the jump is not ended by a failed query. Rerun against the built code: `MessageList.jump.test.tsx` 16 of 16 pass. The test still fails a build that pulls the reader to the bottom (scrollTop would be 1200, not 700).

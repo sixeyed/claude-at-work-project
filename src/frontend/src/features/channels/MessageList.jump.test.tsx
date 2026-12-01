@@ -477,6 +477,7 @@ describe('MessageList — opening a message link', () => {
   it('does not pull to the bottom when a message arrives during the highlight', async () => {
     layoutEveryElement({ clientHeight: 500, scrollHeight: 1200, scrollTop: 700 })
     const spy = stubScrollIntoView()
+    serveHistory() // the mount refetch needs a server
     const queryClient = cachedLatest()
     const target = messageIdAt(59)
     renderList({ target, queryClient })
