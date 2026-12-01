@@ -6,3 +6,4 @@ The plan records 24 decisions of its own, 11 of them marked assumed. The weighti
 - its new register entry becomes D51, because D49 and D50 are already taken;
 - the design-visibility rule it calls D48 is D49;
 - the Konva assumption isn't needed, because the editor's own pan and zoom state places the cursors.
+02 plan-reviewer changes_requested [5.8m 69 turns $2.75 · opus · default · 1 refused]: changes_requested: 0 critical, 3 major, 5 minor. The one that matters most: the installed Konva fires no stage mousemove or mouseleave during a drag or a transform, so a person dragging a shape freezes for everyone else, and no planned test can see it. The other two majors: nothing tests that re-sends arriving before the joiner's join ack are kept (the 2 s late-join path), and the plan silently lets 15 s heartbeats flip the outline colour on a shape two people have selected.
