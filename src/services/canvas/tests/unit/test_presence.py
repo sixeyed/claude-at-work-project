@@ -49,6 +49,14 @@ def test_integer_coordinates_are_kept() -> None:
     assert state.cursor == {"x": 3, "y": 0}
 
 
+def test_a_huge_integer_that_fits_a_float_is_kept() -> None:
+    """Guards a fix that drops every big int: 10**300 is finite as a float."""
+    state = clean_awareness({"cursor": {"x": 10**300, "y": 0}, "selection": []})
+
+    assert state is not None
+    assert state.cursor == {"x": 10**300, "y": 0}
+
+
 def test_a_null_cursor_and_an_empty_selection_are_kept() -> None:
     """The "pointer left" and "nothing selected" state: a rule requiring a cursor drops it."""
     assert clean_awareness({"cursor": None, "selection": []}) == Awareness(
@@ -98,6 +106,8 @@ def test_an_id_of_64_characters_is_kept_and_65_or_empty_are_not() -> None:
         pytest.param(_valid(cursor={"x": 1, "y": float("nan")}), id="y nan"),
         pytest.param(_valid(cursor={"x": float("inf"), "y": 2}), id="x inf"),
         pytest.param(_valid(cursor={"x": 1, "y": float("-inf")}), id="y -inf"),
+        pytest.param(_valid(cursor={"x": 10**400, "y": 2}), id="x an int too large for a float"),
+        pytest.param(_valid(cursor={"x": 1, "y": -(10**400)}), id="y an int too large for a float"),
         pytest.param(_valid(selection="abc"), id="selection a string"),
         pytest.param(_valid(selection={"a": 1}), id="selection a dict"),
         pytest.param(_valid(selection=None), id="selection null"),

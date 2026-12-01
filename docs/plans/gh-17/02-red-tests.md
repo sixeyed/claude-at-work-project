@@ -73,6 +73,9 @@ won and `has_selection_chip` / `lacks_presence_of` looked for a reaction chip. R
 --collect-only -q` still collects 31 tests. The journey can't run here; the code-writer's patched run passed
 with these same three renames, so the code-writer reruns `scripts/test.sh e2e`.
 
+## Review responses (round 4, to code-reviewer-sendback-4)
+**Fixed.** In `unit/test_presence.py`, `test_a_payload_of_the_wrong_shape_is_dropped` gains two cases: `x` = `10**400` and `y` = `-(10**400)`, with the rest valid. I also added `test_a_huge_integer_that_fits_a_float_is_kept` (`x` = `10**300`), which guards a fix that drops every big int. Run against the current code: 2 fail and 33 pass. The first line of both failures is `OverflowError: int too large to convert to float` at `presence.py:39`. The expected fix is `except OverflowError: return False` in `_is_coordinate`. The positive test and all earlier cases pass today and stay green with that fix. The two new red cases fail the current build, which raises instead of dropping.
+
 ## For the code-writer
 - **Initial send.** The tests assume `setJoined(true)` sends the state once, and do not assume it opens a throttle window (the throttle tests wait 100 ms after it before timing moves).
 - **`selectedAt`** is a counter shared across connections, starting at 1 for the first change; 0 means "never selected". `firstSeen` must be strictly increasing per new connection even when `Date` does not move.
