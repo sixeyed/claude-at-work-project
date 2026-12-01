@@ -274,6 +274,64 @@ class ChatPage:
             ).to_have_attribute("data-fill", hex_colour)
         )
 
+    # --- presence ---------------------------------------------------------
+
+    def go_to_designs(self) -> None:
+        """Leave the open design for the Designs page: the SPA sends `leave_document`."""
+        self._go_to_designs()
+
+    def point_at_canvas(self) -> None:
+        """Move the real pointer over the stage: a jump in, then a move in steps, so the
+        throttle's leading and trailing sends both happen."""
+        stage = self.page.get_by_test_id("canvas-stage")
+        expect(stage).to_be_visible()
+        box = stage.bounding_box()
+        assert box is not None, "the canvas stage has no box"
+        self.page.mouse.move(box["x"] + 50, box["y"] + 50)
+        self.page.mouse.move(box["x"] + 150, box["y"] + 120, steps=10)
+
+    def select_layer(self, label: str) -> None:
+        """Select a shape from its layers-panel row."""
+        self._press(self._layer_row(label).first)
+
+    def has_remote_cursor(self, name: str) -> bool:
+        """Whether another connection's cursor is drawn, its tag reading exactly `name`."""
+        cursor = self.page.get_by_test_id("remote-cursor").filter(
+            has_text=re.compile(rf"^\s*{re.escape(name)}\s*$")
+        )
+        return _holds(lambda: expect(cursor.first).to_be_visible())
+
+    def _chip(self, label: str, name: str) -> Locator:
+        """The chip for `name` on the row labelled `label`, found by the row's shape id."""
+        shape_id = self._layer_row(label).first.get_attribute("data-shape-id")
+        return self.page.locator(
+            f'[data-testid="selection-chip"][data-shape-id="{shape_id}"][title="{name}"]'
+        )
+
+    def has_selection_chip(self, label: str, name: str) -> bool:
+        return _holds(lambda: expect(self._chip(label, name).first).to_be_visible())
+
+    def _avatar(self, name: str) -> Locator:
+        return self.page.get_by_test_id("design-presence").locator(
+            f'[data-testid="presence-avatar"][title="{name}"]'
+        )
+
+    def has_presence_avatar(self, name: str) -> bool:
+        return _holds(lambda: expect(self._avatar(name).first).to_be_visible())
+
+    def lacks_presence_of(self, label: str, name: str) -> bool:
+        """Whether `name` is gone from the header and from the row labelled `label`.
+
+        Waits the default `expect` timeout, well under the 30 s client timeout, so only a
+        `peer_left` can satisfy it.
+        """
+        return _holds(
+            lambda: (
+                expect(self._avatar(name)).to_have_count(0),
+                expect(self._chip(label, name)).to_have_count(0),
+            )
+        )
+
     # --- session ----------------------------------------------------------
 
     def sign_out(self) -> None:

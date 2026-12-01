@@ -5,13 +5,14 @@
  * Renaming is in `DesignView.rename.test.tsx`. Queried by role, label and text.
  */
 
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ClockContext, formatDateTime } from '../settings/clock'
 import { auth, canvas } from '../../test/api'
 import { aDesign, aWorkspaceMember, WORKSPACE_ID } from '../../test/factories'
 import { renderWithProviders } from '../../test/render'
+import { latestCanvasSocket } from '../../test/socket'
 import { DesignView } from './DesignView'
 
 const ID = '0199a000-0000-7000-8000-0000000000d1'
@@ -24,7 +25,7 @@ const NOW = new Date(2026, 10, 30, 12, 0)
 function renderView() {
   return renderWithProviders(
     <ClockContext.Provider value="24h">
-      <DesignView accessToken="test-token" workspaceId={WORKSPACE_ID} />
+      <DesignView accessToken="test-token" workspaceId={WORKSPACE_ID} userId={ADA} />
     </ClockContext.Provider>,
     { route: `/d/${ID}`, path: '/d/:documentId' },
   )
@@ -81,6 +82,28 @@ describe('an open design', () => {
     renderView()
 
     expect(await screen.findByText('Grace Hopper', { exact: false })).toBeInTheDocument()
+  })
+
+  it('shows who is here in the header: you alone, then Grace once the canvas socket hears she joined', async () => {
+    auth.members([
+      aWorkspaceMember({ id: ADA, displayName: 'Ada Lovelace' }),
+      aWorkspaceMember({ id: GRACE, displayName: 'Grace Hopper' }),
+    ])
+    canvas.get(DETAIL, aDesign({ id: ID, name: 'Homepage' }))
+    renderView()
+
+    const here = await screen.findByRole('list', { name: 'People here' })
+    const names = () =>
+      within(here)
+        .getAllByRole('listitem')
+        .map((item) => item.getAttribute('aria-label'))
+    expect(await within(here).findByRole('listitem', { name: 'Ada Lovelace (you)' })).toBeInTheDocument()
+    expect(names()).toEqual(['Ada Lovelace (you)'])
+
+    act(() => latestCanvasSocket().serverEmit('peer_joined', { userId: GRACE, connectionId: 'c-grace' }))
+
+    expect(await within(here).findByRole('listitem', { name: 'Grace Hopper' })).toBeInTheDocument()
+    expect(names()).toEqual(['Ada Lovelace (you)', 'Grace Hopper'])
   })
 
   it.each([

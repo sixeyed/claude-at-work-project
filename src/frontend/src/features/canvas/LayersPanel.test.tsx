@@ -8,6 +8,7 @@
  */
 
 import { act, screen, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 
@@ -34,9 +35,13 @@ function put(doc: Y.Doc, id: string, fields: Record<string, unknown>) {
   })
 }
 
-function renderPanel(doc: Y.Doc, selectedId: string | null = null) {
+type Chips = NonNullable<ComponentProps<typeof LayersPanel>['chips']>
+
+function renderPanel(doc: Y.Doc, selectedId: string | null = null, chips?: Chips) {
   const onSelect = vi.fn()
-  const view = renderWithProviders(<LayersPanel doc={doc} selectedId={selectedId} onSelect={onSelect} />)
+  const view = renderWithProviders(
+    <LayersPanel doc={doc} selectedId={selectedId} onSelect={onSelect} chips={chips} />,
+  )
   return { ...view, onSelect }
 }
 
@@ -140,6 +145,43 @@ describe('the layers panel', () => {
     act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(other)))
 
     expect(rowNames()).toEqual(['Ellipse', 'Rectangle'])
+  })
+
+  describe('chips of the people who have a shape selected (presence, plan decision 29)', () => {
+    const grace = { userId: 'user-grace', name: 'Grace Hopper', colour: '#f59f00' }
+    const alan = { userId: 'user-alan', name: 'Alan Turing', colour: '#ae3ec9' }
+
+    it('shows a chip with the initials, in their colour, beside the row and not inside it', () => {
+      const doc = new Y.Doc()
+      put(doc, 'a', { type: 'rect', z: 0 })
+      put(doc, 'b', { type: 'ellipse', z: 1 })
+
+      renderPanel(doc, null, new Map([['a', [grace]]]))
+
+      const chip = panel().getByRole('img', { name: 'Grace Hopper has Rectangle selected' })
+      expect(chip).toHaveTextContent('GH')
+      expect(chip).toHaveStyle({ backgroundColor: '#f59f00' })
+      const row = panel().getByRole('button', { name: 'Rectangle' })
+      expect(row).not.toContainElement(chip)
+      // Only the row of the selected shape has one.
+      expect(panel().getAllByRole('img')).toHaveLength(1)
+      expect(rowNames()).toEqual(['Ellipse', 'Rectangle'])
+    })
+
+    it('shows one chip per person on a shape', () => {
+      const doc = new Y.Doc()
+      put(doc, 'a', { type: 'rect', z: 0 })
+
+      renderPanel(doc, null, new Map([['a', [grace, alan]]]))
+
+      expect(
+        panel().getByRole('img', { name: 'Grace Hopper has Rectangle selected' }),
+      ).toBeInTheDocument()
+      expect(
+        panel().getByRole('img', { name: 'Alan Turing has Rectangle selected' }),
+      ).toBeInTheDocument()
+      expect(panel().getAllByRole('img')).toHaveLength(2)
+    })
   })
 
   it('drops a row when another doc deletes its shape, and shows a recolour', () => {

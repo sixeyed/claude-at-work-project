@@ -29,16 +29,10 @@ pytestmark = pytest.mark.bdd
 
 scenarios("../features/canvas.feature")
 
-_SHAPES = {"a rectangle": "rect", "an ellipse": "ellipse"}
-
+# `{Ada|Grace} draws a rectangle|an ellipse` and `{Ada|Grace}'s canvas is connected` moved
+# to `steps/conftest.py`, unchanged: `presence.feature` speaks them too.
 
 # --- when -----------------------------------------------------------------
-
-
-@when(parsers.re(r"(?P<who>Ada|Grace) draws (?P<shape>a rectangle|an ellipse)$"))
-def draws(request: pytest.FixtureRequest, who: str, shape: str) -> None:
-    person: ChatPage = request.getfixturevalue(who.lower())
-    person.draw_shape(_SHAPES[shape])
 
 
 @when(parsers.re(r'Grace fills "(?P<label>[^"]*)" with "(?P<colour>[^"]*)"$'))
@@ -47,14 +41,6 @@ def grace_fills(grace: ChatPage, label: str, colour: str) -> None:
 
 
 # --- then -----------------------------------------------------------------
-
-
-@then(parsers.re(r"(?P<who>Ada|Grace)'s canvas is connected$"))
-def canvas_is_connected(request: pytest.FixtureRequest, who: str) -> None:
-    """Joined, not merely connected: the server enters the rooms before it acknowledges, so
-    a scenario that drew before this would be drawing into a room nobody had joined yet."""
-    person: ChatPage = request.getfixturevalue(who.lower())
-    person.wait_for_canvas_joined()
 
 
 @then("Grace's canvas is offline")
