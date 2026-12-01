@@ -13,16 +13,16 @@
  * half, and it is what the acceptance suite asserts on so the test does not
  * depend on the locale of whoever runs it.
  *
- * Everything you can do to the message — react, reply, edit, delete — is behind
- * one always-visible "⋯" button (`MessageActions`), at every width, because a
- * touch screen has no hover. **What it offers is `offeredActions`' rule**, which
- * is a courtesy and not authorization: the server decides who may edit and who
- * may delete.
+ * Everything you can do to the message — react, reply, copy its link, edit,
+ * delete — is behind one always-visible "⋯" button (`MessageActions`), at every
+ * width, because a touch screen has no hover. **What it offers is
+ * `offeredActions`' rule**, which is a courtesy and not authorization: the server
+ * decides who may edit and who may delete.
  *
  * A deleted message renders its tombstone from `deletedAt`, never from the
- * empty `body`, carries no controls, and shows **no** edited marker even when
- * `editedAt` is set: "This message was deleted (edited)" is not something anyone
- * needs to read.
+ * empty `body`, and shows **no** edited marker even when `editedAt` is set:
+ * "This message was deleted (edited)" is not something anyone needs to read. Its
+ * "⋯" offers Copy link alone — a link to it lands on the tombstone.
  */
 
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -33,6 +33,7 @@ import { ThreadSummary } from '../threads/ThreadSummary'
 import { offeredActions } from './actionRules'
 import { MessageActions } from './MessageActions'
 import { MessageEditor } from './MessageEditor'
+import { absoluteMessageLink, COPY_NOTICE_MS } from './messageLink'
 import { ReactionBar } from './ReactionBar'
 import { isPending } from './useMessages'
 
@@ -83,6 +84,18 @@ export function MessageItem({
   const clock = useClock()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(false)
+  // "Link copied" (or its failure) beside "⋯" for `COPY_NOTICE_MS`; a new copy
+  // restarts the timer, and leaving the row stops it.
+  const [copyNotice, setCopyNotice] = useState<string | null>(null)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      clearTimeout(copyTimer.current)
+    }
+  }, [])
 
   const deleted = message.deletedAt !== null
   // Sent, not yet confirmed. The `temp:` id *is* the marker — there is no
@@ -97,6 +110,24 @@ export function MessageItem({
     if (wasEditing.current && !editing) triggerRef.current?.focus({ preventScroll: true })
     wasEditing.current = editing
   }, [editing])
+
+  function showCopyNotice(text: string) {
+    if (!mounted.current) return
+    clearTimeout(copyTimer.current)
+    setCopyNotice(text)
+    copyTimer.current = setTimeout(() => setCopyNotice(null), COPY_NOTICE_MS)
+  }
+
+  /** The absolute link to the clipboard — for any message, a tombstone included. */
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(absoluteMessageLink(message))
+      showCopyNotice('Link copied')
+    } catch {
+      // A denied permission, or no clipboard at all (an insecure context).
+      showCopyNotice("Couldn't copy the link.")
+    }
+  }
 
   function save(body: string) {
     // The version the cache holds; the server refuses with a 409 if the row has
@@ -132,11 +163,22 @@ export function MessageItem({
           </span>
         )}
 
+        {copyNotice !== null && (
+          <span
+            role="status"
+            data-testid="link-copied"
+            className="ml-auto text-xs text-ink-muted"
+          >
+            {copyNotice}
+          </span>
+        )}
+
         {actions.length > 0 && (
           <MessageActions
             actions={actions}
             onReact={onToggleReaction}
             onReply={() => onOpenThread?.()}
+            onCopyLink={() => void copyLink()}
             onEdit={() => setEditing(true)}
             onDelete={onDelete}
             triggerRef={triggerRef}

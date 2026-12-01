@@ -11,10 +11,10 @@
 
 import { hashKey, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 
-import type { Channel, ChannelPage, MessagePage } from '../../lib/api/messaging'
+import type { Channel, ChannelPage, HistoryPage } from '../../lib/api/messaging'
 import { isAtOrPast } from './readState'
 import { channelKeys } from './useChannels'
-import { isPending, messageKeys } from './useMessages'
+import { isPending, messageKeys, reachesPresent } from './useMessages'
 
 /** The further of the list entry's and the detail entry's `lastReadId`. */
 export function cachedLastReadId(
@@ -111,14 +111,17 @@ export function applyReadReceipt(
 ): void {
   if (event.userId !== myUserId) return
 
-  const cached = qc.getQueryData<InfiniteData<MessagePage>>(
+  const cached = qc.getQueryData<InfiniteData<HistoryPage>>(
     messageKeys.list(workspaceId, event.channelId),
   )
   // Pages and items are newest-first. A pending send sorts after every real id
   // and would make every receipt look old while a send is in flight.
   const newest = cached?.pages.flatMap((page) => page.items).find((m) => !isPending(m))
 
-  if (newest && isAtOrPast(event.messageId, newest.id)) {
+  // A window short of the present holds an old stretch of the channel: its newest
+  // row is not the channel's, so a receipt "past" it proves nothing about the
+  // count. Only a list that reaches the present can be judged here.
+  if (newest && reachesPresent(cached) && isAtOrPast(event.messageId, newest.id)) {
     writeLocalRead(qc, workspaceId, event.channelId, event.messageId)
     return
   }

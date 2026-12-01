@@ -50,7 +50,7 @@ to claim a send's files before the message exists and to mint download URLs.
 | GET | `/channels/{id}/members` | see §3.1.1 | List members. Ordered by `userId` and keyset-paginated on it. |
 | POST | `/channels/{id}/members` | see §3.1.1 | Add **one** member, by id. Already a member → 409. |
 | DELETE | `/channels/{id}/members/{userId}` | see §3.1.1 | Remove member. Not a member → 404; the channel's only admin → 409. |
-| GET | `/channels/{id}/messages` | see §3.1.1 | History, cursor paginated, newest-first. Includes tombstones. |
+| GET | `/channels/{id}/messages` | see §3.1.1 | History, cursor paginated, newest-first. Includes tombstones. `?around=<messageId>` answers a window centred on that message; `?cursor=&direction=newer` pages towards the present (`HistoryResponse`, gh-19, D53). |
 | POST | `/channels/{id}/messages` | see §3.1.1 | Send message (REST fallback; prefer the Socket.IO event). |
 | GET | `/messages/{id}` | see §3.1.1 | Single message, with its reply summary. |
 | PATCH | `/messages/{id}` | author only — see §3.1.4 | Edit message. Takes `body` and a required `version`. No time window. |
@@ -138,6 +138,27 @@ path that sees archived rows. Two consequences worth stating rather than
 discovering: the SPA confirms before archiving and navigates away afterwards,
 and **the name is not released** — `ux_channels_public_name` covers archived
 rows too, so `#general` cannot be created again once it has been archived.
+
+**History around a message — added 2026-12-01 (gh-19, D53).** `GET /channels/{id}/messages`
+takes two more parameters and answers `HistoryResponse` — `{items, nextCursor, prevCursor}`;
+search keeps `MessageListResponse`.
+
+- **`?around=<messageId>`** answers a window, newest first: up to `limit // 2` rows older than
+  the anchor, the anchor, and the rest newer (50 → 25 older, the anchor, 24 newer). A short side
+  is not filled from the other. `nextCursor` is set iff an older row exists beyond the window and
+  `prevCursor` iff a newer one does. The anchor may be a tombstone.
+- **`?cursor=<prevCursor>&direction=newer`** answers the rows newer than the cursor, ascending
+  `limit + 1` and served newest first; `prevCursor` is set iff the extra row existed, and
+  `nextCursor` is the cursor of the page's oldest item (`null` for an empty page). Without
+  `direction` a cursor pages older, as it always has.
+- **`prevCursor`** means "rows newer than `items[0]` exist": `null` on the latest page; on an
+  older page the cursor of its newest item, or — for an empty one — the request's own cursor.
+- **Guard order:** the channel first (`404 "No such channel."`, as for every read), then the
+  anchor: unknown, in another channel or workspace, or a reply is `404 "No such message."` —
+  and an anchor the caller cannot see answers exactly as an unknown id does.
+- **Parameters that don't combine are a 400** `validation-error`: `around` with `cursor`
+  (`errors.around`), `around` with `direction=newer` and `direction=newer` without a cursor
+  (`errors.direction`). An unknown `direction` or a malformed `around` is FastAPI's own 400.
 
 **Nothing joins a channel by itself.** Both member writes require a channel
 admin, including when the target is the caller: there is no self-join and no
@@ -316,6 +337,9 @@ and no `version`, and neither was right for what the service actually is:
 ```jsonc
 // MessageListResponse — matches ChannelListResponse
 { "items": [ /* Message */ ], "nextCursor": "…|null" }
+
+// HistoryResponse — GET /channels/{id}/messages (§3.1.1, gh-19): the same, and
+{ "items": [ /* Message */ ], "nextCursor": "…|null", "prevCursor": "…|null" }   // null: reaches the present
 
 // SendMessageRequest — POST /channels/{id}/messages
 { "body": "markdown text", "threadRootId": "uuid|null", "attachmentIds": ["uuid"] }   // both optional; attachmentIds default []

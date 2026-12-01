@@ -1,6 +1,6 @@
 /**
  * A message's "⋯" button and the one menu behind it: react, reply in thread,
- * edit, delete — exactly what `offeredActions` says the message allows.
+ * copy link, edit, delete — exactly what `offeredActions` says the message allows.
  *
  * It is a WAI-ARIA menu button: `aria-haspopup="menu"`, a `role="menu"` of
  * `role="menuitem"` buttons. Opening focuses the first item; ArrowDown/ArrowUp
@@ -62,6 +62,7 @@ interface Props {
   actions: readonly MessageAction[]
   onReact: (emoji: string) => void
   onReply: () => void
+  onCopyLink: () => void
   onEdit: () => void
   onDelete: () => void
   /** The "⋯" button, so `MessageItem` can return focus to it after editing. */
@@ -75,6 +76,7 @@ export function MessageActions({
   actions,
   onReact,
   onReply,
+  onCopyLink,
   onEdit,
   onDelete,
   triggerRef,
@@ -224,6 +226,7 @@ export function MessageActions({
   const items: Record<MessageAction, { label: string; testId: string; onChoose: () => void }> = {
     react: { label: 'React', testId: 'reaction-picker', onChoose: () => setMode('emoji') },
     reply: { label: 'Reply in thread', testId: 'thread-open', onChoose: () => choose(onReply) },
+    link: { label: 'Copy link', testId: 'message-copy-link', onChoose: () => choose(onCopyLink) },
     edit: { label: 'Edit', testId: 'message-edit', onChoose: () => choose(onEdit) },
     delete: { label: 'Delete', testId: 'message-delete', onChoose: () => choose(onDelete) },
   }

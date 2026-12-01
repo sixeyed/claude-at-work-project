@@ -28,6 +28,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,13 +38,17 @@ from messaging import attachments as attachments_domain
 from messaging import channels
 from messaging.channels import VersionConflictError
 from messaging.models import Message, MessageAttachment
-from shared import CursorPart, Page, PageRequest, build_page
+from shared import CursorPart, Page, PageRequest, build_page, encode_cursor
 
 __all__ = [
     "AlreadyDeletedError",
     "BodyRequiredError",
     "BodyTooLongError",
     "DeleteResult",
+    "HistoryMode",
+    "HistoryParamsError",
+    "HistoryWindow",
+    "NoSuchMessageError",
     "NotAuthorError",
     "NotDeletableError",
     "VersionConflictError",
@@ -51,8 +56,12 @@ __all__ = [
     "delete",
     "edit",
     "get",
+    "history",
+    "history_mode",
     "history_page",
+    "is_anchor",
     "validate_body",
+    "window_sizes",
 ]
 
 
@@ -187,6 +196,170 @@ async def create(
 
 #: What a history cursor holds: the id of the oldest message on the last page.
 HISTORY_CURSOR: tuple[CursorPart, ...] = (uuid.UUID,)
+
+
+HistoryMode = Literal["latest", "older", "newer", "around"]
+
+
+class HistoryParamsError(ValueError):
+    """Request parameters that don't combine; `field` is where the caller sees it."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
+class NoSuchMessageError(Exception):
+    """`around` names no top-level message of this channel — unknown, elsewhere, or a reply."""
+
+
+def history_mode(
+    *, has_cursor: bool, around: uuid.UUID | None, direction: Literal["older", "newer"]
+) -> HistoryMode:
+    """Which page a request asks for, or the parameters that contradict each other.
+
+    A combination is refused rather than resolved: ignoring `around` next to a
+    cursor, or `direction=newer` with nothing to be newer than, would serve a
+    page the caller didn't ask for. `older` with no cursor is simply the latest
+    page, as the route has always answered it.
+    """
+    if around is not None:
+        if has_cursor:
+            raise HistoryParamsError("around", "`around` cannot be combined with `cursor`.")
+        if direction == "newer":
+            raise HistoryParamsError(
+                "direction", "`direction=newer` cannot be combined with `around`."
+            )
+        return "around"
+    if direction == "newer":
+        if not has_cursor:
+            raise HistoryParamsError("direction", "`direction=newer` needs a `cursor`.")
+        return "newer"
+    return "older" if has_cursor else "latest"
+
+
+def window_sizes(limit: int) -> tuple[int, int]:
+    """`(older rows, the anchor and the newer rows)` for a window of `limit`.
+
+    The older side takes the floor, so an odd limit's extra row goes to the
+    newer side; a short side is *not* filled from the other, which keeps a
+    window about the message rather than about the channel's end.
+    """
+    older = limit // 2
+    return older, limit - older
+
+
+def is_anchor(message: Message | None, *, channel_id: uuid.UUID) -> bool:
+    """Whether `message` can centre a window on `channel_id`'s history.
+
+    A top-level message of this channel — a tombstone included, because history
+    keeps those. A reply lives in its thread, not in history, so it cannot.
+    """
+    return (
+        message is not None and message.channel_id == channel_id and message.thread_root_id is None
+    )
+
+
+@dataclass(frozen=True)
+class HistoryWindow:
+    """A page of history, newest first, with a cursor for each direction.
+
+    `prev_cursor` means "rows newer than `items[0]` exist" and is `None` only
+    when the page reaches the present.
+    """
+
+    items: list[Message]
+    next_cursor: str | None
+    prev_cursor: str | None
+
+
+def _cursor_of(message: Message) -> str:
+    return encode_cursor(str(message.id))
+
+
+async def history(
+    session: AsyncSession,
+    *,
+    channel_id: uuid.UUID,
+    page: PageRequest,
+    mode: HistoryMode,
+    around: uuid.UUID | None,
+) -> HistoryWindow:
+    """One page of history in any of the four modes (doc 02 §3.1.1).
+
+    `latest` and `older` are `history_page`, with `older`'s `prev_cursor` added:
+    the cursor of its newest item — the cursor row is newer than all of them, so
+    there is always something — or, for an empty page, the request's own cursor.
+    `newer` and `around` are keyset reads over the same predicates and the same
+    index, one extra row on the far side to learn whether more exists. Never
+    `OFFSET`.
+    """
+    base = select(Message).where(Message.channel_id == channel_id, Message.thread_root_id.is_(None))
+
+    if mode in ("latest", "older"):
+        found = await history_page(session, channel_id=channel_id, page=page)
+        if mode == "latest":
+            prev = None
+        elif found.items:
+            prev = _cursor_of(found.items[0])
+        else:
+            # Past the oldest row, or past a purge: nothing below the cursor, and
+            # "newer than the cursor" is the only honest thing to point back at.
+            prev = encode_cursor(str(page.cursor[0])) if page.cursor else None
+        return HistoryWindow(found.items, found.next_cursor, prev)
+
+    if mode == "newer":
+        if page.cursor is None:
+            raise HistoryParamsError("direction", "`direction=newer` needs a `cursor`.")
+        (after_id,) = page.cursor
+        rows = (
+            (
+                await session.execute(
+                    base.where(Message.id > after_id)
+                    .order_by(Message.id.asc())
+                    .limit(page.fetch_limit)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        ascending = list(rows[: page.limit])
+        items = ascending[::-1]
+        prev = _cursor_of(items[0]) if len(rows) > page.limit else None
+        return HistoryWindow(items, _cursor_of(items[-1]) if items else None, prev)
+
+    # around
+    anchor = await get(session, message_id=around) if around is not None else None
+    if anchor is None or not is_anchor(anchor, channel_id=channel_id):
+        raise NoSuchMessageError(around)
+    n_older, n_newer = window_sizes(page.limit)
+    older_rows = (
+        (
+            await session.execute(
+                base.where(Message.id < anchor.id).order_by(Message.id.desc()).limit(n_older + 1)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    newer_rows = (
+        (
+            await session.execute(
+                base.where(Message.id >= anchor.id).order_by(Message.id.asc()).limit(n_newer + 1)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    older_items = list(older_rows[:n_older])
+    newer_items = list(newer_rows[:n_newer])
+    items = newer_items[::-1] + older_items
+    return HistoryWindow(
+        items,
+        _cursor_of(items[-1]) if len(older_rows) > n_older else None,
+        _cursor_of(items[0]) if len(newer_rows) > n_newer else None,
+    )
 
 
 async def history_page(

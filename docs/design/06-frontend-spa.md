@@ -246,6 +246,31 @@ offline/reconnecting UI.
   a fresh mount: it starts at its newest message, takes its own divider and flushes its own
   pending read as it unmounts.
 
+**History windows — added 2026-12-01** (gh-19, register D53). A link opens the history *around*
+a message, however old, so the list may hold a **window** that stops short of the present.
+
+- **One query.** A window is the channel's one history query (`['messages', ws, channelId]`)
+  started from `{ around }` instead of the present, so every cache writer finds it. The anchor
+  is component state in `MessageList`; a new window is a `resetQueries` after the render that set
+  it. The first page's param is `LATEST` (a real value) once it reaches the present, so **an
+  attached list always refetches from the latest page** and then pages older by `nextCursor`;
+  a window refetches from its own first param.
+- **Detached** is `pages[0].prevCursor !== null` (`hasPreviousPage`). While detached: **Jump to
+  latest** (a button under the list, no count) returns to the present; a scroll to the bottom
+  loads the next newer page (`fetchPreviousPage({ cancelRefetch: false })`, under the same
+  one-fetch-at-a-time rule as older pages) and never sticks the reader; a live
+  `message_received` is not inserted (the one rule is in `upsertMessage`, so a send and its ack
+  obey it too) while edits and deletes still apply; **nothing is read** and the open channel's
+  badge keeps counting; and a read receipt from another tab refetches the channel list instead
+  of zeroing the count.
+- **Sending while detached** returns the list to the present first, so no optimistic row shows
+  meanwhile — "Loading messages…" until the latest page lands, then the confirmed message (the
+  ack is applied again after a fetch in flight). **Leaving the channel drops a detached
+  window**: Back returns to the present.
+- **A race** the rule creates: a `message_received` that arrives while the newer page that
+  reaches the present is in flight is applied again when that page lands.
+- **Message actions** now include **Copy link** — see *Message actions* below.
+
 **Direct messages — added 2026-10-05** (register D8b, doc 02 §3.1.2):
 
 - **The sidebar** has a *Direct messages* section under the channels (`DirectMessageList`).
@@ -416,9 +441,13 @@ is in `/features/threads`.
 - **One "⋯" at every width**, in the channel and the thread panel; no hover row. It appears on
   every message that allows an action and on none that doesn't: `offeredActions`
   (`actionRules.ts`) is the rule — react always, reply for a top-level row with a thread to open,
-  edit for the author, delete for the author or a channel admin; none for a pending or deleted
-  message. The order is always react, reply, edit, delete. Hiding is a courtesy; the server
+  **Copy link** (gh-19) for every confirmed message, edit for the author, delete for the author
+  or a channel admin; **a deleted message offers Copy link alone**, a pending one nothing. The
+  order is always react, reply, Copy link, edit, delete. Hiding is a courtesy; the server
   decides. Delete is immediate.
+- **Copy link** writes the absolute link (`absoluteMessageLink`) to the clipboard and shows
+  "Link copied" (`role="status"`) beside "⋯" for 2 s, a new copy restarting the timer; a
+  rejected write shows "Couldn't copy the link." for 2 s.
 - **Markup and keys**: a WAI-ARIA menu button — `aria-label="Message actions"`,
   `aria-haspopup="menu"`, `aria-expanded`, `aria-controls` — and a `role="menu"` of `menuitem`
   buttons. Opening focuses the first item; ArrowDown/ArrowUp and Tab/Shift+Tab move, wrapping;
@@ -436,10 +465,11 @@ is in `/features/threads`.
   applies (a press on an input focuses it).
 - **One at a time**: `openMessageMenu` in the chat store holds the open instance's id (client
   state, D24). The offered actions changing under an open menu closes it, compared by value.
-- **Focus when "⋯" goes away**: on a live delete of the message, focus moves to the nearest
-  `[data-focus-fallback]` — the message list's scroller, or the thread panel — never the body.
-  A change to the offered actions (a role change) keeps "⋯" and closes the menu, returning focus
-  to "⋯". Closing the thread or switching channel takes the menu away with its surface and
+- **Focus when "⋯" goes away**: when a message's "⋯" is removed with its row, focus moves to the
+  nearest `[data-focus-fallback]` — the message list's scroller, or the thread panel — never the
+  body. A **live delete** no longer removes it (a tombstone keeps "⋯", Copy link): it is a change
+  to the offered actions, which keeps "⋯", closes the menu and returns focus to "⋯" (gh-19). A
+  change to the offered actions (a role change) does the same. Closing the thread or switching channel takes the menu away with its surface and
   claims nothing about focus. After editing, saved or cancelled, focus returns to "⋯", which stays while editing.
 
 ### 5.4 Search — added 2026-10-02
@@ -485,14 +515,21 @@ Over `GET /api/v1/search/messages` (doc 02, D8c, D52).
   A blank `q` with no filter fetches nothing. Channel names come from the channel list, and from the channel
   detail (once per channel) for channels outside it, `#…` while unknown. A result in a direct
   message shows the other person's name, with no `#` (`channelTitle`, §5.2).
-- **A result is a link** to `/c/<channelId>?message=<id>`. **The jump** lives in
-  `MessageList` (`useMessageJump`): it decides only while history is idle, pages back with
-  `fetchNextPage({ cancelRefetch: false })` up to **10 loaded pages in total**, centres the
-  target and highlights it for 2 s (`data-highlighted="true"` on the `message-item`), then
-  removes the parameter with `replace`. At the cap, or when history runs out, it shows the
-  newest messages with "That message is too far back to show." A failed fetch ends it with
-  the list's own error. Leaving the channel or navigating the parameter away abandons it; a
-  different target restarts it (latest wins).
+- **A result is a link** to the message, built by `messageLink` — `/c/<channelId>?message=<id>`
+  — and **every message has one** (gh-19, D53; a reply's is `/c/<channelId>?thread=<rootId>&message=<id>`).
+  **The jump** lives in `MessageList` (`useMessageJump`): it decides only while history is idle.
+  A target not already loaded is **one request for the window around it** (`?around=`), however
+  far back — there is no page cap — then it centres the target and highlights it for 2 s
+  (`data-highlighted="true"` on the `message-item`, a tombstone too), and removes `?message=`
+  with `replace`. A target that is not there (a 404 on the window, or a window without it) returns
+  to the present with "That message isn't here any more." and never the list's error; any other
+  failed fetch ends it with the list's own error. Leaving the channel or navigating the
+  parameter away abandons it; a different target restarts it (latest wins).
+- **A reply link** loads the channel around the **root**, highlighting it as well, and the thread
+  panel (`useThreadJump`) pages the replies back with no cap to the reply and highlights it; a
+  reply the thread doesn't hold shows the same notice in the panel. `?message=` is removed by the
+  channel's jump alone and `?thread=` stays; the thread's jump captures its target and is not
+  abandoned by that removal.
 - **Exception to the read rule:** while a jump runs nothing is marked read and a new message
   does not pull the list to the bottom; a read held by the throttle when the jump starts is
   sent at once, and reading resumes when the highlight ends.

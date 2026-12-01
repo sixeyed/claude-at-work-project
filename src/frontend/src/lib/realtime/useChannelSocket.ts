@@ -60,7 +60,7 @@
  * directly when it covers everything cached and refetched when it does not.
  */
 
-import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
 import type { Message } from '../api/messaging'
@@ -73,6 +73,7 @@ import {
   messageKeys,
   replaceMessage,
   refetchHistory,
+  reapplyAfterFetch,
   upsertMessage,
   type ReactionEvent,
 } from '../../features/channels/useMessages'
@@ -94,27 +95,6 @@ interface JoinAck {
 function joinChannel(socket: Socket, channelId: string, onJoined: () => void): void {
   socket.emit('join_channel', channelId, (ack?: JoinAck) => {
     if (ack?.ok) onJoined()
-  })
-}
-
-/**
- * Apply a message event once more, when a history fetch already in flight lands.
- *
- * That fetch read the channel before this event's change existed, and a fetch
- * that resolves *replaces* the cached pages — so a message written into the
- * cache while it was in flight is overwritten, and one that arrived during a
- * first load (with nothing cached to write into) was never kept at all. Either
- * way it is gone until a reload. Re-applying is safe: `upsertMessage` replaces
- * by id, and the event is never older than what that fetch returned.
- */
-function reapplyAfterFetch(queryClient: QueryClient, key: readonly unknown[], apply: () => void) {
-  const hash = hashKey(key)
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== 'updated' || event.query.queryHash !== hash) return
-    if (event.query.state.fetchStatus !== 'idle') return
-
-    unsubscribe()
-    if (event.query.state.status === 'success') apply()
   })
 }
 

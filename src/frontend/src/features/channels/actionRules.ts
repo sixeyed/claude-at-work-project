@@ -12,7 +12,7 @@
 import type { Message } from '../../lib/api/messaging'
 import { isPending } from './useMessages'
 
-export type MessageAction = 'react' | 'reply' | 'edit' | 'delete'
+export type MessageAction = 'react' | 'reply' | 'link' | 'edit' | 'delete'
 
 export interface Viewer {
   userId: string
@@ -24,12 +24,15 @@ export interface Viewer {
 
 /**
  * The actions this message allows this viewer, in this order always: react,
- * reply, edit, delete. Empty for a pending or deleted message.
+ * reply, copy link, edit, delete. A deleted message offers Copy link alone — its
+ * link lands on the tombstone — and a pending one offers nothing.
  */
 export function offeredActions(message: Message, viewer: Viewer): MessageAction[] {
-  // A tombstone takes none, and the server clears the reactions it had. A pending
-  // message (the `temp:` id *is* the marker) is not yet something the server knows.
-  if (message.deletedAt !== null || isPending(message)) return []
+  // A pending message (the `temp:` id *is* the marker) is not yet something the
+  // server knows, so it has no link either.
+  if (isPending(message)) return []
+  // A tombstone takes no other action, and the server clears the reactions it had.
+  if (message.deletedAt !== null) return ['link']
 
   const isAuthor = message.authorId === viewer.userId
   const actions: MessageAction[] = ['react']
@@ -37,6 +40,7 @@ export function offeredActions(message: Message, viewer: Viewer): MessageAction[
   // reply. The thread *summary* is not held to this — a deleted root keeps its
   // thread, and the summary is the only way back into it.
   if (viewer.threads && message.threadRootId === null) actions.push('reply')
+  actions.push('link')
   if (isAuthor) actions.push('edit')
   if (isAuthor || viewer.myRole === 'admin') actions.push('delete')
   return actions

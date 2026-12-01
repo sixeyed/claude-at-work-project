@@ -274,6 +274,16 @@ class MessageListResponse(CamelModel):
     next_cursor: str | None = None
 
 
+class HistoryResponse(MessageListResponse):
+    """A channel's history page: `nextCursor` pages older, `prevCursor` newer.
+
+    History only — search keeps `MessageListResponse`, because it has no newer
+    direction to offer. `prevCursor` is `null` when the page reaches the present.
+    """
+
+    prev_cursor: str | None = None
+
+
 class ThreadResponse(CamelModel):
     """A thread: its root, and a cursor page of its replies, newest first.
 

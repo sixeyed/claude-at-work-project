@@ -30,7 +30,7 @@ fire-and-forget, see `indexing.py`.
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 import socketio
 from fastapi import APIRouter, Depends, Request, status
@@ -46,7 +46,7 @@ from messaging.schemas import (
     Attachment,
     AttachmentDownloadResponse,
     EditMessageRequest,
-    MessageListResponse,
+    HistoryResponse,
     MessageResponse,
     ReactionSummary,
     SendMessageRequest,
@@ -227,28 +227,48 @@ async def _visible_message(
     return found
 
 
-@channel_router.get("/{channel_id}/messages", response_model=MessageListResponse)
+@channel_router.get("/{channel_id}/messages", response_model=HistoryResponse)
 async def list_messages(
     channel_id: uuid.UUID,
     page: HistoryPage,
+    around: uuid.UUID | None = None,
+    direction: Literal["older", "newer"] = "older",
     principal: UserPrincipal = Depends(require_user),
     session: AsyncSession = Depends(db_session),
-) -> MessageListResponse:
+) -> HistoryResponse:
     """A channel's history, newest first, cursor-paginated (Conventions §4.1).
 
     Deleted messages are included, with their bodies redacted — the tombstone is
     part of the history, not something the client reconstructs.
+
+    `?around=` centres a window on a message however old it is, and
+    `?cursor=&direction=newer` walks back towards the present (`prevCursor`).
+    **The channel is checked first**, so an anchor in a channel the caller can't
+    see is "No such channel." like any other read; only then is the anchor
+    looked at, and an unknown, foreign or reply id are all "No such message.".
     """
     await _visible_channel(session, principal, channel_id)
 
-    found = await messages.history_page(session, channel_id=channel_id, page=page)
+    try:
+        mode = messages.history_mode(
+            has_cursor=page.cursor is not None, around=around, direction=direction
+        )
+        found = await messages.history(
+            session, channel_id=channel_id, page=page, mode=mode, around=around
+        )
+    except messages.HistoryParamsError as exc:
+        raise ProblemException.validation_error(
+            exc.message, errors={exc.field: [exc.message]}
+        ) from exc
+    except messages.NoSuchMessageError as exc:
+        raise ProblemException.not_found("No such message.") from exc
     # One grouped query for the whole page, never one per message.
     summaries = await reactions_domain.summaries_for(
         session, message_ids=[m.id for m in found.items], user_id=principal.user_id
     )
     counts = await threads.summaries_for(session, root_ids=[m.id for m in found.items])
     stored = await attachments_domain.for_messages(session, [m.id for m in found.items])
-    return MessageListResponse(
+    return HistoryResponse(
         items=[
             _as_message(
                 m,
@@ -259,6 +279,7 @@ async def list_messages(
             for m in found.items
         ],
         next_cursor=found.next_cursor,
+        prev_cursor=found.prev_cursor,
     )
 
 

@@ -565,8 +565,26 @@ newer = (base.where(Message.id >= anchor.id).order_by(Message.id.asc())
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Code-writer, round 1:
+
+- **`openapi/messaging.json` edited by hand, then `generate:api`.** `python -m messaging.openapi >
+  file` is a redirect the build sandbox refuses, so the three changes (the `HistoryResponse` schema,
+  `around`/`direction` and the 200 `$ref`) were made in place and checked against the module's
+  own output. No test.
+- **`useMessages` types its first param through `startOf(anchor): HistoryParam`.** Inline, TypeScript
+  narrowed `initialPageParam` to `{ around } | LATEST` and refused the `{ newer }` and string
+  params. Pinned by `tsc` and every `useMessages` test.
+- **Notice swallow condition (decision 19).** The list shows its loading state for a 404 while
+  `jump.jumping` or a return to the present (`returning`, cleared when the error is) is under way —
+  not for any 404. Pinned by `MessageList.jump.test.tsx` · `a message that isn't there…`.
+- **`useThreadJump` also returns `missing`** (the plan's signature has `{ highlightedId }`), for the
+  panel's decision-22 notice. Pinned by `ChannelView.link.test.tsx` · `a reply the thread doesn't hold…`.
+- **A test no correct build can pass** (send-back, `reviews/code-writer-sendback-3.md`):
+  `MessageList.jump.test.tsx` · `does not pull to the bottom when a message arrives during the
+  highlight` serves no history, so the mount refetch of its seeded cache fails and the jump ends
+  `failed`, as `jump.test.ts` pins. Everything else in the unit layer passes (2695 of 2696).
+- **No bug found by the journey**: `message_links.feature` passed on its first run. The first
+  real run by hand (600 messages, a made-up id, phone width) is left for the human.
 
 ## Not in this plan
 

@@ -1,5 +1,6 @@
 /**
- * A channel's history, oldest at the top, loading more as you scroll back.
+ * A channel's history, oldest at the top, loading more as you scroll back — and,
+ * after a message link, a **window** of it that may stop short of the present.
  *
  * Two pieces of scroll behaviour that no design doc specifies and that every
  * chat app needs:
@@ -8,43 +9,59 @@
  * looking at, and the browser keeps `scrollTop` where it was — so the content
  * under the cursor jumps down by a page every time a page loads. The fix is to
  * record `scrollHeight` before the prepend and add the difference back in a
- * `useLayoutEffect`, before the browser paints.
+ * `useLayoutEffect`, before the browser paints. A newer page goes *below* the
+ * reader and needs no correction.
  *
- * **Sticking to the bottom, but only if you were there.** A new message should
- * scroll into view for someone watching the live end of a conversation, and
- * must not yank someone who has scrolled up to read something. So the decision
- * is made *before* the render that adds the message, not after.
+ * **Sticking to the bottom, but only if you were there — and only at the
+ * present.** A new message should scroll into view for someone watching the live
+ * end of a conversation, and must not yank someone who has scrolled up to read
+ * something. So the decision is made *before* the render that adds the message,
+ * not after. A window short of the present has no live end: it never sticks, and
+ * neither does the page that finally reaches the present.
  *
- * **Who may cancel whom.** History has three fetchers: the mount and join-ack
- * refetches, and `loadOlder` (a scroll to the top, or a jump paging back). A page
- * fetch never cancels a refetch — it passes `cancelRefetch: false` and fetches
- * only when nothing is running — and a refetch never cancels a page fetch
- * (`refetchHistory` waits for it). A scroll to the top that finds a refetch
- * running fetches nothing and sets no anchor; the older page is fetched when the
- * refetch lands, if the reader is still near the top, because no further scroll
- * event can fire for someone already at `scrollTop` 0.
+ * **Who may cancel whom.** History has four fetchers: the mount and join-ack
+ * refetches, `loadOlder` (a scroll to the top) and `loadNewer` (a scroll to the
+ * bottom of a window). A page fetch never cancels a refetch — it passes
+ * `cancelRefetch: false` and fetches only when nothing is running — and a refetch
+ * never cancels a page fetch (`refetchHistory` waits for it). A scroll that finds
+ * a refetch running fetches nothing and sets no anchor; the page is fetched when
+ * the refetch lands, if the reader is still near that edge, because no further
+ * scroll event can fire for someone already there.
+ *
+ * **Windows.** `anchor` is component state, never a copy of messages (D24): the
+ * history query starts from `{ around: anchor }` instead of the present, and a
+ * change of window is a `resetQueries` after the render that set it. While the
+ * cached window does not reach the present (`hasPreviousPage`) the list is
+ * *detached*: Jump to latest shows, nothing is read, and a live message is not
+ * added (`upsertMessage` carries that rule). Leaving the channel drops a
+ * detached window, so the next visit starts at the newest message (doc 06 §5.2).
  */
 
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { ProblemBanner } from '../../components/ProblemBanner'
-import type { Message } from '../../lib/api/messaging'
+import { ProblemError } from '../../lib/api/client'
+import type { HistoryPage, Message } from '../../lib/api/messaging'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useChatStore } from '../../stores/chat'
 import { AttachmentList } from '../attachments/AttachmentList'
+import { linkTargets } from './jump'
 import { MessageItem } from './MessageItem'
 import { captureFor, findDivider, readTarget, type DividerCapture } from './readState'
 import { useMarkRead } from './useMarkRead'
 import { usePageAttention } from './usePageAttention'
 import { useMessageJump } from './useMessageJump'
 import {
-  loadedPageCount,
   messageKeys,
+  reachesPresent,
+  sendKeys,
   useDeleteMessage,
   useEditMessage,
   useMessages,
   useToggleReaction,
+  windowAnchor,
 } from './useMessages'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
 
@@ -95,11 +112,25 @@ export function MessageList({
   const heightBeforePrepend = useRef<number | null>(null)
   const wasAtBottom = useRef(true)
   const previousCount = useRef(0)
+  // Whether the list reached the present *before* the growth being laid out: a
+  // page that completes the walk to the present must not stick the reader.
+  const reachedPresent = useRef(true)
+  const [searchParams] = useSearchParams()
   // Measured, never assumed: a fresh list is not "at the bottom" until its own
   // scroll to the newest message has been measured.
   const [atBottom, setAtBottom] = useState(false)
   const [capture, setCapture] = useState<DividerCapture | null>(null)
   const [pinnedDivider, setPinnedDivider] = useState<string | null>(null)
+  // The window: which message history is centred on (`null` is the present), and
+  // a counter that says a new window was asked for — the reset runs per request,
+  // because asking for the window the options already hold must still restart it.
+  const [anchor, setAnchor] = useState<string | null>(() => linkTargets(searchParams).channel)
+  const [windowRequest, setWindowRequest] = useState(0)
+  // A return to the present is under way: until the error it leaves behind is
+  // cleared, a 404 is not the list's to show.
+  const [returning, setReturning] = useState(false)
+  const anchorNow = useRef(anchor)
+  anchorNow.current = anchor
 
   const socket = useSocket()
   const attending = usePageAttention()
@@ -114,6 +145,7 @@ export function MessageList({
   )
   // Asked in the scroll handler and the effects, so read from the cache then.
   const olderWanted = useRef(false)
+  const newerWanted = useRef(false)
 
   const directory = useWorkspaceMembers(accessToken, workspaceId)
   const {
@@ -124,9 +156,57 @@ export function MessageList({
     isError,
     error,
     hasNextPage,
+    hasPreviousPage,
     isFetchingNextPage,
+    isFetchingPreviousPage,
     fetchNextPage,
-  } = useMessages(accessToken, workspaceId, channelId)
+    fetchPreviousPage,
+  } = useMessages(accessToken, workspaceId, channelId, anchor)
+  // Detached: the window does not reach the present.
+  const detached = Boolean(hasPreviousPage)
+
+  // A new window replaces history. Declared after `useMessages` so that React
+  // runs it after TanStack has copied the new options (the anchor) to the query:
+  // a reset's first page is the options' `initialPageParam`.
+  const appliedRequest = useRef(0)
+  useEffect(() => {
+    if (appliedRequest.current === windowRequest) return
+    appliedRequest.current = windowRequest
+    void queryClient.resetQueries({ queryKey: historyKey, exact: true })
+  }, [windowRequest, queryClient, historyKey])
+
+  const openWindow = useCallback((id: string) => {
+    setAnchor(id)
+    setWindowRequest((count) => count + 1)
+  }, [])
+  const returnToPresent = useCallback(() => {
+    setAnchor(null)
+    setReturning(true)
+    setWindowRequest((count) => count + 1)
+  }, [])
+  if (returning && !error) setReturning(false)
+
+  // Leaving the channel drops a detached window (or one still loading): doc 06
+  // §5.2 has each channel mount start at its newest message. An attached list is
+  // kept, as it always was.
+  useEffect(
+    () => () => {
+      const cached = queryClient.getQueryData<InfiniteData<HistoryPage>>(historyKey)
+      if (!reachesPresent(cached) || (cached === undefined && anchorNow.current !== null)) {
+        queryClient.removeQueries({ queryKey: historyKey, exact: true })
+      }
+    },
+    [queryClient, historyKey],
+  )
+
+  // Sending while detached returns the list to the present first (decision 18):
+  // an own message inserted into a window would be out of place, and hiding it
+  // until the reader scrolls down would look like it was lost.
+  const sending = useIsMutating({ mutationKey: sendKeys.channel(workspaceId, channelId) }) > 0
+  useEffect(() => {
+    if (sending && detached) returnToPresent()
+  }, [sending, detached, returnToPresent])
+
   // One mutation for the whole list rather than one per row: an edit is a
   // modal act — nobody edits two messages at once — and hanging the hooks off
   // each `MessageItem` would mean a mutation object per rendered message.
@@ -138,9 +218,9 @@ export function MessageList({
 
   /**
    * Fetch the next older page, anchored so the prepend keeps the view where it
-   * was — for a scroll to the top and for a jump paging back alike. Only when
-   * there is an older page and nothing is fetching *now* (the cache, not this
-   * render's `isFetching`), so there is one fetch at a time whoever asks.
+   * was — for a scroll to the top. Only when there is an older page and nothing is
+   * fetching *now* (the cache, not this render's `isFetching`), so there is one
+   * fetch at a time whoever asks.
    */
   const loadOlder = useCallback(() => {
     if (!hasNextPage || queryClient.isFetching({ queryKey: historyKey, exact: true }) > 0) return
@@ -150,6 +230,14 @@ export function MessageList({
     void fetchNextPage({ cancelRefetch: false })
   }, [hasNextPage, queryClient, historyKey, fetchNextPage])
 
+  /** The next newer page of a window, under the same one-fetch-at-a-time rule. */
+  const loadNewer = useCallback(() => {
+    if (!hasPreviousPage || queryClient.isFetching({ queryKey: historyKey, exact: true }) > 0) {
+      return
+    }
+    void fetchPreviousPage({ cancelRefetch: false })
+  }, [hasPreviousPage, queryClient, historyKey, fetchPreviousPage])
+
   const onScrolled = useCallback(() => {
     const element = scroller.current
     if (!element) return
@@ -158,15 +246,17 @@ export function MessageList({
     setAtBottom(bottom)
   }, [])
 
+  const failure = !error ? null : error instanceof ProblemError && error.status === 404 ? 'not-found' : 'other'
   const jump = useMessageJump(
     {
       messages,
-      loadedPages: loadedPageCount(queryClient, historyKey),
-      hasNextPage: Boolean(hasNextPage),
+      windowAnchor: windowAnchor(queryClient.getQueryData<InfiniteData<HistoryPage>>(historyKey)),
       isFetching,
       isError,
       isSuccess,
-      loadOlder,
+      failure,
+      openWindow,
+      returnToPresent,
     },
     scroller,
     onScrolled,
@@ -178,14 +268,20 @@ export function MessageList({
     if (jump.jumping) flush()
   }, [jump.jumping, flush])
 
-  // A refetch that was running when the reader reached the top: fetch the older
-  // page now it has landed, if they are still near the top.
+  // A refetch that was running when the reader reached an edge: fetch that page
+  // now it has landed, if they are still near it.
   useEffect(() => {
-    if (isFetching || !olderWanted.current) return
-    olderWanted.current = false
+    if (isFetching) return
     const element = scroller.current
-    if (element && element.scrollTop < LOAD_THRESHOLD) loadOlder()
-  }, [isFetching, loadOlder])
+    if (olderWanted.current) {
+      olderWanted.current = false
+      if (element && element.scrollTop < LOAD_THRESHOLD) loadOlder()
+    }
+    if (newerWanted.current) {
+      newerWanted.current = false
+      if (element && measure(element)) loadNewer()
+    }
+  }, [isFetching, loadOlder, loadNewer])
 
   // The divider's anchor is taken once per visit (the list is remounted per
   // channel), at the first render where both the detail and the history have
@@ -206,7 +302,9 @@ export function MessageList({
 
   // Not during a jump: a fresh list is "at the bottom" for a moment, and the
   // open channel usually is, but the reader is about to be moved away from it.
-  const beingRead = attending && atBottom && !jump.jumping
+  // And not from a window: its bottom is not the channel's newest message, so
+  // nothing there has been read, and the sidebar badge must keep counting.
+  const beingRead = attending && atBottom && !jump.jumping && !detached
   useEffect(() => {
     setReadingChannel(beingRead ? channelId : null)
     return () => setReadingChannel(null)
@@ -238,11 +336,29 @@ export function MessageList({
       }
       loadOlder()
     }
+
+    if (bottom && hasPreviousPage && !isFetchingPreviousPage) {
+      if (queryClient.isFetching({ queryKey: historyKey, exact: true }) > 0) {
+        newerWanted.current = true
+        return
+      }
+      loadNewer()
+    }
+  }
+
+  function onJumpToLatest() {
+    // The fresh list that replaces this one opens at its bottom.
+    wasAtBottom.current = true
+    returnToPresent()
   }
 
   useLayoutEffect(() => {
     const element = scroller.current
-    if (!element) return
+    if (!element) {
+      // The scroller is gone (history was reset): what comes next is a fresh list.
+      previousCount.current = 0
+      return
+    }
 
     const before = heightBeforePrepend.current
     if (before !== null && element.scrollHeight !== before) {
@@ -254,23 +370,47 @@ export function MessageList({
       const grew = messages.length > previous
       previousCount.current = messages.length
       // A fresh list still makes its first scroll to the newest message; after
-      // that, growth does not pull the reader away from a message being sought.
-      if (grew && wasAtBottom.current && (!jump.jumping || previous === 0)) {
+      // that, growth does not pull the reader away from a message being sought,
+      // nor from a window that had not reached the present before it grew.
+      if (
+        grew &&
+        wasAtBottom.current &&
+        (previous === 0 || (!jump.jumping && reachedPresent.current))
+      ) {
         element.scrollTop = element.scrollHeight
       }
     }
+    reachedPresent.current = !detached
 
     // Measure after any programmatic scroll: that is what says whether the
     // reader is, now, at the live end. `isPending` is a dependency because the
     // scroller does not exist until the history arrives, even when it is empty.
     setAtBottom(measure(element))
-  }, [messages.length, isPending, jump.jumping])
+  }, [messages.length, isPending, jump.jumping, detached])
 
-  if (isPending) {
+  // A 404 from a window load is the jump's to handle — back to the present, with
+  // a notice — and never the list's error (decision 19). Until the reset clears
+  // it the list keeps its loading state, so "No such message." never flashes.
+  const windowNotFound = failure === 'not-found' && (jump.jumping || returning)
+
+  const notice = jump.missing && (
+    <p
+      role="status"
+      data-testid="jump-notice"
+      className="border-b border-line bg-surface px-4 py-2 text-sm text-ink-muted"
+    >
+      That message isn&apos;t here any more.
+    </p>
+  )
+
+  if (isPending || windowNotFound) {
     return (
-      <p data-testid="message-list-loading" className="p-6 text-sm text-ink-muted">
-        Loading messages…
-      </p>
+      <>
+        {notice}
+        <p data-testid="message-list-loading" className="p-6 text-sm text-ink-muted">
+          Loading messages…
+        </p>
+      </>
     )
   }
 
@@ -284,79 +424,83 @@ export function MessageList({
 
   return (
     <>
-      {jump.tooFarBack && (
-        <p
-          role="status"
-          data-testid="jump-notice"
-          className="border-b border-line bg-surface px-4 py-2 text-sm text-ink-muted"
-        >
-          That message is too far back to show.
-        </p>
-      )}
-    <div
-      ref={scroller}
-      onScroll={onScroll}
-      data-testid="message-list"
-      className="flex-1 overflow-y-auto"
-      // Where focus goes when the row holding it goes away (a live delete).
-      data-focus-fallback
-      tabIndex={-1}
-    >
-      {isFetchingNextPage && (
-        <p data-testid="message-list-older" className="p-2 text-center text-xs text-ink-muted">
-          Loading older messages…
-        </p>
-      )}
+      {notice}
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        data-testid="message-list"
+        className="flex-1 overflow-y-auto"
+        // Where focus goes when the row holding it goes away (a live delete).
+        data-focus-fallback
+        tabIndex={-1}
+      >
+        {isFetchingNextPage && (
+          <p data-testid="message-list-older" className="p-2 text-center text-xs text-ink-muted">
+            Loading older messages…
+          </p>
+        )}
 
-      {messages.length === 0 ? (
-        <p data-testid="message-list-empty" className="p-6 text-sm text-ink-muted">
-          Nothing here yet. Say something.
-        </p>
-      ) : (
-        messages.map((message) => (
-          <Fragment key={message.id}>
-            {message.id === dividerId && (
-              <div
-                role="separator"
-                aria-label="New messages"
-                data-testid="new-messages-divider"
-                className="flex items-center gap-2 px-4 py-1 text-xs font-semibold text-danger"
-              >
-                <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
-                New messages
-                <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
-              </div>
-            )}
-            <MessageItem
-              message={message}
-              authorName={directory.nameFor(message.authorId)}
-              userId={userId}
-              myRole={myRole}
-              editError={edit.variables?.messageId === message.id ? edit.error : undefined}
-              editPending={edit.isPending && edit.variables?.messageId === message.id}
-              onEdit={(body, version) => edit.mutate({ messageId: message.id, body, version })}
-              onDelete={() => remove.mutate(message.id)}
-              onToggleReaction={(emoji) => toggleReaction.mutate({ message, emoji })}
-              onOpenThread={onOpenThread && (() => onOpenThread(message.id))}
-              highlighted={message.id === jump.highlightedId}
-              attachments={
-                message.attachments.length > 0 ? (
-                  <AttachmentList
-                    message={message}
-                    accessToken={accessToken}
-                    workspaceId={workspaceId}
-                  />
-                ) : undefined
-              }
-            />
-          </Fragment>
-        ))
-      )}
+        {messages.length === 0 ? (
+          <p data-testid="message-list-empty" className="p-6 text-sm text-ink-muted">
+            Nothing here yet. Say something.
+          </p>
+        ) : (
+          messages.map((message) => (
+            <Fragment key={message.id}>
+              {message.id === dividerId && (
+                <div
+                  role="separator"
+                  aria-label="New messages"
+                  data-testid="new-messages-divider"
+                  className="flex items-center gap-2 px-4 py-1 text-xs font-semibold text-danger"
+                >
+                  <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
+                  New messages
+                  <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
+                </div>
+              )}
+              <MessageItem
+                message={message}
+                authorName={directory.nameFor(message.authorId)}
+                userId={userId}
+                myRole={myRole}
+                editError={edit.variables?.messageId === message.id ? edit.error : undefined}
+                editPending={edit.isPending && edit.variables?.messageId === message.id}
+                onEdit={(body, version) => edit.mutate({ messageId: message.id, body, version })}
+                onDelete={() => remove.mutate(message.id)}
+                onToggleReaction={(emoji) => toggleReaction.mutate({ message, emoji })}
+                onOpenThread={onOpenThread && (() => onOpenThread(message.id))}
+                highlighted={message.id === jump.highlightedId}
+                attachments={
+                  message.attachments.length > 0 ? (
+                    <AttachmentList
+                      message={message}
+                      accessToken={accessToken}
+                      workspaceId={workspaceId}
+                    />
+                  ) : undefined
+                }
+              />
+            </Fragment>
+          ))
+        )}
 
-      {/* A refused delete has no field to sit against and no editor open to
-          show it in, so it belongs here rather than on the row. */}
-      <ProblemBanner error={remove.error} />
-    </div>
+        {/* A refused delete has no field to sit against and no editor open to
+            show it in, so it belongs here rather than on the row. */}
+        <ProblemBanner error={remove.error} />
+      </div>
+      {detached && (
+        <div className="flex justify-center border-t border-line bg-surface px-4 py-2">
+          <button
+            type="button"
+            data-testid="jump-to-latest"
+            onClick={onJumpToLatest}
+            className="rounded-full bg-accent px-4 py-1 text-sm font-semibold text-accent-ink"
+          >
+            Jump to latest
+          </button>
+        </div>
+      )}
     </>
   )
 }
