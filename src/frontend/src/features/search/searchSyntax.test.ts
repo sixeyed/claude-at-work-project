@@ -164,7 +164,7 @@ describe('parseSearchText', () => {
   })
 
   it('collects repeated filters once each', () => {
-    expect(parse('from:@Grace from:@Ada').filters.from).toEqual([GRACE, ADA])
+    expect(parse('from:@Grace from:@"Ada Lovelace"').filters.from).toEqual([GRACE, ADA])
     expect(parse('from:@Grace from:@Grace').filters.from).toEqual([GRACE])
   })
 })

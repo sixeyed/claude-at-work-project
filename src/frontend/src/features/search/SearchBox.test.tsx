@@ -401,7 +401,7 @@ describe('SearchBox resolving against a directory or list that is pending or sta
     view.rerender(<SearchBox accessToken="token-b" workspaceId="workspace-b" />)
 
     gate.release()
-    // Anchored: A's directory has been asked for and answered before the silence is read.
+    // Anchored on A's directory having been asked for; the short sleep carries the answer.
     await vi.waitFor(() => expect(membersRequests('workspace-a').length).toBeGreaterThan(0))
     await sleep(20)
 

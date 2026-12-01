@@ -126,3 +126,11 @@ is not assignable to … Props` in `SearchBox.test.tsx` (the new `accessToken` p
   the tests expect to stay unchanged.
 - BDD page object additions: `has_search_filter`, `lacks_search_result`; steps `Ada sees the search
   filter "…"`, `Ada does not see "…" in the search results`.
+- From test-reviewer-1 *Left for later stages*: the box's `key` must follow `location.search`, not `q`, so it
+  clears after a filter-only submit; adopt a new workspace only once the URL has lost its filters; decide a
+  refetch from `unresolvedWarnings` minus date warnings.
+
+## Review responses
+1. Fixed: `collects repeated filters once each` now uses `from:@"Ada Lovelace"` (exact match); `@Grace`
+   twice unchanged. The file still fails at import, as planned.
+2. Fixed in wording: the comment now says the anchor is the request and the short sleep carries the answer.
