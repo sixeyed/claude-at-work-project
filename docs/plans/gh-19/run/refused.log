@@ -1,0 +1,3 @@
+07 test-writer: cd src/frontend && git status --short | head; grep -n "MessageActions\|onReact\|Menu\|items\b" src/features/channels/MessageActions.tsx | head -40
+07 test-writer: cat >> src/frontend/src/features/channels/MessageItem.test.tsx <<'EOF' …
+07 test-writer: npm --prefix src/frontend test 2>&1 | grep -E "Test Files|Tests |FAIL" | sed -e 's/ > .*//' | sort | uniq -c | head -40

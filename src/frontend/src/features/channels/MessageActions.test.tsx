@@ -25,10 +25,16 @@ import { renderWithProviders } from '../../test/render'
 import type { MessageAction } from './actionRules'
 import { MessageActions } from './MessageActions'
 
-const ALL: readonly MessageAction[] = ['react', 'reply', 'edit', 'delete']
+const ALL: readonly MessageAction[] = ['react', 'reply', 'link', 'edit', 'delete']
 
 function handlers() {
-  return { onReact: vi.fn(), onReply: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn() }
+  return {
+    onReact: vi.fn(),
+    onReply: vi.fn(),
+    onCopyLink: vi.fn(),
+    onEdit: vi.fn(),
+    onDelete: vi.fn(),
+  }
 }
 type Handlers = ReturnType<typeof handlers>
 
@@ -62,7 +68,7 @@ describe('MessageActions — the button', () => {
     await first.user.click(trigger())
 
     expect(screen.getByRole('menu', { name: 'Message actions' })).toBeInTheDocument()
-    expect(itemNames()).toEqual(['React', 'Reply in thread', 'Edit', 'Delete'])
+    expect(itemNames()).toEqual(['React', 'Reply in thread', 'Copy link', 'Edit', 'Delete'])
     expect(focused()).toBe(item('React'))
     first.unmount()
 
@@ -93,8 +99,10 @@ describe('MessageActions — the keyboard', () => {
     await user.keyboard('{ArrowDown}')
     expect(focused()).toBe(item('Reply in thread'))
     await user.keyboard('{ArrowDown}')
+    expect(focused()).toBe(item('Copy link'))
+    await user.keyboard('{ArrowDown}')
     expect(focused()).toBe(item('Edit'))
-    await user.keyboard('{ArrowUp}')
+    await user.keyboard('{ArrowUp}{ArrowUp}')
     expect(focused()).toBe(item('Reply in thread'))
 
     await user.keyboard('{End}')
@@ -149,6 +157,7 @@ describe('MessageActions — the keyboard', () => {
 describe('MessageActions — a choice', () => {
   it.each([
     ['Reply in thread', 'onReply'],
+    ['Copy link', 'onCopyLink'],
     ['Edit', 'onEdit'],
     ['Delete', 'onDelete'],
   ] as const)('choosing %s closes the menu, calls only %s once, and returns focus to "⋯"', async (name, handler) => {

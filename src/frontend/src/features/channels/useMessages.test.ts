@@ -3,16 +3,19 @@ import { act } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ProblemError } from '../../lib/api/client'
-import type { Message, MessagePage } from '../../lib/api/messaging'
+import type { HistoryPage, Message, MessagePage } from '../../lib/api/messaging'
 import { messaging, requests } from '../../test/api'
-import { aMessage, aMessagePage } from '../../test/factories'
+import { aMessage, aMessagePage, messageIdAt } from '../../test/factories'
 import { createTestQueryClient, renderHookWithProviders } from '../../test/render'
 import { asSocket, FakeSocket } from '../../test/socket'
 import {
   applyReaction,
+  historyQuery,
+  isHistory,
   isPending,
-  loadedPageCount,
   messageKeys,
+  pinToPresent,
+  reachesPresent,
   refetchHistory,
   removeMessage,
   replaceMessage,
@@ -20,6 +23,7 @@ import {
   useMessages,
   useSendMessage,
   useToggleReaction,
+  windowAnchor,
   type ReactionEvent,
 } from './useMessages'
 
@@ -142,19 +146,6 @@ describe('removeMessage', () => {
     removeMessage(queryClient, key, 'anything')
 
     expect(queryClient.getQueryData(key)).toBeUndefined()
-  })
-})
-
-describe('loadedPageCount', () => {
-  it('counts loaded pages, and none for an uncached key', () => {
-    const queryClient = seeded(
-      aMessagePage([aMessage()], 'p2'),
-      aMessagePage([aMessage()], 'p3'),
-      aMessagePage([aMessage()]),
-    )
-
-    expect(loadedPageCount(queryClient, key)).toBe(3)
-    expect(loadedPageCount(queryClient, messageKeys.list(WORKSPACE, 'another-channel'))).toBe(0)
   })
 })
 
@@ -511,5 +502,299 @@ describe('useToggleReaction', () => {
 
     await vi.waitFor(() => expect(result.current.isError).toBe(true))
     expect(itemsIn(queryClient)[0].reactions).toEqual([])
+  })
+})
+
+/*
+ * gh-19: history windows. A window is the one history query started from
+ * `{ around }` instead of the present. The plan's constants are literals here:
+ * `LATEST` is `{ latest: true }`, never an import that is `undefined` at red.
+ */
+
+const HISTORY = '/api/v1/channels/{channel_id}/messages' as const
+const ANCHOR = messageIdAt(5)
+const m = (n: number, overrides: Partial<Message> = {}) =>
+  aMessage({ id: messageIdAt(n), channelId: CHANNEL, body: `message ${n}`, ...overrides })
+
+/** What each history request asked for: `{}` is the plain latest page. */
+const asked = () =>
+  requests()
+    .filter((r) => r.url.pathname.endsWith('/messages'))
+    .map((r) => Object.fromEntries(r.url.searchParams.entries()))
+
+const cacheOf = (queryClient: QueryClient) =>
+  queryClient.getQueryData<InfiniteData<HistoryPage, unknown>>(key)
+
+function deferred() {
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+describe('historyQuery', () => {
+  it('maps each page param to what the wire is asked', () => {
+    expect(historyQuery({ latest: true })).toEqual({})
+    expect(historyQuery(undefined)).toEqual({})
+    expect(historyQuery('c-older')).toEqual({ cursor: 'c-older' })
+    expect(historyQuery({ around: 'a-1' })).toEqual({ around: 'a-1' })
+    expect(historyQuery({ newer: 'c-newer' })).toEqual({ cursor: 'c-newer', direction: 'newer' })
+  })
+})
+
+describe('reachesPresent', () => {
+  const withFirst = (prevCursor?: string | null) => ({
+    pages: [aMessagePage([], null, prevCursor)],
+  })
+
+  it('no data, a null prevCursor, an absent one and no pages reach it; a cursor does not', () => {
+    expect(reachesPresent(undefined)).toBe(true)
+    expect(reachesPresent({ pages: [] })).toBe(true)
+    expect(reachesPresent(withFirst(null))).toBe(true)
+    expect(reachesPresent(withFirst(undefined))).toBe(true)
+    expect(reachesPresent(withFirst('p-newer'))).toBe(false)
+  })
+
+  it('reads the first page only', () => {
+    const data = {
+      pages: [aMessagePage([], null, null), aMessagePage([], null, 'p-newer')],
+    }
+
+    expect(reachesPresent(data)).toBe(true)
+  })
+})
+
+describe('windowAnchor', () => {
+  it('is the around param wherever it sits in pageParams, and null with no window', () => {
+    expect(windowAnchor(undefined)).toBeNull()
+    expect(windowAnchor({ pageParams: [{ latest: true }, 'c-2'] })).toBeNull()
+    expect(windowAnchor({ pageParams: [undefined] })).toBeNull()
+    expect(windowAnchor({ pageParams: [{ around: 'a-1' }] })).toBe('a-1')
+    expect(windowAnchor({ pageParams: [{ newer: 'x' }, { newer: 'y' }, { around: 'a-1' }, 'c-2'] })).toBe(
+      'a-1',
+    )
+  })
+})
+
+describe('pinToPresent', () => {
+  const pagesWith = (prevCursor: string | null) => [
+    aMessagePage([m(2)], 'c-2', prevCursor),
+    aMessagePage([m(1)], null, 'older-page-prev'),
+  ]
+
+  it('a first page that reaches the present gets the latest param, whatever it was', () => {
+    for (const first of [{ newer: 'x' }, { around: 'a' }, undefined]) {
+      const data = { pages: pagesWith(null), pageParams: [first, 'c-2'] }
+
+      const pinned = pinToPresent(data)
+
+      expect(pinned.pageParams).toEqual([{ latest: true }, 'c-2'])
+      expect(pinned.pages).toBe(data.pages)
+    }
+  })
+
+  it('a first page short of the present is returned as it is', () => {
+    const data = { pages: pagesWith('p-newer'), pageParams: [{ newer: 'x' }, 'c-2'] }
+
+    expect(pinToPresent(data)).toBe(data)
+  })
+
+  it('a cache already pinned is returned as it is', () => {
+    const data = { pages: pagesWith(null), pageParams: [{ latest: true }, 'c-2'] }
+
+    expect(pinToPresent(data)).toBe(data)
+  })
+})
+
+describe('isHistory', () => {
+  it('is true for an infinite query’s data and false for the select output and anything else', () => {
+    expect(isHistory({ pages: [], pageParams: [] })).toBe(true)
+    expect(isHistory([m(1)])).toBe(false)
+    expect(isHistory([])).toBe(false)
+    expect(isHistory(undefined)).toBe(false)
+    expect(isHistory(null)).toBe(false)
+    expect(isHistory({ pages: [] })).toBe(false)
+  })
+})
+
+describe('upsertMessage against a window', () => {
+  it('adds nothing to a window short of the present, still replaces in it, and adds once it reaches it', () => {
+    const queryClient = createTestQueryClient()
+    const inWindow = m(3)
+    const seedWindow = (prevCursor: string | null) =>
+      queryClient.setQueryData<InfiniteData<HistoryPage, unknown>>(key, {
+        pages: [aMessagePage([inWindow], 'c-3', prevCursor)],
+        pageParams: [{ around: inWindow.id }],
+      })
+    seedWindow('p-newer')
+    const arrived = m(9, { body: 'live' })
+
+    upsertMessage(queryClient, key, arrived)
+    upsertMessage(queryClient, key, { ...inWindow, body: 'edited' })
+
+    expect(itemsIn(queryClient).map((x) => x.body)).toEqual(['edited'])
+
+    // The positive: the same arrival into a window that reaches the present is inserted.
+    seedWindow(null)
+    upsertMessage(queryClient, key, arrived)
+
+    expect(itemsIn(queryClient).map((x) => x.body)).toEqual(['live', 'message 3'])
+  })
+})
+
+describe('useMessages — windows', () => {
+  const renderMessages = (queryClient: QueryClient, anchor?: string | null) =>
+    renderHookWithProviders(() => useMessages('token', WORKSPACE, CHANNEL, anchor), { queryClient })
+
+  it('starts from the window when given an anchor', async () => {
+    messaging.get(HISTORY, aMessagePage([m(6), m(5), m(4)], 'c-4', 'p-newer'))
+    const queryClient = createTestQueryClient()
+    const { result } = renderMessages(queryClient, ANCHOR)
+
+    await vi.waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(asked()).toEqual([{ around: ANCHOR }])
+    expect(result.current.data?.map((x) => x.id)).toEqual([m(4).id, m(5).id, m(6).id])
+  })
+
+  it('fetchPreviousPage asks for cursor=<prevCursor>&direction=newer and prepends', async () => {
+    messaging.get(HISTORY, ({ request }) =>
+      new URL(request.url).searchParams.get('direction') === 'newer'
+        ? aMessagePage([m(7)], 'c-7', null)
+        : aMessagePage([m(5)], 'c-5', 'p1'),
+    )
+    const queryClient = createTestQueryClient()
+    const { result } = renderMessages(queryClient, ANCHOR)
+    await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(true))
+
+    await act(() => result.current.fetchPreviousPage())
+
+    expect(asked()).toEqual([{ around: ANCHOR }, { cursor: 'p1', direction: 'newer' }])
+    // Newest page first in the cache; the select puts the list oldest first.
+    expect(cacheOf(queryClient)?.pages.map((p) => p.items[0].id)).toEqual([m(7).id, m(5).id])
+    expect(result.current.data?.map((x) => x.id)).toEqual([m(5).id, m(7).id])
+    expect(result.current.hasPreviousPage).toBe(false)
+  })
+
+  it('hasPreviousPage follows the first page’s prevCursor', async () => {
+    messaging.get(HISTORY, aMessagePage([m(2)], null, null))
+    const attached = renderMessages(createTestQueryClient())
+    await vi.waitFor(() => expect(attached.result.current.isSuccess).toBe(true))
+    expect(attached.result.current.hasPreviousPage).toBe(false)
+    attached.unmount()
+
+    messaging.get(HISTORY, aMessagePage([m(2)], null, 'p-newer'))
+    const detached = renderMessages(createTestQueryClient())
+    await vi.waitFor(() => expect(detached.result.current.isSuccess).toBe(true))
+
+    expect(detached.result.current.hasPreviousPage).toBe(true)
+  })
+
+  it('a window that reaches the present on its first load is pinned, and still selects a flat list', async () => {
+    // Decision 29b and the `select` pass-through: `structuralSharing` also sees the
+    // flat Message[] the select returns, which must not go through `pinToPresent`.
+    messaging.get(HISTORY, aMessagePage([m(7), m(6), m(5)], null, null))
+    const queryClient = createTestQueryClient()
+    const { result } = renderMessages(queryClient, ANCHOR)
+
+    await vi.waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(asked()).toEqual([{ around: ANCHOR }])
+    expect(Array.isArray(result.current.data)).toBe(true)
+    expect(result.current.data?.map((x) => x.id)).toEqual([m(5).id, m(6).id, m(7).id])
+    expect(result.current.isError).toBe(false)
+    expect(cacheOf(queryClient)?.pageParams[0]).toEqual({ latest: true })
+  })
+
+  it('an anchor given to a list that started at the latest page refetches the latest page; the reset starts the window', async () => {
+    messaging.get(HISTORY, ({ request }) =>
+      new URL(request.url).searchParams.get('around')
+        ? aMessagePage([m(5)], null, 'p-newer')
+        : aMessagePage([m(9)], null, null),
+    )
+    const queryClient = createTestQueryClient()
+    let anchor: string | null = null
+    const { result, rerender } = renderHookWithProviders(
+      () => useMessages('token', WORKSPACE, CHANNEL, anchor),
+      { queryClient },
+    )
+    await vi.waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+    anchor = ANCHOR
+    rerender()
+
+    refetchHistory(queryClient, key)
+
+    // Decision 29a: the anchor held in the options never reaches a refetch of attached history.
+    await vi.waitFor(() => expect(asked()).toHaveLength(2))
+    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+    expect(asked()).toEqual([{}, {}])
+
+    await act(() => queryClient.resetQueries({ queryKey: key, exact: true }))
+
+    await vi.waitFor(() => expect(asked()).toHaveLength(3))
+    expect(asked()[2]).toEqual({ around: ANCHOR })
+  })
+
+  it('a window that reaches the present stays there across a refetch', async () => {
+    const sixty = Array.from({ length: 60 }, (_, i) => m(100 + 59 - i))
+    messaging.get(HISTORY, ({ request }) => {
+      const params = new URL(request.url).searchParams
+      if (params.get('around')) return aMessagePage([m(5)], 'c-5', 'p1')
+      if (params.get('direction') === 'newer') return aMessagePage([m(6)], 'c-6', null)
+      if (params.get('cursor') === 'c-160') return aMessagePage([m(6)], null, 'p-back')
+      // The latest page, now holding more than a page of messages newer than the window.
+      return aMessagePage(sixty, 'c-160', null)
+    })
+    const queryClient = createTestQueryClient()
+    const { result } = renderMessages(queryClient, ANCHOR)
+    await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(true))
+    await act(() => result.current.fetchPreviousPage())
+    expect(asked().at(-1)).toEqual({ cursor: 'p1', direction: 'newer' })
+    expect(result.current.hasPreviousPage).toBe(false)
+    const before = asked().length
+
+    refetchHistory(queryClient, key)
+
+    await vi.waitFor(() => expect(asked().length).toBe(before + 2))
+    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+    expect(asked().slice(before)).toEqual([{}, { cursor: 'c-160' }])
+    expect(result.current.hasPreviousPage).toBe(false)
+    expect(cacheOf(queryClient)?.pages[0].items[0].id).toBe(sixty[0].id)
+  })
+
+  it('refetchHistory waits for a newer-page fetch too, and keeps it', async () => {
+    const held = deferred()
+    messaging.get(HISTORY, async ({ request }) => {
+      const params = new URL(request.url).searchParams
+      if (params.get('direction') === 'newer') {
+        await held.promise
+        return aMessagePage([m(7)], 'c-7', 'p2')
+      }
+      if (params.get('around')) return aMessagePage([m(5)], null, 'p1')
+      return aMessagePage([m(7)], null, 'p2')
+    })
+    const queryClient = createTestQueryClient()
+    const { result } = renderMessages(queryClient, ANCHOR)
+    await vi.waitFor(() => expect(result.current.hasPreviousPage).toBe(true))
+    act(() => void result.current.fetchPreviousPage())
+    await vi.waitFor(() => expect(asked()).toHaveLength(2))
+
+    refetchHistory(queryClient, key)
+
+    // Anchored: the page fetch is in flight, so a refetch has had its chance to start and did not.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(asked()).toHaveLength(2)
+
+    held.release()
+
+    await vi.waitFor(() => expect(asked()).toHaveLength(4))
+    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+    // The newer page was kept (not cancelled); then exactly one refetch of the two
+    // pages loaded: from the first page's own param, then its nextCursor.
+    expect(asked().slice(2)).toEqual([{ cursor: 'p1', direction: 'newer' }, { cursor: 'c-7' }])
+    expect(cacheOf(queryClient)?.pages).toHaveLength(2)
+    expect(cacheOf(queryClient)?.pages[0].items[0].id).toBe(m(7).id)
   })
 })

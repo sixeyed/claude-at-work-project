@@ -271,6 +271,35 @@ def grace_has_sent(grace: ChatPage, body: str, channel: str) -> None:
     grace.send_message_and_wait(body)
 
 
+@pytest.fixture
+def filler() -> dict[str, int]:
+    """How many filler messages this scenario has sent, so no body repeats."""
+    return {"sent": 0}
+
+
+@given(parsers.parse('Grace has sent {count:d} messages in "{channel}"'))
+def grace_has_sent_many(grace: ChatPage, filler: dict[str, int], count: int, channel: str) -> None:
+    """Grace fills the channel from a window already in its room.
+
+    Enough rows that the list scrolls: `phone_layout.feature` needs a position that
+    is neither the top nor the bottom, and `message_links.feature` needs the message
+    she links to far enough back that its window stops short of the present. Moved
+    here, unchanged, from `test_phone_layout_steps.py`.
+    """
+    grace.open()
+    grace.open_channel(channel)
+    grace.wait_for_channel_joined()
+    for _ in range(count):
+        filler["sent"] += 1
+        grace.send_message_and_wait(f"filler message {filler['sent']:03d}")
+
+
+@then(parsers.re(r'Ada sees "(?P<body>[^"]*)" highlighted'))
+def ada_sees_highlighted(ada: ChatPage, body: str) -> None:
+    """Moved here, unchanged, from `test_search_steps.py`: a search result and a link both land on it."""
+    assert ada.has_highlighted(body)
+
+
 @when(parsers.parse('Ada reacts to "{body}" with "{emoji}"'))
 def ada_reacts(ada: ChatPage, body: str, emoji: str) -> None:
     ada.react_to(body, emoji)

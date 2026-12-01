@@ -601,3 +601,101 @@ describe('useChannelSocket', () => {
     })
   })
 })
+
+describe('useChannelSocket — a window and the live socket (gh-19 decision 30a)', () => {
+  const ANCHOR = messageIdAt(5)
+  const HISTORY = '/api/v1/channels/{channel_id}/messages' as const
+  const windowRows = () => [aMessage({ id: messageIdAt(6), channelId: CHANNEL, body: 'six' })]
+  const newerRows = () => [aMessage({ id: messageIdAt(7), channelId: CHANNEL, body: 'seven' })]
+
+  /**
+   * History as a window short of the present: `around` answers rows with
+   * `prevCursor: 'p1'`; the newer page is held until released and reaches the
+   * present — and, as the server read it before the live message, lacks it.
+   */
+  function serveWindow() {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    messaging.get(HISTORY, async ({ request }) => {
+      const params = new URL(request.url).searchParams
+      if (params.get('direction') === 'newer') {
+        await held
+        return aMessagePage(newerRows(), 'p-old', null)
+      }
+      return aMessagePage(windowRows(), 'p-old', 'p1')
+    })
+    return release
+  }
+
+  const newerRequests = () =>
+    requests().filter((r) => r.url.searchParams.get('direction') === 'newer')
+
+  async function openWindow() {
+    const queryClient = createTestQueryClient()
+    const view = renderHookWithProviders(
+      () => {
+        useChannelSocket('token', WORKSPACE, CHANNEL, ADA)
+        return useMessages('token', WORKSPACE, CHANNEL, ANCHOR)
+      },
+      { queryClient },
+    )
+    const socket = latestSocket()
+    act(() => socket.serverConnect())
+    await vi.waitFor(() => expect(view.result.current.isSuccess).toBe(true))
+    // The window itself: the request asked for `around`, which only a build that takes the anchor does.
+    await vi.waitFor(() =>
+      expect(requests().some((r) => r.url.searchParams.get('around') === ANCHOR)).toBe(true),
+    )
+    await vi.waitFor(() => expect(view.result.current.hasPreviousPage).toBe(true))
+    // The socket `useChannelSocket` opened through `connect()`, not the provider's.
+    return { ...view, queryClient, socket }
+  }
+
+  const allItems = (queryClient: ReturnType<typeof createTestQueryClient>) =>
+    (
+      queryClient.getQueryData<InfiniteData<MessagePage>>(messageKeys.list(WORKSPACE, CHANNEL))
+        ?.pages ?? []
+    ).flatMap((page) => page.items)
+
+  it('a message received while the newer page that reaches the present is in flight is in the list once it lands', async () => {
+    const release = serveWindow()
+    const { queryClient, socket, result } = await openWindow()
+    act(() => void result.current.fetchPreviousPage())
+    await vi.waitFor(() => expect(newerRequests()).toHaveLength(1))
+    const live = aMessage({ id: messageIdAt(9), channelId: CHANNEL, body: 'live' })
+
+    act(() => socket.serverEmit('message_received', live))
+
+    // Still detached: nothing inserted into a window that doesn't reach the present.
+    expect(allItems(queryClient).map((m) => m.id)).not.toContain(live.id)
+
+    release()
+    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+
+    const pages = queryClient.getQueryData<InfiniteData<MessagePage>>(
+      messageKeys.list(WORKSPACE, CHANNEL),
+    )?.pages
+    expect(pages?.[0].items.map((m) => m.id)).toEqual([live.id, messageIdAt(7)])
+    expect(allItems(queryClient).filter((m) => m.id === live.id)).toHaveLength(1)
+  })
+
+  it('and one that arrives after the landing is inserted at once', async () => {
+    const release = serveWindow()
+    const { queryClient, socket, result } = await openWindow()
+    act(() => void result.current.fetchPreviousPage())
+    await vi.waitFor(() => expect(newerRequests()).toHaveLength(1))
+    release()
+    await vi.waitFor(() => expect(result.current.isFetching).toBe(false))
+    const live = aMessage({ id: messageIdAt(9), channelId: CHANNEL, body: 'live' })
+
+    act(() => socket.serverEmit('message_received', live))
+
+    const pages = queryClient.getQueryData<InfiniteData<MessagePage>>(
+      messageKeys.list(WORKSPACE, CHANNEL),
+    )?.pages
+    expect(pages?.[0].items.map((m) => m.id)).toEqual([live.id, messageIdAt(7)])
+    expect(allItems(queryClient).filter((m) => m.id === live.id)).toHaveLength(1)
+  })
+})

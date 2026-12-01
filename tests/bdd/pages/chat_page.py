@@ -913,6 +913,39 @@ class ChatPage:
     def _result(self, body: str) -> Locator:
         return self.page.get_by_test_id("search-result").filter(has_text=body).first
 
+    # --- message links ----------------------------------------------------
+
+    def copy_link_to(self, body: str) -> str:
+        """Choose Copy link on a message and return what the clipboard now holds.
+
+        The browser is the only place the clipboard is real, so the page is granted
+        read and write for this origin and the text is read back from
+        `navigator.clipboard`. "Link copied" is waited for first: it shows once the
+        write resolved, so the read cannot race it.
+        """
+        self.page.context.grant_permissions(
+            ["clipboard-read", "clipboard-write"], origin=self.base_url
+        )
+        item = self._item_for(body)
+        self._press(self._open_actions(item).get_by_test_id("message-copy-link"))
+        expect(item.get_by_test_id("link-copied")).to_be_visible()
+        return self.page.evaluate("() => navigator.clipboard.readText()")
+
+    def open_link(self, url: str) -> None:
+        """Load a copied link fresh, as someone it was sent to would."""
+        self.page.goto(url)
+        self.page.wait_for_load_state("networkidle")
+
+    def can_jump_to_latest(self) -> bool:
+        """Whether the list offers Jump to latest, waiting for it: only a window short of the present does."""
+        return _holds(lambda: expect(self.page.get_by_test_id("jump-to-latest")).to_be_visible())
+
+    def jump_to_latest(self) -> None:
+        """Press Jump to latest, and wait until the list is back at the present (the button goes)."""
+        button = self.page.get_by_test_id("jump-to-latest")
+        self._press(button)
+        expect(button).to_have_count(0)
+
     # --- attachments ------------------------------------------------------
 
     def attach_files(self, files: list[dict[str, object]]) -> None:

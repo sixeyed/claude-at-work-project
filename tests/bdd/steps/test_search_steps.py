@@ -52,6 +52,5 @@ def ada_opens_result(ada: ChatPage, body: str) -> None:
     ada.open_search_result(body)
 
 
-@then(parsers.re(r'Ada sees "(?P<body>[^"]*)" highlighted'))
-def ada_sees_highlighted(ada: ChatPage, body: str) -> None:
-    assert ada.has_highlighted(body)
+# `Ada sees "…" highlighted` moved to `steps/conftest.py`, unchanged: `message_links.feature`
+# says the same phrase.

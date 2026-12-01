@@ -1,35 +1,37 @@
 /**
- * Jumping to a message in `MessageList`: `/c/:channelId?message=<id>`.
+ * Opening a message link in `MessageList`: `/c/:channelId?message=<id>` (gh-19 Req 5, 6, 8).
  *
- * The jump looks in the loaded history, pages back for the message up to ten
- * loaded pages, centres and highlights it for two seconds, and removes the
- * param. While it runs nothing is read and a new message does not pull the list
- * to the bottom. It is driven through `MessageList` alone — the hook and the
- * step rule beneath it are the code-writer's to name — so every assertion is on
- * what a user or the network sees: requests, the DOM, `scrollIntoView`, the
- * location, `mark_read`.
+ * The list loads the history *around* the message — one request, however old it
+ * is — scrolls it to the centre, highlights it for two seconds and removes the
+ * param. While it runs nothing is read. It is driven through `MessageList` alone,
+ * so every assertion is on what a user or the network sees: requests, the DOM,
+ * `scrollIntoView`, the location, `mark_read`.
  *
- * History is served in pages of two messages, cursors `p2`…`p12`, 24 messages
- * numbered 1…24 oldest to newest: page k holds messages 26−2k and 25−2k, so the
- * newest is on page 1 and message 4 is on page 11. A page can be held back with
- * a gate keyed by its cursor (`null` for the first page), which is how a test
- * looks at the screen between two requests.
+ * The server holds 60 messages numbered 1…60, oldest to newest, and serves them
+ * two to a page. What each request asks for is recorded as its query string:
+ * `{}` is the latest page, `{ around }` a window (the anchor and two messages
+ * either side, `prevCursor` set unless it reaches 60), `{ cursor: 'o<x>' }` the
+ * two below `x`, `{ cursor: 'n<x>', direction: 'newer' }` the two above `x`. A
+ * request can be held by its kind, which is how a test looks at the screen
+ * between two requests.
  *
  * Two clocks, on purpose. Most tests run in real time and wait on the last
  * effect. The ones that pin the two-second highlight fake only `setTimeout` and
  * `clearTimeout`, from the start, and flush with a bounded loop of
  * `advanceTimersByTimeAsync(0)` — never `vi.waitFor`, which would move the clock
  * on past the instant being pinned.
+ *
+ * Plan constants are literals: `{ latest: true }` is the latest page's param.
  */
 
 import { act, fireEvent, screen } from '@testing-library/react'
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Message, MessagePage } from '../../lib/api/messaging'
-import { auth, MESSAGING_URL, messaging, server } from '../../test/api'
+import type { HistoryPage, Message } from '../../lib/api/messaging'
+import { auth, MESSAGING_URL, server } from '../../test/api'
 import {
   aMessage,
   aMessagePage,
@@ -37,19 +39,21 @@ import {
   messageIdAt,
   WORKSPACE_ID,
 } from '../../test/factories'
-import { giveLayout, layoutEveryElement, stubScrollIntoView } from '../../test/layout'
+import { layoutEveryElement, stubScrollIntoView } from '../../test/layout'
 import { setPageAttention } from '../../test/page'
 import { createTestQueryClient, renderWithProviders } from '../../test/render'
 import { FakeSocket } from '../../test/socket'
 import { useChatStore } from '../../stores/chat'
 import { MessageList } from './MessageList'
-import { messageKeys, refetchHistory, upsertMessage } from './useMessages'
+import { messageKeys, refetchHistory } from './useMessages'
 
 const CHANNEL = 'channel-general'
 const ADA = 'user-ada'
 const GRACE = 'user-grace'
 const KEY = messageKeys.list(WORKSPACE_ID, CHANNEL)
 const GENERAL = `/c/${CHANNEL}`
+const TOTAL = 60
+const NOTICE = "That message isn't here any more."
 
 const m = (n: number, overrides: Partial<Message> = {}) =>
   aMessage({
@@ -60,15 +64,53 @@ const m = (n: number, overrides: Partial<Message> = {}) =>
     ...overrides,
   })
 
-/** The newest message on page `k` (page 1 is the newest page). */
-const newestOn = (k: number) => messageIdAt(26 - 2 * k)
+const numberOf = (id: string) => parseInt(id.slice(-12), 16)
 
-const LAST_PAGE = 12
+function pageFor(
+  params: URLSearchParams,
+  override: Record<string, Partial<Message>>,
+): HistoryPage {
+  const row = (n: number) => ({ ...m(n), ...override[messageIdAt(n)] })
+  const rows = (hi: number, lo: number) => {
+    const out: Message[] = []
+    for (let n = Math.min(hi, TOTAL); n >= Math.max(lo, 1); n--) out.push(row(n))
+    return out
+  }
+  const around = params.get('around')
+  const cursor = params.get('cursor')
+  const x = cursor ? Number(cursor.slice(1)) : 0
 
-function pageOf(k: number, newer: Message[], override: Record<string, Partial<Message>>) {
-  const hi = 26 - 2 * k
-  const items = [m(hi), m(hi - 1)].map((message) => ({ ...message, ...override[message.id] }))
-  return aMessagePage(k === 1 ? [...newer, ...items] : items, k < LAST_PAGE ? `p${k + 1}` : null)
+  if (around) {
+    const n = numberOf(around)
+    const hi = Math.min(n + 2, TOTAL)
+    const lo = Math.max(n - 2, 1)
+    return aMessagePage(rows(hi, lo), lo > 1 ? `o${lo}` : null, hi < TOTAL ? `n${hi}` : null)
+  }
+  if (cursor && params.get('direction') === 'newer') {
+    const hi = Math.min(x + 2, TOTAL)
+    return aMessagePage(rows(hi, x + 1), `o${x + 1}`, hi < TOTAL ? `n${hi}` : null)
+  }
+  if (cursor) {
+    const lo = Math.max(x - 2, 1)
+    return aMessagePage(rows(x - 1, lo), lo > 1 ? `o${lo}` : null, `n${x - 1}`)
+  }
+  const lo = TOTAL - 1
+  return aMessagePage(rows(TOTAL, lo), `o${lo}`, null)
+}
+
+/** What a request is, for holding it: `plain`, `around:<id>`, `cursor:<c>`, `newer:<c>`. */
+function kindOf(params: URLSearchParams): string {
+  if (params.get('around')) return `around:${params.get('around')}`
+  if (params.get('direction') === 'newer') return `newer:${params.get('cursor')}`
+  if (params.get('cursor')) return `cursor:${params.get('cursor')}`
+  return 'plain'
+}
+
+function problem(status: number, detail: string) {
+  return Response.json(
+    { status, title: status === 404 ? 'Not Found' : 'Unavailable', detail },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
 }
 
 function deferred() {
@@ -80,24 +122,26 @@ function deferred() {
 }
 
 interface Serving {
-  /** Held until released, by the cursor asked for — `'null'` is the first page. */
+  /** Held until released, by the kind of request. */
   hold?: Record<string, Promise<void>>
-  /** Newer messages the first page carries, newest first — what a refetch brings. */
-  newer?: Message[]
+  /** Answers a request itself (a refusal), or `undefined` to serve the page. */
+  answer?: (params: URLSearchParams) => Response | undefined
   /** Changes to a served message, by id. */
   override?: Record<string, Partial<Message>>
 }
 
-/** Serve the paged history; returns the cursors asked for, in order, live. */
-function serveHistory({ hold = {}, newer = [], override = {} }: Serving = {}) {
-  const cursors: Array<string | null> = []
-  messaging.get('/api/v1/channels/{channel_id}/messages', async ({ request }) => {
-    const cursor = new URL(request.url).searchParams.get('cursor')
-    cursors.push(cursor)
-    await hold[String(cursor)]
-    return pageOf(cursor === null ? 1 : Number(cursor.slice(1)), newer, override)
-  })
-  return cursors
+/** Serve the history; returns what each request asked for, in order, live. */
+function serveHistory({ hold = {}, answer, override = {} }: Serving = {}) {
+  const asked: Array<Record<string, string>> = []
+  server.use(
+    http.get(`${MESSAGING_URL}/api/v1/channels/:channelId/messages`, async ({ request }) => {
+      const params = new URL(request.url).searchParams
+      asked.push(Object.fromEntries(params.entries()))
+      await hold[kindOf(params)]
+      return answer?.(params) ?? HttpResponse.json(pageFor(params, override))
+    }),
+  )
+  return asked
 }
 
 function connectedSocket(): FakeSocket {
@@ -166,16 +210,13 @@ const highlighted = () =>
     a.getAttribute('data-message-id'),
   )
 
-const scrollerElement = () => screen.getAllByRole('article')[0].parentElement as HTMLElement
+const jumpToLatest = () => screen.queryByRole('button', { name: 'Jump to latest' })
 
 const WAIT = { timeout: 4000 }
 
 /** `scrollIntoView` was called on exactly these articles, in order. */
 const scrolledTo = (spy: ReturnType<typeof stubScrollIntoView>) =>
   spy.mock.contexts.map((element) => (element as HTMLElement).getAttribute('data-message-id'))
-
-/** Real browser geometry: a 500px viewport on 1200px of content, free to scroll. */
-const VIEWPORT = { clientHeight: 500, scrollHeight: 1200, scrollTop: 0 }
 
 /**
  * Let work run under a faked `setTimeout`: zero-delay timers (TanStack's
@@ -191,126 +232,131 @@ async function flush(until?: () => boolean) {
 
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
+/**
+ * The cache as the list would have it after the latest page loads, for a mount
+ * that refetches. Seeded by hand, so the first param is `undefined` — which the
+ * list must still read as the latest page (decision 14), never as the anchor it
+ * holds in its options (decision 29).
+ */
+function cachedLatest(): QueryClient {
+  const queryClient = createTestQueryClient()
+  queryClient.setQueryData<InfiniteData<HistoryPage, unknown>>(KEY, {
+    pages: [pageFor(new URLSearchParams(), {})],
+    pageParams: [undefined],
+  })
+  return queryClient
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('MessageList — jumping to a message', () => {
-  it('jumps to a message already loaded: centres it, highlights it, removes the param', async () => {
+describe('MessageList — opening a message link', () => {
+  it('opens a link with one request around the message', async () => {
     const spy = stubScrollIntoView()
-    serveHistory()
-    const target = messageIdAt(23)
+    const asked = serveHistory()
+    const target = messageIdAt(25)
     const { location } = renderList({ target })
 
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), WAIT)
+
+    // However far back it is: one request, not a walk from the newest.
     expect(scrolledTo(spy)).toEqual([target])
     expect(spy).toHaveBeenCalledWith({ block: 'center' })
     expect(articleOf(target)).toHaveAttribute('data-highlighted', 'true')
     expect(highlighted()).toEqual([target])
     // The router commits the navigation a render after the effect that asked for it.
     await vi.waitFor(() => expect(location().search).toBe(''))
+    await sleep(100)
+    expect(asked).toEqual([{ around: target }])
   })
 
-  it('pages back until it finds the message', async () => {
+  it('a link to a message already loaded asks for nothing beyond the history, and a join-ack refetch after it reads the latest page', async () => {
     const spy = stubScrollIntoView()
-    layoutEveryElement(VIEWPORT)
-    const page2 = deferred()
-    const cursors = serveHistory({ hold: { p2: page2.promise } })
-    const target = newestOn(3)
-    renderList({ target })
-    await screen.findByText('message 24')
+    const asked = serveHistory()
+    const queryClient = cachedLatest()
+    const target = messageIdAt(59)
+    const { location } = renderList({ target, queryClient })
 
-    // The fresh list opened at its newest message and stays there while it seeks:
-    // a build that blocks every scroll while jumping would leave 0.
-    expect(scrollerElement().scrollTop).toBe(1200)
-    await vi.waitFor(() => expect(cursors).toEqual([null, 'p2']))
-    expect(spy).not.toHaveBeenCalled()
-
-    page2.release()
-
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1))
-    expect(cursors).toEqual([null, 'p2', 'p3'])
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), WAIT)
+    await vi.waitFor(() => expect(location().search).toBe(''))
+    await sleep(50)
+    // The mount refetch only: no window for a message the cache holds.
+    expect(asked).toEqual([{}])
     expect(scrolledTo(spy)).toEqual([target])
+
+    // What the join ack calls. The jump's anchor is still held by the list; a
+    // refetch of attached history must read the latest page, not it.
+    refetchHistory(queryClient, KEY)
+
+    await vi.waitFor(() => expect(asked).toHaveLength(2))
+    await sleep(50)
+    expect(asked).toEqual([{}, {}])
+    expect(jumpToLatest()).not.toBeInTheDocument()
   })
 
-  it('counts pages cached before the jump towards the ten', async () => {
+  it('a message that isn’t there opens at the present with the notice', async () => {
     const spy = stubScrollIntoView()
-    const cursors = serveHistory()
-    const queryClient = createCache(4)
-    renderList({ target: newestOn(11), queryClient })
+    const present = deferred()
+    const missing = messageIdAt(25)
+    const asked = serveHistory({
+      hold: { plain: present.promise },
+      answer: (params) =>
+        params.get('around') ? problem(404, 'No such message.') : undefined,
+    })
+    const { location } = renderList({ target: missing })
 
-    // The mount refetch re-fetches the four cached pages from fresh cursors, and
-    // the jump takes the next six; a build counting only its own fetches would
-    // go on to ask p11 … p14.
-    await screen.findByRole('status', {}, WAIT)
-    expect(screen.getByRole('status')).toHaveTextContent('That message is too far back to show.')
-    expect(cursors).toEqual([null, 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'])
+    // While the present is on its way the notice is up, and the 404 is not an error.
+    expect(await screen.findByRole('status', {}, WAIT)).toHaveTextContent(NOTICE)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(asked).toEqual([{ around: missing }, {}]))
+
+    present.release()
+
+    await screen.findByText('message 60')
     await sleep(100)
-    expect(cursors).not.toContain('p11')
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('stops at ten loaded pages with the notice', async () => {
-    const spy = stubScrollIntoView()
-    layoutEveryElement(VIEWPORT)
-    const last = deferred()
-    const cursors = serveHistory({ hold: { p10: last.promise } })
-    const { location } = renderList({ target: newestOn(11) })
-    await screen.findByText('message 24')
-    await vi.waitFor(() => expect(cursors).toHaveLength(10), WAIT)
-    // Away from the bottom, so the give-up's scroll to the newest is its own.
-    giveLayout(scrollerElement(), { clientHeight: 500, scrollHeight: 1200, scrollTop: 300 })
-
-    last.release()
-
-    await screen.findByRole('status', {}, WAIT)
-    expect(screen.getByRole('status')).toHaveTextContent('That message is too far back to show.')
-    expect(cursors).toEqual([null, 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'])
-    await sleep(100)
-    expect(cursors).not.toContain('p11')
-    expect(scrollerElement().scrollTop).toBe(1200)
-    expect(location().search).toBe('')
+    expect(asked).toEqual([{ around: missing }, {}])
     expect(highlighted()).toEqual([])
     expect(spy).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(location().search).toBe('')
   })
 
-  it('ends on a failed fetch with the list’s own error', async () => {
+  it('ends on a failed window load with the list’s own error', async () => {
     const spy = stubScrollIntoView()
-    serveHistory()
-    // Layered over the page stub: only page 2 fails, everything else falls through.
-    server.use(
-      http.get(`${MESSAGING_URL}/api/v1/channels/:channelId/messages`, ({ request }) =>
-        new URL(request.url).searchParams.get('cursor') === 'p2'
-          ? Response.json(
-              { status: 503, title: 'Unavailable', detail: 'History is unavailable.' },
-              { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
-            )
-          : undefined,
-      ),
-    )
-    const { location } = renderList({ target: newestOn(3) })
+    const asked = serveHistory({
+      answer: (params) =>
+        params.get('around') ? problem(503, 'History is unavailable.') : undefined,
+    })
+    const { location } = renderList({ target: messageIdAt(25) })
 
+    expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('History is unavailable.')
     await vi.waitFor(() => expect(location().search).toBe(''))
-    expect(await screen.findByRole('alert')).toHaveTextContent('History is unavailable.')
+    await sleep(100)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(asked).toEqual([{ around: messageIdAt(25) }])
     expect(spy).not.toHaveBeenCalled()
   })
 
   it('highlights a tombstone', async () => {
     stubScrollIntoView()
-    const target = newestOn(2)
+    const target = messageIdAt(25)
     serveHistory({ override: { [target]: { body: '', deletedAt: '2026-09-15T10:00:00Z' } } })
     renderList({ target })
 
-    await vi.waitFor(() => expect(articleOf(target)).toHaveAttribute('data-highlighted', 'true'))
-    expect(screen.getByText('message 24')).toBeInTheDocument()
+    await vi.waitFor(
+      () => expect(articleOf(target)).toHaveAttribute('data-highlighted', 'true'),
+      WAIT,
+    )
+    expect(articleOf(target)).toHaveTextContent('This message was deleted.')
+    expect(screen.getByText('message 26')).toBeInTheDocument()
   })
 
   it('fades the highlight after two seconds', async () => {
     fakeClock()
     const spy = stubScrollIntoView()
     serveHistory()
-    const target = messageIdAt(23)
+    const target = messageIdAt(25)
     renderList({ target })
 
     await flush(() => spy.mock.calls.length > 0)
@@ -323,17 +369,79 @@ describe('MessageList — jumping to a message', () => {
     expect(highlighted()).toEqual([])
   })
 
-  it('holds reads and the badge off during the jump, then reads once it ends', async () => {
+  it('a second link replaces the first window', async () => {
+    const spy = stubScrollIntoView()
+    const asked = serveHistory()
+    const a = messageIdAt(10)
+    const b = messageIdAt(40)
+    renderList({ target: a, nav: [`${GENERAL}?message=${b}`] })
+    await vi.waitFor(() => expect(scrolledTo(spy)).toEqual([a]), WAIT)
+    expect(screen.getByText('message 8')).toBeInTheDocument()
+
+    go(`${GENERAL}?message=${b}`)
+
+    await vi.waitFor(() => expect(scrolledTo(spy)).toEqual([a, b]), WAIT)
+    expect(asked).toEqual([{ around: a }, { around: b }])
+    expect(highlighted()).toEqual([b])
+    // A's rows are gone with its window.
+    expect(screen.queryByText('message 8')).not.toBeInTheDocument()
+    expect(screen.getByText('message 40')).toBeInTheDocument()
+  })
+
+  it('follows only the latest target', async () => {
+    const spy = stubScrollIntoView()
+    const a = messageIdAt(10)
+    const b = messageIdAt(40)
+    const windowA = deferred()
+    const asked = serveHistory({ hold: { [`around:${a}`]: windowA.promise } })
+    renderList({ target: a, nav: [`${GENERAL}?message=${b}`] })
+    await vi.waitFor(() => expect(asked).toEqual([{ around: a }]), WAIT)
+
+    go(`${GENERAL}?message=${b}`)
+    // A lands after the reader asked for B.
+    windowA.release()
+
+    await vi.waitFor(() => expect(scrolledTo(spy)).toEqual([b]), WAIT)
+    await sleep(100)
+    expect(scrolledTo(spy)).toEqual([b])
+    expect(highlighted()).toEqual([b])
+    expect(asked).toEqual([{ around: a }, { around: b }])
+  })
+
+  it('waits for a refetch in flight before loading a window', async () => {
+    const spy = stubScrollIntoView()
+    const refetch = deferred()
+    const asked = serveHistory({ hold: { plain: refetch.promise } })
+    const target = messageIdAt(25)
+    // Page 1 is cached, so the mount refetch is in flight from the first render
+    // and the jump has to wait for it.
+    renderList({ target, queryClient: cachedLatest() })
+    await vi.waitFor(() => expect(asked).toEqual([{}]))
+    await sleep(50)
+    // The half a build that opens the window at once fails: it asks while the refetch is held.
+    expect(asked).toEqual([{}])
+
+    refetch.release()
+
+    await vi.waitFor(() => expect(asked).toEqual([{}, { around: target }]), WAIT)
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), WAIT)
+    expect(scrolledTo(spy)).toEqual([target])
+  })
+
+  it('holds reads off during the jump, then reads once it ends at the present', async () => {
     fakeClock()
     setPageAttention({ visible: true, focused: true })
     layoutEveryElement({ clientHeight: 500, scrollHeight: 1200, scrollTop: 700, frozen: true })
     stubScrollIntoView()
-    serveHistory()
-    const target = messageIdAt(23)
+    const asked = serveHistory()
+    // A window around 58 reaches the present: 56…60, `prevCursor` null.
+    const target = messageIdAt(58)
     const { socket } = renderList({ target })
 
     await flush(() => articleOf(target) !== null)
     await flush()
+    // The target is two messages from the newest: a build that pages back from the present finds it too.
+    expect(asked).toEqual([{ around: target }])
     // The negative half comes after the list rendered and the read rule had every
     // chance to fire; the highlight below is what shows the jump was still running.
     expect(marks(socket)).toEqual([])
@@ -346,205 +454,79 @@ describe('MessageList — jumping to a message', () => {
     await act(() => vi.advanceTimersByTimeAsync(1))
     await flush()
     expect(highlighted()).toEqual([])
-    expect(marks(socket)).toEqual([messageIdAt(24)])
+    expect(marks(socket)).toEqual([messageIdAt(60)])
     expect(useChatStore.getState().readingChannelId).toBe(CHANNEL)
   })
 
-  it('does not pull to the bottom when a message arrives mid-jump', async () => {
-    // Laid out from the start, so loading page 2 does not read a height jump as a prepend.
-    layoutEveryElement(VIEWPORT)
-    const spy = stubScrollIntoView()
-    const page2 = deferred()
-    serveHistory({ hold: { p2: page2.promise } })
-    const { queryClient } = renderList({ target: newestOn(3) })
-    await screen.findByText('message 24')
+  it('shows the divider and the highlight together', async () => {
+    stubScrollIntoView()
+    const target = messageIdAt(25)
+    serveHistory()
+    // The marker is inside the window, so the divider's boundary is loaded with it.
+    renderList({ target, lastReadId: messageIdAt(24) })
 
-    // At the bottom of a 1200px list, free to move: a pull would write 1200.
-    const scroller = scrollerElement()
-    giveLayout(scroller, { clientHeight: 500, scrollHeight: 1200, scrollTop: 700 })
-    fireEvent.scroll(scroller)
-    act(() => upsertMessage(queryClient, KEY, m(25)))
-    await screen.findByText('message 25')
-
-    expect(scroller.scrollTop).toBe(700)
-
-    page2.release()
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1))
-    expect(scrolledTo(spy)).toEqual([newestOn(3)])
-    expect(scroller.scrollTop).toBe(700)
+    await vi.waitFor(
+      () => expect(articleOf(target)).toHaveAttribute('data-highlighted', 'true'),
+      WAIT,
+    )
+    expect(screen.getByRole('separator', { name: 'New messages' })).toBeInTheDocument()
   })
+})
 
-  it('waits for a refetch already in flight, then pages back (Timing 1)', async () => {
-    const spy = stubScrollIntoView()
-    const refetch = deferred()
-    const cursors = serveHistory({ hold: { null: refetch.promise }, newer: [m(25)] })
-    // Page 1 is cached, so the mount refetch is in flight from the first render
-    // and the jump has to wait for it.
-    const queryClient = createCache(1)
-    renderList({ target: newestOn(3), queryClient })
-    await vi.waitFor(() => expect(cursors).toEqual([null]))
-    await sleep(50)
-    // The half a build that looks while fetching, and pages with the default
-    // `cancelRefetch`, fails: it asks for page 2 while the refetch is held.
-    expect(cursors).toEqual([null])
-
-    refetch.release()
-
-    await screen.findByText('message 25')
-    await vi.waitFor(() => expect(cursors).toEqual([null, 'p2', 'p3']))
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1))
-    expect(scrolledTo(spy)).toEqual([newestOn(3)])
-  })
-
-  it('holds reads off when a jump starts on the open channel, after flushing a held read', async () => {
-    fakeClock()
-    setPageAttention({ visible: true, focused: true })
-    layoutEveryElement(VIEWPORT)
-    const spy = stubScrollIntoView()
-    const page2 = deferred()
-    serveHistory({ hold: { p2: page2.promise } })
-    const { socket, queryClient } = renderList({ nav: [`${GENERAL}?message=${newestOn(2)}`] })
-
-    await flush(() => marks(socket).length > 0)
-    expect(marks(socket)).toEqual([messageIdAt(24)])
-    // A newer message inside the read's window: its read is held by the throttle.
-    act(() => upsertMessage(queryClient, KEY, m(25)))
-    await flush()
-    expect(marks(socket)).toEqual([messageIdAt(24)])
-
-    // The jump starts on the mounted list. The held read goes out at once — no
-    // time has passed — and nothing is requested after it.
-    go(`${GENERAL}?message=${newestOn(2)}`)
-    await flush()
-    expect(marks(socket)).toEqual([messageIdAt(24), messageIdAt(25)])
-    expect(useChatStore.getState().readingChannelId).toBeNull()
-
-    // Geometry reset after the navigation, so a pull writes a different value
-    // (1200) from the one the reader is at (700).
-    const scroller = scrollerElement()
-    giveLayout(scroller, { clientHeight: 500, scrollHeight: 1200, scrollTop: 700 })
-    act(() => upsertMessage(queryClient, KEY, m(26)))
-    await flush()
-    expect(screen.getByText('message 26')).toBeInTheDocument()
-    expect(marks(socket)).toEqual([messageIdAt(24), messageIdAt(25)])
-    expect(scroller.scrollTop).toBe(700)
-
-    page2.release()
-    await flush(() => spy.mock.calls.length > 0)
-    expect(scrolledTo(spy)).toEqual([newestOn(2)])
-    // A page fetch builds its result from the pages it started with, so the message
-    // that arrived while page 2 was held is gone when it lands; the live socket
-    // delivers it again (as `reapplyAfterFetch` does), now that the highlight runs.
-    act(() => upsertMessage(queryClient, KEY, m(26)))
-    await flush()
-    expect(screen.getByText('message 26')).toBeInTheDocument()
-    await act(() => vi.advanceTimersByTimeAsync(1999))
-    expect(marks(socket)).toEqual([messageIdAt(24), messageIdAt(25)])
-
-    await act(() => vi.advanceTimersByTimeAsync(1))
-    await flush()
-    expect(marks(socket)).toEqual([messageIdAt(24), messageIdAt(25), messageIdAt(26)])
-  })
-
-  it('keeps a page fetched across a reconnect, then looks again (Timing 2)', async () => {
-    const spy = stubScrollIntoView()
-    const page3 = deferred()
-    const cursors = serveHistory({ hold: { p3: page3.promise } })
-    const { queryClient } = renderList({ target: newestOn(4) })
-    await vi.waitFor(() => expect(cursors).toEqual([null, 'p2', 'p3']), WAIT)
-
-    // The join ack of a reconnect, while page 3 is in flight.
-    refetchHistory(queryClient, KEY)
-    await sleep(50)
-    expect(cursors).toEqual([null, 'p2', 'p3'])
-
-    page3.release()
-
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), WAIT)
-    // Page 3 kept, then the refetch of what was loaded, then the page it was
-    // looking for.
-    expect(cursors).toEqual([null, 'p2', 'p3', null, 'p2', 'p3', 'p4'])
-    expect(scrolledTo(spy)).toEqual([newestOn(4)])
-  })
-
+describe('MessageList — leaving a jump', () => {
   it('abandons the jump when the list unmounts', async () => {
     const spy = stubScrollIntoView()
-    const page2 = deferred()
-    const cursors = serveHistory({ hold: { p2: page2.promise } })
-    const { unmount, queryClient } = renderList({ target: newestOn(3) })
-    await vi.waitFor(() => expect(cursors).toEqual([null, 'p2']))
+    const window25 = deferred()
+    const target = messageIdAt(25)
+    const asked = serveHistory({ hold: { [`around:${target}`]: window25.promise } })
+    const { unmount } = renderList({ target })
+    await vi.waitFor(() => expect(asked).toEqual([{ around: target }]))
 
     unmount()
-    page2.release()
+    window25.release()
 
-    // The page that was in flight lands in the cache — and nothing looks for more.
-    await vi.waitFor(() => expect(cachedPages(queryClient)).toBe(2))
     await sleep(100)
-    expect(cursors).toEqual([null, 'p2'])
+    expect(asked).toEqual([{ around: target }])
     expect(spy).not.toHaveBeenCalled()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('abandons the jump when the param is removed by navigation', async () => {
     const spy = stubScrollIntoView()
-    const page2 = deferred()
-    const cursors = serveHistory({ hold: { p2: page2.promise } })
-    const { queryClient } = renderList({ target: newestOn(3), nav: [GENERAL] })
-    await vi.waitFor(() => expect(cursors).toEqual([null, 'p2']))
+    const window25 = deferred()
+    const target = messageIdAt(25)
+    const asked = serveHistory({ hold: { [`around:${target}`]: window25.promise } })
+    renderList({ target, nav: [GENERAL] })
+    await vi.waitFor(() => expect(asked).toEqual([{ around: target }]))
 
     go(GENERAL)
-    page2.release()
+    window25.release()
 
-    await vi.waitFor(() => expect(cachedPages(queryClient)).toBe(2))
-    await screen.findByText('message 22', {}, WAIT)
-    await sleep(100)
-    expect(cursors).toEqual([null, 'p2'])
+    await sleep(150)
     expect(spy).not.toHaveBeenCalled()
     expect(highlighted()).toEqual([])
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('follows only the latest target', async () => {
+  it('Back after a jump, then returning to the channel: starts at the present', async () => {
+    // Decision 17: leaving drops a detached window, so the channel opens at its newest message.
     const spy = stubScrollIntoView()
-    const page2 = deferred()
-    const cursors = serveHistory({ hold: { p2: page2.promise } })
-    const a = newestOn(3)
-    const b = newestOn(2)
-    renderList({ target: a, nav: [`${GENERAL}?message=${b}`] })
-    await vi.waitFor(() => expect(cursors).toEqual([null, 'p2']))
+    const asked = serveHistory()
+    const queryClient = createTestQueryClient()
+    const target = messageIdAt(55)
+    const first = renderList({ target, queryClient })
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), WAIT)
+    await vi.waitFor(() => expect(first.location().search).toBe(''))
+    // A window around 55 stops at 57: the present is further on.
+    await screen.findByRole('button', { name: 'Jump to latest' })
+    first.unmount()
+    const before = asked.length
 
-    go(`${GENERAL}?message=${b}`)
-    page2.release()
+    renderList({ queryClient })
 
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1))
+    await screen.findByText('message 60')
     await sleep(100)
-    expect(scrolledTo(spy)).toEqual([b])
-    expect(highlighted()).toEqual([b])
-    expect(cursors).toEqual([null, 'p2'])
-  })
-
-  it('shows the divider and the highlight together', async () => {
-    stubScrollIntoView()
-    const target = newestOn(3)
-    // The marker is on page 2: the divider's boundary loads while the jump pages back.
-    serveHistory()
-    renderList({ target, lastReadId: messageIdAt(21) })
-
-    await vi.waitFor(() => expect(articleOf(target)).toHaveAttribute('data-highlighted', 'true'))
-    expect(screen.getByRole('separator', { name: 'New messages' })).toBeInTheDocument()
+    expect(asked.slice(before)).toEqual([{}])
+    expect(jumpToLatest()).not.toBeInTheDocument()
   })
 })
-
-/** The cache as the list would have it after `pages` loads, for a mount that refetches. */
-function createCache(pages: number): QueryClient {
-  const queryClient = createTestQueryClient()
-  queryClient.setQueryData<InfiniteData<MessagePage>>(KEY, {
-    pages: Array.from({ length: pages }, (_, i) => pageOf(i + 1, [], {})),
-    pageParams: Array.from({ length: pages }, (_, i) => (i === 0 ? undefined : `p${i + 1}`)),
-  })
-  return queryClient
-}
-
-function cachedPages(queryClient: QueryClient): number {
-  return queryClient.getQueryData<InfiniteData<MessagePage>>(KEY)?.pages.length ?? 0
-}
