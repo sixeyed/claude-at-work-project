@@ -93,7 +93,16 @@ export function SearchBox({ accessToken, workspaceId, onNavigate }: Props) {
       ? searchPath((params.get('q') ?? '').trim(), filtersFromParams(params))
       : null
     const target = searchPath(q, filters)
-    if (target !== onScreen) navigate(target)
+    if (target !== onScreen) {
+      navigate(target)
+      // A second submit that joined the same wait resumes before any commit: it must
+      // compare against where this one went, or it adds a second history entry.
+      latest.current = {
+        ...now,
+        onSearchPage: true,
+        search: target.slice('/search'.length),
+      }
+    }
     onNavigate?.()
   }
 

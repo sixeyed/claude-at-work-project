@@ -1,4 +1,18 @@
-# Green — gh-18, round 1
+# Green — gh-18, round 2 (rework; round 1 report follows, unchanged below this section)
+
+## Review responses (code-reviewer-1, via send-back 3)
+1. Fixed: `formatFilterDate` returns an unparseable input as it is, so the chip reads `after: soon` (assumed label) and the server's 400 shows. Pinned by the new `SearchPage.test.tsx` test.
+2. Fixed: `SearchBox.finish` records the destination in `latest` right after `navigate`, so a second resumed submit is a resubmit. Pinned by the new `SearchBox.test.tsx` test.
+3. Fixed: `_instant` refuses an instant whose UTC year is outside 1000–9999 (OverflowError caught) with "Use a date between the years 1000 and 9999." on the field; documented in doc 02 §3.1.6. Pinned by the new `test_search_filters.py` tests.
+4. Left for a later stage (DST-skipped midnight in `localMidnight`; reading only, unverified, no test).
+Minor, "from: …" label missing in doc 06 §5.4: left for a later stage. The `openapi/messaging.json:498` drift predates this work.
+
+## Rework runs
+- Messaging unit 195 passed; Vitest 1003 passed; typecheck, lint, build clean; conventions check clean.
+- `scripts/test.sh lint unit`: passed (pytest 1628, Vitest 1003). A first run had one Vitest failure in a file this change does not reach; the whole layer was rerun and passed (flaky, not identified).
+- `scripts/test.sh e2e`: passed (whole layer). Integration not rerun: no integration input changed except `search.py`'s range check, which only adds a refusal before Elasticsearch; the search integration tests use current dates.
+
+# Round 1 report
 
 Search takes `from`, `in`, `after` and `before` over the API (`q` optional with a filter), and the SPA's
 box turns `from:@name`, `in:#channel`, `in:@name`, `after:` and `before:` into URL parameters, shows

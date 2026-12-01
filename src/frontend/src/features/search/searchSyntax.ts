@@ -81,6 +81,9 @@ export function localMidnight(date: string, timeZone: string): string | null {
 
 /** The date, `YYYY-MM-DD`, that an instant falls on in `timeZone`. */
 export function formatFilterDate(iso: string, timeZone: string): string {
+  // A link the SPA did not write can carry anything; show it as it is and let the
+  // server's 400 explain, rather than throw during render.
+  if (Number.isNaN(new Date(iso).getTime())) return iso
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     year: 'numeric',

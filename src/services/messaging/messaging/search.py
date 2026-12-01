@@ -124,6 +124,14 @@ def _instant(raw: str | None, *, field: str) -> datetime | None:
     # A naive time names no instant, and `fromisoformat` accepts a bare date.
     if parsed is None or parsed.tzinfo is None:
         raise FilterError(field, "Use an ISO 8601 timestamp with an offset.")
+    # The index's bound is written `%Y-…` in UTC: a year outside 1000 to 9999 either
+    # overflows the conversion or is not four digits, and is no date Elasticsearch reads.
+    try:
+        in_range = 1000 <= parsed.astimezone(UTC).year <= 9999
+    except OverflowError:
+        in_range = False
+    if not in_range:
+        raise FilterError(field, "Use a date between the years 1000 and 9999.")
     return parsed
 
 

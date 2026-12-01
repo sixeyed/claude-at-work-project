@@ -522,7 +522,8 @@ candidate list, not a source of truth** — see the
   parsed in one pure function (`search.parse_filters`) so a 400 names the field the caller sent
   (`errors.from`, never `errors.from.0`): "At most 10 people." / "Not a user id." (`from`), "At
   most 10 channels." / "Not a channel id." (`in`), "Use an ISO 8601 timestamp with an offset."
-  (`after`, `before`), and "Must be later than after." on `before` when `after` is not earlier.
+  (`after`, `before`), "Use a date between the years 1000 and 9999." (the same fields, for an
+  instant whose UTC year is outside that range), and "Must be later than after." on `before` when `after` is not earlier.
   The raw values are counted before duplicates collapse. A `+` in an offset must be
   percent-encoded (`%2B`) or it arrives as a space and is the 400 on its field.
   `from` is not checked against membership: Messaging holds none, and a user who left is just an

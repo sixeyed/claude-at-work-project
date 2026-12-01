@@ -1,15 +1,17 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `3681ad70a561-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `98c6de95a1bf-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `3681ad70a561-dirty` |
-| Unit | ✅ passed | 2618 | 0 | 0 | `3681ad70a561-dirty` |
-| Integration | ✅ passed | 728 | 0 | 0 | `3681ad70a561-dirty` |
-| End-to-end | ✅ passed | 32 | 0 | 0 | `3681ad70a561-dirty` |
+| Lint | ✅ passed | | | | `98c6de95a1bf-dirty` |
+| Unit | ✅ passed | 2631 | 0 | 0 | `98c6de95a1bf-dirty` |
+| Integration | ✅ passed | 728 | 0 | 0 | ⚠️ `3681ad70a561-dirty` |
+| End-to-end | ✅ passed | 32 | 0 | 0 | `98c6de95a1bf-dirty` |
+
+> ⚠️ Integration was recorded at another revision.
 
 ## Failures
 
@@ -175,12 +177,12 @@ None.
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
 | canvas | ✅ 72 passed | ✅ 70 passed |
-| messaging | ✅ 185 passed | ✅ 350 passed |
+| messaging | ✅ 195 passed | ✅ 350 passed |
 | other | ✅ 943 passed | ✅ 54 passed |
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 1000 passed | — |
+| frontend | ✅ 1003 passed | — |
 
 ## Coverage
 
