@@ -65,6 +65,7 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 26 | Too many filters in the SPA — **assumed** | No client cap: the server's 400 shows through `ProblemBanner` | A cap in the parser would be a second copy of the server's rule |
 | 27 | Empty result without words — **assumed** | `No messages match these filters.`; with words, unchanged `No messages match "q".` | — |
 | 28 | The record | Register **D52**, 🟢 once built, its assumed parts marked; no ADR | The issue's *Record* list asks for the register and docs 02/06 only. ADR 260914 still holds unchanged |
+| 29 | Resolving against a directory or list that is pending or stale — **assumed** | On submit, `SearchBox` parses against the cache. If every `from:`/`in:` token resolves, it navigates at once (as today). If one misses — the query has no data yet, or the name is newer than the cache — it refetches **both** the directory and the channel list once (`queryClient.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false })`, which joins a fetch already in flight and swallows a failure: `query-core/build/modern/queryClient.js:165-174`, `query.js:188-192`), then parses again against the cache; only what still misses stays as words with its warning. A failed refetch resolves against what is cached. If the workspace changed while it waited, the submit goes nowhere. After the wait the target is compared with the location as it is then (a ref), so a second Enter that joined the same wait is a resubmit, not a second history entry | Holding every submit until both queries settle would make a plain-words search wait on two fetches it doesn't need; accepting the false warning would bake "No one called @grace" into a URL. One refetch per submit bounds the wait to a fetch plus the app's single retry (`main.tsx:21-24`). The same `refetchQueries` call is how `useChannelListRefresh` already refetches the list. Changing to "hold until settled" is the same function minus the miss check |
 
 Nothing here touches a 🔴 entry. **D29** (reindex) is the nearest: no mapping field is added, so no
 reindex is needed (`authorId`, `channelId`, `createdAt` exist at `worker/index.py:31-35`). **D8c** 🟡
@@ -97,8 +98,9 @@ stays: the filters are parameters on the thin proxy.
 | Box → URL, merge on `/search`, blank-with-filters, resubmit | Vitest | `features/search/SearchBox.test.tsx` |
 
 **What no test covers:** how Elasticsearch rounds a bound finer than a millisecond — decision 13
-removes the case rather than testing it; and the browser's real zone in the journey (the stack runs
-in one zone; the parser is proven in three).
+removes the case rather than testing it; the browser's real zone in the journey (the stack runs
+in one zone; the parser is proven in three); and decision 29's second Enter joining a wait (MemoryRouter
+exposes no history length to count entries by).
 
 **Baseline**, from `docs/test-report.md` at `e35b47b6fb07`: Unit 2524 passed (pytest and Vitest
 together), Integration 703, End-to-end 31. Expected counts are "N or more".
@@ -253,6 +255,8 @@ as the timestamps so ids and dates agree (issue, *Where the rules meet*: dates a
 | `test_from_keeps_one_authors_messages_and_several_mean_any` | Ada and Grace both post "standup …" in one channel; `from=GRACE` → Grace's only; `from=[ADA, GRACE]` → both | Ada's message returned: `from` ignored |
 | `test_from_takes_any_user_id_and_checks_no_membership` | `from=<never-seen uuid>` → `200 []`; `from=GRACE` beside it finds hers (a user who left is just an id: Messaging holds no workspace membership) | the random id returns every match |
 | `test_in_keeps_one_channel_and_several_mean_any` | three channels; `in=[a]`; `in=[a,b]` excludes c | c's message returned |
+| `test_an_in_with_nothing_visible_never_asks_elasticsearch` | under `client_for(elasticsearch_url="http://127.0.0.1:1")` (the 503 test's pattern, `:234`), Ada has a visible channel; `in=<random uuid>` → `200 {"items": [], "nextCursor": None}`; the same client with `in=<her channel>` → 503, so Elasticsearch really is asked when the set isn't empty | 503: `in` ignored, ES asked |
+| `test_from_in_and_after_together_need_all_three` | target: Grace in A at 10:00Z; Ada in A at 10:00 (fails `from`), Grace in B at 10:00 (fails `in`), Grace in A at 08:00 (fails `after`); `from=GRACE&in=A&after=09:00Z`, no `q` → the target only. Each extra is let in by dropping its one filter | 400 (`q` required) |
 | `test_an_in_channel_you_cannot_see_is_an_empty_page` | Grace, with a matching message in `general` she can see, searches `in=<Ada's private>` → exactly `{"items": [], "nextCursor": None}`, the same JSON as `in=<visible channel with no hits>`; Ada (a member) finds the private one | general's message returned |
 | `test_a_dm_can_be_an_in_filter` | `in=<dm>` finds the DM message for a member, not a channel message with the same word | the channel message returned too |
 | `test_after_is_inclusive_and_before_exclusive` | 09:00/10:00/11:00Z; `after=10:00Z` → 10, 11; `before=10:00Z` → 09; both → 09, 10; `after=11:00+01:00` → 10, 11 (offset honoured) | all three returned |
@@ -346,11 +350,23 @@ pass at red.
 | Test | Proves | Expected red |
 |---|---|---|
 | `turns recognised filters into URL parameters and the rest into q` | `standup from:@"Grace Hopper" in:#general{Enter}` → `q=standup`, `from=GRACE`, `in=GENERAL` | `q` is the whole text, no `from` |
-| `keeps an unknown name in the words` | `from:@gracy standup` → `q` is the text, no `from` — with the line above as its positive | passes at red alone; kept as the guard's negative half |
+| `keeps an unknown name in the words beside one it resolves` | `from:@gracy from:@"Grace Hopper" standup{Enter}` → `from=GRACE` only, and `q` is `from:@gracy standup` | no `from` param |
 | `submits filters with no words` | `from:@"Grace Hopper"{Enter}` → `/search?from=GRACE` | `q=from:@…` |
 | `on /search keeps the filters already applied and adds the new ones` | at `/search?q=x&from=GRACE`, type `y in:#general` → `q=y&from=GRACE&in=GENERAL`; the same text from `/` gives no `from` | `from` dropped |
 | `a blank box on /search with filters searches the filters alone` | clear, Enter → `?from=GRACE`; blank on `/` still submits nothing (existing) | nothing submitted |
 | `resubmitting a filtered search refetches without a new history entry` | at `/search?q=x&from=GRACE`, Enter → second request; URL unchanged | navigates to `?q=x` |
+
+Decision 29's tests replace the `beforeEach` stubs with per-call ones: `auth.membersBy((ws, call) => …)`
+(`test/api.ts:439`, a promise reply holds the fetch) and `messaging.get('/api/v1/channels', () => …)`
+with a counter in the closure. Calls are counted from `requests()` by path.
+
+| Test | Proves | Expected red |
+|---|---|---|
+| `waits for a directory still loading before it resolves a name` | members held on call 1; channels answered; type `from:@"Grace Hopper" standup{Enter}`; once the members request is recorded, `location().pathname` is still `/`; release → `vi.waitFor` the URL `?q=standup&from=GRACE`. A build that parses the empty cache navigates at once with the token in `q` | navigates at once, whole text as `q` |
+| `refetches once for a name it does not know, and finds someone who joined since` | members call 1 `[Grace Hopper]`, later calls add `Linus` (`LINUS`). `from:@"Grace Hopper"{Enter}` → `from=GRACE`, still **one** members call (a hit asks nothing); then on `/search` `from:@Linus{Enter}` → two calls, URL has `from=LINUS` and `from=GRACE`; then `from:@nobody{Enter}` → exactly three calls, `q` is `from:@nobody` | no `from` param |
+| `refetches the channel list for a channel created since it loaded` | channels call 1 `[general]`, later `[general, launch]`; `in:#launch{Enter}` → `in=LAUNCH`, two channel calls | no `in` param |
+| `still searches the words when the refetch fails` | members call 2 answers 500 (`server.use(http.get(AUTH_URL + '/api/v1/workspaces/:workspaceId/members', …))` after the first load, as `api.ts:443` registers it); `from:@Linus standup{Enter}` → navigates with `q` `from:@Linus standup` | today's box passes the URL check but reads no directory: zero members calls, not two |
+| `a submit waiting when the workspace changes goes nowhere` | members held; `from:@Linus{Enter}`; rerender with workspace B; release A's fetch; `sleep(20)` after the release (anchor: A's members request recorded and answered); `location().pathname` is `/`. Then, as the positive, B's box submits `zeppelin` → `/search?q=zeppelin` | today's box navigates at once to `/search?q=from%3A%40Linus`: `pathname` is `/search` |
 
 - [ ] `npm --prefix src/frontend ci` if needed; run `npm --prefix src/frontend test --
   src/features/search`; record each failure. Leave uncommitted.
@@ -450,20 +466,29 @@ Add to `search.feature`, after the existing scenario:
   ids goes out) and, in an effect, `navigate(searchPath(q, NO_FILTERS), { replace: true })` and
   adopt the new workspace.
 - [ ] `SearchBox({ accessToken, workspaceId, onNavigate })`: on submit `parseSearchText(text, {
-  members, channels: list ?? [], timeZone })`; on `/search`, `mergeFilters(current, parsed)`;
-  nothing when q and filters are both empty; `target = searchPath(…)`; invalidate
-  `searchKeys.results(workspaceId, q, filters)`; navigate unless `target === searchPath(currentQ,
-  currentFilters)`. `ChatLayout.tsx:251` passes `current.accessToken`.
+  members, channels: list ?? [], timeZone })`. If any `from:`/`in:` token missed (decision 29 —
+  `parseSearchText` can report this, or reparse and compare `q` before and after a refetch), `await
+  Promise.all` of `refetchQueries` on `directoryKeys.members(ws)` and `channelKeys.list(ws)`, both
+  `exact: true, cancelRefetch: false`, then parse again from `queryClient.getQueryData` (the
+  directory caches `WorkspaceMember[]`; the list caches the page, so `.items` — `select` runs only in
+  the observer). Drop the submit if a ref of the current `workspaceId` changed meanwhile. On
+  `/search`, `mergeFilters(current, parsed)`, with `current` read from a location ref at that
+  moment; nothing when q and filters are both empty; `target = searchPath(…)`; invalidate
+  `searchKeys.results(workspaceId, q, filters)`; navigate unless `target` equals the current
+  location's `searchPath`. A text with no missing token stays synchronous, so the existing tests'
+  immediate `location()` checks hold. `ChatLayout.tsx:251` passes `current.accessToken`.
 - [ ] Task 3 passes; `npm --prefix src/frontend run typecheck` clean. Leave uncommitted.
 
 ## Task 8: The record
 
 - [ ] Doc 02: §3.1 table row → `/search/messages?q=&from=&in=&after=&before=`; §3.1.6 — `q`
   optional with a filter, the four parameters and their 400s, `in` ∩ visible with the empty-page
-  rule, `match_all`, millisecond bounds, hydration by the effective set.
-- [ ] Doc 06 §5.4: "unchanged" goes; the syntax, resolution in the box, chips, warnings, the URL,
+  rule, `match_all`, millisecond bounds, hydration by the effective set — and that a `+` in an
+  offset must be percent-encoded (`%2B`), or it arrives as a space and is the 400 on its field.
+- [ ] Doc 06 §5.4: "unchanged" goes; the syntax, resolution in the box (with decision 29's one
+  refetch on a miss), chips, warnings, the URL,
   merge-on-`/search`, the switch reset, the key `['search', workspaceId, q, filters]`.
-- [ ] Register: **D52** "Search filters", 🟢 built 2026-12, listing decisions 10–13 and 17–27 as
+- [ ] Register: **D52** "Search filters", 🟢 built 2026-12, listing decisions 10–13, 17–27 and 29 as
   *assumed*; and a *Built against it* note on D8c.
 - [ ] Scenario vocabulary: §40 "Search filters — two phrases, one journey (issue gh-18)".
 - [ ] Sweep `docs/design`, `src/services/messaging` and `src/frontend/src` for "`q` is required"
@@ -511,10 +536,34 @@ found, each with the test that now pins it down. Empty until then.*
 - **Paths:** leave a private channel → `test_leaving_a_private_channel…`; cached return → `a return
   to a filtered search…`; workspace switch → `on a workspace switch…`; shared link to an unseeable
   `in` → integration empty page + `shows a placeholder chip…`; the assistant → every Task 2 test is
-  query parameters alone.
+  query parameters alone. Resolving while the directory or list is pending or stale (decision 29) →
+  the five SearchBox tests under it.
+- **`in` ∩ visible empty, Elasticsearch not asked** → `test_an_in_with_nothing_visible_never_asks_elasticsearch`;
+  each filter combined → `test_from_in_and_after_together_need_all_three`.
 - **Decided already:** 1 → *Not in this issue*; 2 → decision 5, Task 5; 3 → count tests; 4 → empty
   page tests; 5 → no mapping change, D29 untouched.
 - **Names:** `from`/`in`/`after`/`before` everywhere on the wire; `SearchFilters` (Python fields
   `authors`/`channels`, TS fields `from`/`in`); `search-filter`, `data-filter-label`.
 - **Known ripple:** `test_search_query.py`'s route test and `SearchBox.test.tsx`'s renders change
   in RED (Tasks 1, 3); no GREEN task writes a test.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** New decision 29 (**assumed**): parse against the cache, and on a `from:`/`in:` miss
+   refetch the directory and the list once (joining a fetch in flight), parse again, then fall back
+   to words with the warning; a failed refetch falls back the same way; a workspace switch during the
+   wait drops the submit. Five SearchBox tests in Task 3 pin it — a held directory, a newcomer found on
+   refetch with the call count on hit and miss, a new channel, a failed refetch, a switch mid-wait.
+   Task 7's SearchBox bullet and Task 8's doc 06 line carry it.
+2. **Fixed.** `test_an_in_with_nothing_visible_never_asks_elasticsearch` in Task 2, under the
+   unreachable-Elasticsearch client, with the 503 on a visible `in` as its positive.
+3. **Fixed.** The test is now `keeps an unknown name in the words beside one it resolves`, red until
+   parsing exists.
+4. **Fixed.** `test_from_in_and_after_together_need_all_three` in Task 2, each extra message excluded
+   by exactly one filter.
+5. **Fixed.** Task 8's doc 02 bullet adds the `%2B` sentence.
+
+The review's *Left for later stages* note on the noon-UTC chip dates stands: CI runs in UTC, and the
+test pair may pin the zone if they choose.
