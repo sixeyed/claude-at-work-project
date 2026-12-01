@@ -397,3 +397,267 @@ describe('SearchPage', () => {
     expect(location().search).toBe(`?message=${message.id}`)
   })
 })
+
+/*
+ * Filters (register D52): `from`, `in`, `after` and `before` come from the URL, as a
+ * reload or a shared link would bring them. Each shows as a chip, goes to the server
+ * as the request's own query parameters, and is dropped when the workspace changes.
+ */
+
+const GRACE = 'user-grace'
+const DM_WITH_GRACE = aChannel({
+  id: 'channel-dm-grace',
+  kind: 'dm',
+  name: `dm:${ADA}:${GRACE}`,
+  dmPartnerId: GRACE,
+})
+/** Noon UTC, so the chip's date reads 2026-11-01 in every zone a dev machine is in. */
+const NOON = '2026-11-01T12:00:00.000Z'
+
+/** The directory knows Ada and Grace Hopper; the list holds `general` and a DM with Grace. */
+function stubFilterLookups() {
+  messaging.get('/api/v1/channels', { items: [GENERAL, DM_WITH_GRACE], nextCursor: null })
+  auth.members([
+    aWorkspaceMember({ id: ADA, displayName: 'Ada Lovelace' }),
+    aWorkspaceMember({ id: GRACE, displayName: 'Grace Hopper' }),
+  ])
+}
+
+const chips = async () => within(await screen.findByRole('list', { name: 'Search filters' }))
+
+describe('SearchPage filters', () => {
+  it('searches with the URL’s filters and shows each as a chip, as a reload or shared link would', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, aMessagePage([hit('standup notes')]))
+    const route = `/search?q=standup&from=${GRACE}&in=${GENERAL.id}&after=${encodeURIComponent(NOON)}`
+    const first = renderPage({ route })
+
+    await screen.findByText('standup notes')
+
+    const { searchParams } = searchRequests()[0].url
+    expect(searchParams.get('q')).toBe('standup')
+    expect(searchParams.getAll('from')).toEqual([GRACE])
+    expect(searchParams.getAll('in')).toEqual([GENERAL.id])
+    expect(searchParams.get('after')).toBe(NOON)
+    const list = await chips()
+    expect(list.getByText('from: Grace Hopper')).toBeInTheDocument()
+    expect(list.getByText('in: #general')).toBeInTheDocument()
+    expect(list.getByText('after: 2026-11-01')).toBeInTheDocument()
+    first.unmount()
+
+    // A direct message is named after the other person, with no #.
+    renderPage({ route: `/search?q=standup&in=${DM_WITH_GRACE.id}` })
+
+    const second = await chips()
+    expect(await second.findByText('in: Grace Hopper')).toBeInTheDocument()
+    expect(second.queryByText(/#/)).not.toBeInTheDocument()
+  })
+
+  // A hand-edited link, or a raw `+` in an offset that arrives as a space (doc 02 §3.1.6): the
+  // chip must not throw while rendering, and the server's 400 must reach the page.
+  it.each(['soon', '2026-11-01T00:00:00 01:00'])(
+    'renders the page, and the server’s 400, for an after the SPA did not write: %s',
+    async (after) => {
+      stubFilterLookups()
+      messaging.problem('get', SEARCH, 400, {
+        title: 'Bad Request',
+        detail: 'Use an ISO 8601 timestamp with an offset.',
+      })
+      renderPage({ route: `/search?q=x&after=${encodeURIComponent(after)}` })
+
+      expect(await screen.findByText('Use an ISO 8601 timestamp with an offset.')).toBeInTheDocument()
+      expect(searchRequests()[0].url.searchParams.get('after')).toBe(after)
+    },
+  )
+
+  it('searches with filters and no words', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, aMessagePage([hit('something grace said')]))
+    renderPage({ route: `/search?from=${GRACE}` })
+
+    expect(await screen.findByText('something grace said')).toBeInTheDocument()
+
+    expect(searchRequests()).toHaveLength(1)
+    expect(searchRequests()[0].url.searchParams.has('q')).toBe(false)
+    expect(searchRequests()[0].url.searchParams.getAll('from')).toEqual([GRACE])
+  })
+
+  it('says no messages match these filters when there are no words', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, aMessagePage([]))
+    const first = renderPage({ route: `/search?from=${GRACE}` })
+
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'No messages match these filters.',
+    )
+    first.unmount()
+
+    // With words the text is the one it always was, filters or not.
+    renderPage({ route: `/search?q=zeppelin&from=${GRACE}` })
+
+    expect((await screen.findByRole('status')).textContent).toBe('No messages match "zeppelin".')
+  })
+
+  it('names an id the directory does not know Unknown person', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, aMessagePage([hit('a hit')]))
+    renderPage({ route: `/search?q=a&from=${GRACE}&from=user-stranger` })
+
+    const list = await chips()
+
+    expect(list.getByText('from: Grace Hopper')).toBeInTheDocument()
+    expect(await list.findByText('from: Unknown person')).toBeInTheDocument()
+  })
+
+  it('shows a placeholder chip and an empty page for an in channel the reader cannot see', async () => {
+    stubFilterLookups()
+    messaging.problem('get', '/api/v1/channels/{channel_id}', 404, {
+      title: 'Not Found',
+      detail: 'Channel not found.',
+    })
+    messaging.get(SEARCH, aMessagePage([]))
+    renderPage({ route: '/search?in=channel-secret' })
+
+    const list = await chips()
+
+    expect(await list.findByText('in: #…')).toBeInTheDocument()
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'No messages match these filters.',
+    )
+  })
+
+  it('removing a chip searches again without it and keeps the rest', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, aMessagePage([hit('standup notes')]))
+    const { user, location } = renderPage({
+      route: `/search?q=standup&from=${GRACE}&in=${GENERAL.id}`,
+    })
+    const list = await chips()
+    await screen.findByText('standup notes')
+
+    await user.click(await list.findByRole('button', { name: 'Remove filter from: Grace Hopper' }))
+
+    await vi.waitFor(() => expect(searchRequests()).toHaveLength(2))
+    const params = new URLSearchParams(location().search)
+    expect(params.has('from')).toBe(false)
+    expect(params.getAll('in')).toEqual([GENERAL.id])
+    expect(params.get('q')).toBe('standup')
+    const [, again] = searchRequests()
+    expect(again.url.searchParams.has('from')).toBe(false)
+    expect(again.url.searchParams.getAll('in')).toEqual([GENERAL.id])
+    expect(screen.queryByText('from: Grace Hopper')).not.toBeInTheDocument()
+    expect(screen.getByText('in: #general')).toBeInTheDocument()
+  })
+
+  it('warns about a token that did not resolve and searches it as words', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, aMessagePage([hit('standup')]))
+    const text = 'from:@gracy standup'
+    const first = renderPage({ route: `/search?q=${encodeURIComponent(text)}` })
+
+    const warnings = within(await screen.findByRole('list', { name: 'Search warnings' }))
+
+    expect(warnings.getByText('No one called @gracy')).toBeInTheDocument()
+    expect(searchRequests()[0].url.searchParams.get('q')).toBe(text)
+    first.unmount()
+
+    // The positive half: a search with nothing unresolved has no list at all.
+    renderPage({ route: '/search?q=standup' })
+    await screen.findByText('standup')
+    expect(screen.queryByRole('list', { name: 'Search warnings' })).not.toBeInTheDocument()
+  })
+
+  it('load more keeps the filters', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, ({ request }) =>
+      new URL(request.url).searchParams.get('cursor') === 'c2'
+        ? aMessagePage([hit('page two')])
+        : aMessagePage([hit('page one')], 'c2'),
+    )
+    const { user } = renderPage({ route: `/search?q=x&from=${GRACE}` })
+    await screen.findByText('page one')
+
+    await user.click(screen.getByRole('button', { name: 'Load more' }))
+
+    await screen.findByText('page two')
+    expect(searchRequests().map((r) => r.url.searchParams.getAll('from'))).toEqual([
+      [GRACE],
+      [GRACE],
+    ])
+    expect(searchRequests()[1].url.searchParams.get('cursor')).toBe('c2')
+  })
+
+  it('a return to a filtered search shows the cached list, then refetches', async () => {
+    stubFilterLookups()
+    const gate = deferred()
+    let calls = 0
+    messaging.get(SEARCH, async () => {
+      calls += 1
+      if (calls === 1) return aMessagePage([hit('the old list')])
+      await gate.promise
+      return aMessagePage([hit('the new list')])
+    })
+    const queryClient = createTestQueryClient()
+    const route = `/search?q=x&from=${GRACE}`
+    const first = renderPage({ queryClient, route })
+    await screen.findByText('the old list')
+    first.unmount()
+
+    renderPage({ queryClient, route })
+
+    expect(screen.getByText('the old list')).toBeInTheDocument()
+    await vi.waitFor(() => expect(searchRequests()).toHaveLength(2))
+    gate.release()
+    await screen.findByText('the new list')
+    expect(searchRequests().map((r) => r.url.searchParams.getAll('from'))).toEqual([
+      [GRACE],
+      [GRACE],
+    ])
+  })
+
+  it('on a workspace switch drops the filters and searches the words in the new workspace', async () => {
+    stubFilterLookups()
+    const gate = deferred()
+    const seen: Array<{ token: string | null; from: string[]; in: string[]; dates: boolean }> = []
+    messaging.get(SEARCH, async ({ request }) => {
+      const { searchParams } = new URL(request.url)
+      const token = request.headers.get('authorization')
+      seen.push({
+        token,
+        from: searchParams.getAll('from'),
+        in: searchParams.getAll('in'),
+        dates: searchParams.has('after') || searchParams.has('before'),
+      })
+      if (token === 'Bearer token-b') {
+        await gate.promise
+        return aMessagePage([hit('workspace B result')])
+      }
+      return aMessagePage([hit('workspace A result')])
+    })
+    const route = `/search?q=zeppelin&from=${GRACE}&in=${GENERAL.id}&after=${encodeURIComponent(NOON)}`
+    const view = renderWithProviders(
+      <SearchPage accessToken="token-a" workspaceId="workspace-a" />,
+      { route, path: '/search' },
+    )
+    await screen.findByText('workspace A result')
+    // Noted now, asserted last: the chips' absence below only means something if they were there.
+    const hadChips = screen.queryByRole('list', { name: 'Search filters' }) !== null
+
+    view.rerender(<SearchPage accessToken="token-b" workspaceId="workspace-b" />)
+
+    await vi.waitFor(() => expect(seen.some((s) => s.token === 'Bearer token-b')).toBe(true))
+    await vi.waitFor(() => expect(view.location().search).toBe('?q=zeppelin'))
+    // Whatever went out under B's token carried none of A's ids or dates.
+    for (const request of seen.filter((s) => s.token === 'Bearer token-b')) {
+      expect(request).toMatchObject({ from: [], in: [], dates: false })
+    }
+    expect(screen.queryByText('workspace A result')).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Search filters' })).not.toBeInTheDocument()
+
+    gate.release()
+
+    expect(await screen.findByText('workspace B result')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Search filters' })).not.toBeInTheDocument()
+    expect(hadChips).toBe(true)
+  })
+})

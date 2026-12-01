@@ -183,18 +183,44 @@ export async function listMessages(
 }
 
 /**
- * Messages matching every word of `q`, newest first, in the channels the token's
- * workspace lets the caller see. A short page is not the last page — only a null
- * `nextCursor` is — because hydration can drop a hit whose row has gone.
+ * The search filters (register D52): author ids, channel ids, and two instants as
+ * ISO 8601 with a `Z`. `after` is inclusive, `before` exclusive. Each list is
+ * any-of; the server refuses more than ten of either.
+ */
+export interface SearchFilters {
+  from: string[]
+  in: string[]
+  after: string | null
+  before: string | null
+}
+
+/**
+ * Messages matching every word of `q` and the filters, newest first, in the
+ * channels the token's workspace lets the caller see. `q` may be empty when a
+ * filter is given. A short page is not the last page — only a null `nextCursor`
+ * is — because hydration can drop a hit whose row has gone.
+ *
+ * openapi-fetch drops `undefined` and empty arrays, and sends an array as
+ * repeated keys (`from=a&from=b`).
  */
 export async function searchMessages(
   accessToken: string,
   q: string,
+  filters: SearchFilters,
   cursor?: string,
 ): Promise<MessagePage> {
   const { data, error, response } = await client.GET('/api/v1/search/messages', {
     headers: { Authorization: `Bearer ${accessToken}` },
-    params: { query: cursor ? { q, cursor } : { q } },
+    params: {
+      query: {
+        q: q || undefined,
+        from: filters.from,
+        in: filters.in,
+        after: filters.after ?? undefined,
+        before: filters.before ?? undefined,
+        cursor,
+      },
+    },
   })
   if (error !== undefined) throw problem(response.status, error)
   return data

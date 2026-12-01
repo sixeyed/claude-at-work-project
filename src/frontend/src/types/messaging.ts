@@ -390,6 +390,11 @@ export interface paths {
          * Search Messages
          * @description Messages matching every word of `q`, newest first, in channels the caller can see.
          *
+         *     `from` (author ids), `in` (channel ids, narrowing the visible set), `after`
+         *     (inclusive) and `before` (exclusive) filter further; `q` is optional when
+         *     one is given. Parameters are `str` and parsed by `search.parse_filters` so
+         *     a 400 names the field the caller sent.
+         *
          *     **A short page is not the last page** — hydration can drop a hit whose row
          *     was deleted after it was indexed. Only `nextCursor: null` means the end.
          */
@@ -1503,8 +1508,12 @@ export interface operations {
     };
     search_messages_api_v1_search_messages_get: {
         parameters: {
-            query: {
-                q: string;
+            query?: {
+                q?: string;
+                from?: string[];
+                in?: string[];
+                after?: string | null;
+                before?: string | null;
                 limit?: number;
                 cursor?: string | null;
             };

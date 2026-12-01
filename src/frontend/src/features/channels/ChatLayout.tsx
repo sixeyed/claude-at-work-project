@@ -248,7 +248,11 @@ export function ChatLayout({ current, children }: Props) {
               Close
             </button>
           )}
-          <SearchBox workspaceId={current.activeWorkspaceId} onNavigate={closeDrawer} />
+          <SearchBox
+            accessToken={current.accessToken}
+            workspaceId={current.activeWorkspaceId}
+            onNavigate={closeDrawer}
+          />
           <WorkspaceSwitcher current={current} onNavigate={closeDrawer} />
 
           <nav className="flex-1 overflow-y-auto">

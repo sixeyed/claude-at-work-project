@@ -783,3 +783,16 @@ her Designs page`. New:
 
 Grace's browser lives for the whole run, so she leaves by navigation (`leave_document`); the
 disconnect path is proven in Canvas's integration tests.
+
+## 40. 🟢 Search filters — two phrases, one journey (issue gh-18)
+
+`search.feature` gains one scenario: Ada searches `from:@grace in:#general` and sees only Grace's
+message in `general`, with a chip for each filter; Grace's message in another channel and Ada's own
+in `general` are absent. The syntax, the date rules, the counts and the combinations are proven in
+Vitest, unit and integration. Reused verbatim: `Ada has created a public channel named`, `Ada has
+sent "{body}" in "{name}"`, `Grace has sent "{body}" in "{channel}"`, `Ada searches for`, `Ada sees
+"{body}" in the search results`. New:
+
+- `Then Ada sees the search filter "{label}"` — a `search-filter` chip with that `data-filter-label`
+- `Then Ada does not see "{body}" in the search results` — asked after the positive `Then`, so
+  the absence is the filters at work and not index lag (Grace's last message is sent last)

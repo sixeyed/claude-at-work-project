@@ -60,7 +60,7 @@ to claim a send's files before the message exists and to mint download URLs.
 | POST | `/messages/{id}/reactions` | see §3.1.1 | Add a reaction `{ "emoji": "thumbsup" }` — a shortcode from the server's allowlist, not a character. Idempotent. Returns **200 with the updated `Message`**. See §3.1.5. |
 | DELETE | `/messages/{id}/reactions/{emoji}` | see §3.1.1 | Remove your own reaction. Idempotent — removing one that was never there is also a 200 with the `Message`. |
 | POST | `/channels/{id}/read` | see §3.1.7 | Mark read up to `{ "messageId": "..." }`. 204; the marker only moves forward. |
-| GET | `/search/messages?q=` | any workspace member — see §3.1.6 | Thin proxy to Elasticsearch (D8c). Newest first, only channels the caller can see. |
+| GET | `/search/messages?q=&from=&in=&after=&before=` | any workspace member — see §3.1.6 | Thin proxy to Elasticsearch (D8c). Newest first, only channels the caller can see. |
 
 **Internal** (`/api/v1/internal/`, service token only — Conventions §5.5; never reachable
 from the public ingress, and never carrying `require_user`):
@@ -506,13 +506,37 @@ wrote to it, and it was dropped in migration `0006` when attachments were built 
 
 #### 3.1.6 Search — added 2026-09-14
 
-`GET /api/v1/search/messages?q=&limit=&cursor=` with plain `require_user`; searching is a
-read, outside the fail-closed denylist set. **The index is a candidate list, not a source of
-truth** — see the [ADR](../adr/260914-message-search-index-is-a-candidate-list.md).
+`GET /api/v1/search/messages?q=&from=&in=&after=&before=&limit=&cursor=` with plain
+`require_user`; searching is a read, outside the fail-closed denylist set. **The index is a
+candidate list, not a source of truth** — see the
+[ADR](../adr/260914-message-search-index-is-a-candidate-list.md).
 
-- **`q`** is required, at most 200 characters, and must not be blank after trimming (400
-  `validation-error` against `errors.q`). Every word must match (`match` with `operator: and`);
-  no query syntax is exposed.
+- **`q`** is at most 200 characters. It is optional when a filter is given; with no filter it
+  must not be blank after trimming (400 `validation-error` against `errors.q`, "Enter something
+  to search for, or a filter."). Every word must match (`match` with `operator: and`); no query
+  syntax is exposed. With no words and a filter the query is `match_all`, inside the same
+  workspace, channel and `deleted` filters and with the same sort, so `search_after` pages it.
+- **Filters — added 2026-12-01 (register D52).** `from` (author user ids) and `in` (channel ids,
+  DMs included) may each be given up to 10 times and mean any-of; `after` is inclusive and
+  `before` exclusive on `createdAt`, each an ISO 8601 timestamp **with an offset**. They are
+  parsed in one pure function (`search.parse_filters`) so a 400 names the field the caller sent
+  (`errors.from`, never `errors.from.0`): "At most 10 people." / "Not a user id." (`from`), "At
+  most 10 channels." / "Not a channel id." (`in`), "Use an ISO 8601 timestamp with an offset."
+  (`after`, `before`), "Use a date between the years 1000 and 9999." (the same fields, for an
+  instant whose UTC year is outside that range), and "Must be later than after." on `before` when `after` is not earlier.
+  The raw values are counted before duplicates collapse. A `+` in an offset must be
+  percent-encoded (`%2B`) or it arrives as a space and is the 400 on its field.
+  `from` is not checked against membership: Messaging holds none, and a user who left is just an
+  id. Bounds are converted to UTC and truncated to the millisecond the `createdAt` mapping
+  stores. No mapping change and no reindex: `authorId`, `channelId` and `createdAt` were already
+  indexed. A cursor is not tied to the filters it came from: reused with others, it pages the
+  new results older than it.
+- **`in` is intersected with what the caller can see, never added to it.** The effective set
+  is `in` ∩ visible; if it is empty — nothing named is visible, or the caller sees nothing — the
+  answer is an empty page without Elasticsearch being asked, never 403 or 404 (a channel the
+  caller cannot see must not be confirmed to exist). Hydration checks the effective set, not
+  all visible channels; author and date are not re-checked in Postgres, as a row's author,
+  channel and `created_at` never change.
 - **Visibility is decided per request, never stored in the index.** `channels.visible_ids`
   runs the same visibility query as every other read — public channels in the `wsp`
   workspace plus private channels the caller is in, archived excluded — and the Elasticsearch

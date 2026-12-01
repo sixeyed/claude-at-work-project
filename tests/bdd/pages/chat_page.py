@@ -884,6 +884,22 @@ class ChatPage:
         """Whether a result row shows `body`, waiting for it."""
         return _holds(lambda: expect(self._result(body)).to_be_visible())
 
+    def has_search_filter(self, label: str) -> bool:
+        """Whether the results page shows a filter chip with exactly this label, waiting for it."""
+        chip = self.page.get_by_test_id("search-filter").and_(
+            self.page.locator(f'[data-filter-label="{label}"]')
+        )
+        return _holds(lambda: expect(chip).to_be_visible())
+
+    def lacks_search_result(self, body: str) -> bool:
+        """Whether no result row shows `body`.
+
+        Asked after the positive `Then` has seen the page's results, so the absence
+        is what the filters did and not a page still loading or an index still behind.
+        """
+        rows = self.page.get_by_test_id("search-result").filter(has_text=body)
+        return _holds(lambda: expect(rows).to_have_count(0))
+
     def open_search_result(self, body: str) -> None:
         self._result(body).click()
 

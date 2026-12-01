@@ -1699,17 +1699,76 @@
     },
     "/api/v1/search/messages": {
       "get": {
-        "description": "Messages matching every word of `q`, newest first, in channels the caller can see.\n\n**A short page is not the last page** \u2014 hydration can drop a hit whose row\nwas deleted after it was indexed. Only `nextCursor: null` means the end.",
+        "description": "Messages matching every word of `q`, newest first, in channels the caller can see.\n\n`from` (author ids), `in` (channel ids, narrowing the visible set), `after`\n(inclusive) and `before` (exclusive) filter further; `q` is optional when\none is given. Parameters are `str` and parsed by `search.parse_filters` so\na 400 names the field the caller sent.\n\n**A short page is not the last page** \u2014 hydration can drop a hit whose row\nwas deleted after it was indexed. Only `nextCursor: null` means the end.",
         "operationId": "search_messages_api_v1_search_messages_get",
         "parameters": [
           {
             "in": "query",
             "name": "q",
-            "required": true,
+            "required": false,
             "schema": {
+              "default": "",
               "maxLength": 200,
               "title": "Q",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "From",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "in",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "In",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
             }
           },
           {
