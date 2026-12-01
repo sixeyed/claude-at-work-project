@@ -404,6 +404,35 @@ describe('MessageList — a window short of the present', () => {
     expect(jumpToLatest()).not.toBeInTheDocument()
   })
 
+  it('sending from the middle of a window returns to the present with the newest message in view', async () => {
+    // Code review 1: the present's page replaces the scroller, which mounts at the top;
+    // only a reader who was at the bottom was stuck there. Held as a network would hold it.
+    const present = deferred()
+    const asked = serveHistory({ plain: present.promise })
+    const { socket } = await openWindow()
+    const sent = m(17, { authorId: ADA, body: 'sent from the window' })
+    state.total = 17
+    state.override = { [sent.id]: sent }
+    socket.onEmit(
+      'send_message',
+      () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, data: sent }), 50)),
+    )
+    // The reader is 400px from the window's bottom (700), not at it.
+    const before = scrollerEl()
+    before.scrollTop = 300
+    fireEvent.scroll(before)
+
+    fireEvent.click(screen.getByRole('button', { name: 'send' }))
+    await vi.waitFor(() => expect(asked).toEqual([{ around: ANCHOR }, {}]), WAIT)
+    await sleep(300)
+    present.release()
+
+    expect(await screen.findByText('sent from the window', {}, WAIT)).toBeInTheDocument()
+    expect(jumpToLatest()).not.toBeInTheDocument()
+    // A build that leaves the new scroller where it mounted writes 0.
+    await vi.waitFor(() => expect(scrollerEl().scrollTop).toBe(1200))
+  })
+
   describe('a send’s ack that lands while the return to the present is fetching (decision 30b)', () => {
     /** The send, the held present, and an ack the test resolves when it chooses. */
     async function sending() {

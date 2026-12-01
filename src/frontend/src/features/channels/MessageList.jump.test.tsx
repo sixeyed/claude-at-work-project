@@ -338,6 +338,40 @@ describe('MessageList — opening a message link', () => {
     expect(alertEverAdded).toBe(false)
   })
 
+  it('a missing link followed on a scrolled list opens at the present, at the newest', async () => {
+    // Code review 1: the present's page replaces the scroller, which mounts at the top.
+    layoutEveryElement({ clientHeight: 500, scrollHeight: 1200, scrollTop: 0 })
+    stubScrollIntoView()
+    const missing = messageIdAt(25)
+    serveHistory()
+    renderList({ nav: [`${GENERAL}?message=${missing}`] })
+    await screen.findByText('message 60', {}, WAIT)
+    const scroller = screen.getAllByRole('article')[0].parentElement as HTMLElement
+    scroller.scrollTop = 300
+    fireEvent.scroll(scroller)
+    const present = deferred()
+    const asked = serveHistory({
+      hold: { plain: present.promise },
+      answer: (params) =>
+        params.get('around') ? problem(404, 'No such message.') : undefined,
+    })
+
+    go(`${GENERAL}?message=${missing}`)
+
+    expect(await screen.findByRole('status', {}, WAIT)).toHaveTextContent(NOTICE)
+    await vi.waitFor(() => expect(asked).toEqual([{ around: missing }, {}]), WAIT)
+    await sleep(300)
+    present.release()
+
+    await screen.findByText('message 60', {}, WAIT)
+    // A build that leaves the new scroller where it mounted writes 0.
+    await vi.waitFor(() =>
+      expect(
+        (screen.getAllByRole('article')[0].parentElement as HTMLElement).scrollTop,
+      ).toBe(1200),
+    )
+  })
+
   it('ends on a failed window load with the list’s own error', async () => {
     const spy = stubScrollIntoView()
     const asked = serveHistory({

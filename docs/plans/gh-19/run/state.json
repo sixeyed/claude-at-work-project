@@ -1,8 +1,8 @@
 {
-  "stage": "test-writer",
+  "stage": "test-reviewer",
   "status": "running",
-  "step": 15,
-  "review": "docs/plans/gh-19/reviews/code-reviewer-sendback-4.md",
+  "step": 16,
+  "review": "",
   "rounds": {
     "plan": 3,
     "test": 4,

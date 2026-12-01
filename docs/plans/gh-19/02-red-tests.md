@@ -192,3 +192,12 @@ All changed tests rerun; each still fails at red (`useMessages`, `useChannelSock
 ## Review responses (round 3, to `code-writer-sendback-3.md`)
 
 Fixed. `does not pull to the bottom when a message arrives during the highlight` now calls `serveHistory()` before `renderList`, as its siblings do, so the mount refetch succeeds and the jump is not ended by a failed query. Rerun against the built code: `MessageList.jump.test.tsx` 16 of 16 pass. The test still fails a build that pulls the reader to the bottom (scrollTop would be 1200, not 700).
+
+## Review responses (round 4, to `code-reviewer-sendback-4.md`)
+
+Fixed, test-first. Two tests added, each on the approved file's own helpers, with the present's plain request held (released after 300 ms) so the loading state renders:
+
+- `MessageList.window.test.tsx` · `sending from the middle of a window returns to the present with the newest message in view` — reader at `scrollTop` 300, send acks after 50 ms; afterwards "sent from the window" is shown, **Jump to latest** is gone (positive half), and the new scroller's `scrollTop` is 1200. Observed red (code exists): `AssertionError: expected +0 to be 1200`.
+- `MessageList.jump.test.tsx` · `a missing link followed on a scrolled list opens at the present, at the newest` — reader at 300 on the plain latest page, `around` answers 404, plain held; the `status` notice shows (positive half), then `scrollTop` must be 1200. Observed red: `AssertionError: expected +0 to be 1200`.
+
+Both fail a build that doesn't stick the reader to the bottom in `returnToPresent` (the reviewer's fix: `wasAtBottom.current = true` first). Ran both files: 28 passed, 2 failed (exactly these). Existing tests unchanged and passing.
