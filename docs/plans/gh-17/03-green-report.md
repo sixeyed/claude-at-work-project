@@ -43,6 +43,15 @@ I did not run a separate baseline before building. The red report's *Observed re
 - **Test-reviewer-2:** cursor colour is `colourFor(userId)` for the cursor, the avatar and the chip. Shared BDD steps stay in `steps/conftest.py`.
 - **Touch and `pointercancel`**: not handled; left for the acceptance-reviewer.
 
+## Review responses
+Round 2 review (`reviews/code-reviewer-2.md`) and the round-1 findings it checked:
+- **1. Huge-integer coordinate (major):** fixed in `presence.py` (`try/except OverflowError` in `_is_coordinate`); Canvas unit 72 passed.
+- **2. Doc 03 join sequence (minor):** `peer_joined` added between entering rooms and the fold / `sync_step1`.
+- **3. Vocabulary §39 (minor):** heading says "seven phrases".
+- **4. Own avatar tooltip (minor):** `PresenceBar.tsx` uses `title={name}`; `aria-label` keeps "(you)".
+- **Review finding 1 (reruns and report):** reran every layer after the last change. `scripts/test.sh lint unit integration`: passed, unit 2524 (+3), integration 703. `scripts/test.sh e2e` (whole layer): passed, 31 passed, 0 failed. `docs/test-report.md` now shows both at `e35b47b6fb07`. Round 1's counts in *What ran* above are superseded by these.
+
 ## Left for the human
+- Touch: `pointercancel` is not handled — check on a phone on the preview. Token rotation: cursors and the header blink empty briefly.
 - The two-browser walkthrough (pan and zoom while watching, a dragged shape's cursor following, a closed tab, a late third joiner) is the acceptance-reviewer's, on the preview.
 - The assumed rows in the plan (9, 16, 17, 23–28, 31, 33) are read by the human at the end.

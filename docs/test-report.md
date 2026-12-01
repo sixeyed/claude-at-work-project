@@ -1,21 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `5667b12e91e3`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `e35b47b6fb07`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | ⚠️ `4ccd64f3c975-dirty` |
-| Unit | ✅ passed | 2521 | 0 | 0 | ⚠️ `4ccd64f3c975-dirty` |
-| Integration | ✅ passed | 703 | 0 | 0 | ⚠️ `4ccd64f3c975-dirty` |
-| End-to-end | ✅ passed | 31 | 0 | 0 | `5667b12e91e3` |
-
-> ⚠️ Lint was recorded at another revision.
-
-> ⚠️ Unit was recorded at another revision.
-
-> ⚠️ Integration was recorded at another revision.
+| Lint | ✅ passed | | | | `e35b47b6fb07` |
+| Unit | ✅ passed | 2524 | 0 | 0 | `e35b47b6fb07` |
+| Integration | ✅ passed | 703 | 0 | 0 | `e35b47b6fb07` |
+| End-to-end | ✅ passed | 31 | 0 | 0 | `e35b47b6fb07` |
 
 ## Failures
 
@@ -179,7 +173,7 @@ None.
 |---|---|---|
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
-| canvas | ✅ 69 passed | ✅ 70 passed |
+| canvas | ✅ 72 passed | ✅ 70 passed |
 | messaging | ✅ 136 passed | ✅ 325 passed |
 | other | ✅ 943 passed | ✅ 54 passed |
 | shared | ✅ 107 passed | ✅ 26 passed |
