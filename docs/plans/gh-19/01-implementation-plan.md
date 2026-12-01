@@ -52,7 +52,7 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 14 | The window's cache key | The existing `['messages', ws, channelId]`. The page param becomes `HistoryParam = typeof LATEST \| string \| { around } \| { newer } \| undefined` (a string is an older cursor, as today; `undefined` reads as `LATEST`, for caches seeded by hand) | A key per anchor would leave every writer — socket events, sends, edits, reactions, thread summaries, refetch on join — writing one key while the screen reads another. Left to the plan by the issue |
 | 15 | How a window replaces history | `initialPageParam` is `{ around: anchor }` or `LATEST`; changing the anchor `resetQueries({ queryKey, exact: true })` **after the render that set it**. Checked: the observer copies its options to the query in a `useEffect` (`@tanstack/react-query/build/modern/useBaseQuery.js:69-70` → `query-core/build/modern/queryObserver.js:94`), a reset clears the data and refetches active queries (`queryClient.js:126-138`), so the reset's first page is `initialPageParam` | Setting data by hand would race the mount fetch. The reset effect is declared after `useMessages` in `MessageList`, so React runs it after TanStack's own |
 | 16 | "Detached" | `reachesPresent(data) = !data \|\| pages.length === 0 \|\| pages[0].prevCursor == null`. `upsertMessage` adds nothing to a detached cache (it still replaces) — one function, so every inserting path obeys: socket, own send, ack | The rule lives where the insert lives; a check in each handler would miss one |
-| 29 | What a refetch reads first (review 1, finding 1) | A refetch's first page is `oldPageParams[0] ?? options.initialPageParam` (`query-core/build/modern/infiniteQueryBehavior.js:66`); the rest follow `getNextPageParam` (`:66-72`). So: **(a)** the latest page's param is `LATEST = { latest: true }`, never `undefined` — `??` then never falls through to an anchor still held in `initialPageParam`; **(b)** `pinToPresent(data)` sets `pageParams[0] = LATEST` whenever `pages[0].prevCursor == null`, applied in `useMessages`' `structuralSharing: (old, next) => replaceEqualDeep(old, pinToPresent(next))`, which runs on every fetch result and every `setQueryData` (`query.js:68-69,300` → `utils.js:195-197`; `query.fetch` copies the observer's options first, `query.js:195-196`). An attached list — however it got there — refetches as today: the latest page, then older pages by `nextCursor`. A detached one re-reads from its own first param, staying a window. Pinning replaces an `{around}` only when that window already reaches the present, and such a window holds its anchor, so the jump has already found it | A param normalised in `loadNewer` or an effect misses the window that reached the present on its first load, and an effect runs after a join-ack refetch can already have started |
+| 29 | What a refetch reads first (review 1, finding 1) | A refetch's first page is `oldPageParams[0] ?? options.initialPageParam` (`query-core/build/modern/infiniteQueryBehavior.js:66`); the rest follow `getNextPageParam` (`:66-72`). So: **(a)** the latest page's param is `LATEST = { latest: true }`, never `undefined` — `??` then never falls through to an anchor still held in `initialPageParam`; **(b)** `pinToPresent(data)` sets `pageParams[0] = LATEST` whenever `pages[0].prevCursor == null`, applied in `useMessages`' `structuralSharing: (old, next) => replaceEqualDeep(old, isHistory(next) ? pinToPresent(next) : next)`, which runs on every fetch result and every `setQueryData` (`query.js:68-69,300` → `utils.js:195-197`; `query.fetch` copies the observer's options first, `query.js:195-196`) — **and a third time on `select`'s output** (`queryObserver.js:286-293`: `replaceData(prevResult?.data, options.select(data), options)`), the flat `Message[]` of `useMessages.ts:89`. `isHistory(x)` (an object, not an array, with array `pages` and `pageParams`) passes that array through untouched; without it `pinToPresent` throws inside select's `try` and every list renders its error branch (review 2, finding 1). An attached list — however it got there — refetches as today: the latest page, then older pages by `nextCursor`. A detached one re-reads from its own first param, staying a window. Pinning replaces an `{around}` only when that window already reaches the present, and such a window holds its anchor, so the jump has already found it | A param normalised in `loadNewer` or an effect misses the window that reached the present on its first load, and an effect runs after a join-ack refetch can already have started |
 | 30 | Races with the detached rule (finding 2) | **(a)** a `message_received` during the newer-page fetch that reaches the present: `upsertMessage` adds nothing (still detached), but `routeMessage`'s `applyAndReapply` re-runs it once that fetch lands (`useChannelSocket.ts:183-190`), when the cache reaches the present — so it is inserted; arriving after the landing, it is inserted at once. **(b)** decision 18's reset is in flight when the send's ack lands: the ack's `upsertMessage` finds no data. The send's `onSuccess` therefore re-applies its upsert after a fetch in flight, through `reapplyAfterFetch` — **moved** from `useChannelSocket.ts:110` to `useMessages.ts` and exported, one function for both. Each order has a test | Relying on the echo for (b) loses the message whenever the sender's echo is late or lost |
 | 31 | Readers that take `pages[0]`'s head as the channel's newest (finding 3) | The family: `upsertMessage` (decision 16), `MessageList`'s `readTarget`/`beingRead` (Task 7), and `applyReadReceipt` (`readCache.ts:106-126`). `applyReadReceipt` writes the zero count only when `reachesPresent(cached)`; for a detached window it refetches the channel list, as for a receipt it can't judge. `applyThreadSummary` and `useThreadActions.settle` only replace, and are unaffected | A window's newest row is old: a receipt from another tab would zero the badge that decision 24 makes Req 9's signal |
 | 17 | Leaving a channel while detached | `MessageList`'s unmount removes the detached history (`removeQueries` exact); an attached one is kept as today | Doc 06 §5.2: each channel mount "starts at its newest message". Back after a jump then returns to the present |
@@ -154,7 +154,7 @@ Paths shortened: `messaging/` = `src/services/messaging/`, SPA paths under `src/
 | `lib/api/messaging.ts` | modify | `HistoryPage` type, `listMessages` params | 7 |
 | `features/channels/messageLink.ts` | create | `messageLink`, `absoluteMessageLink`, `COPY_NOTICE_MS` | 7 |
 | `features/channels/jump.ts` · `useMessageJump.ts` | modify | windowed jump | 7 |
-| `features/channels/useMessages.ts` | modify | params, `LATEST`, `pinToPresent`, detached rules, `sendKeys`, `refetchHistory`, `reapplyAfterFetch` (moved in) | 7 |
+| `features/channels/useMessages.ts` | modify | params, `LATEST`, `pinToPresent`, `isHistory`, detached rules, `sendKeys`, `refetchHistory`, `reapplyAfterFetch` (moved in) | 7 |
 | `lib/realtime/useChannelSocket.ts` | modify | import `reapplyAfterFetch` from `useMessages` (its local copy at `:110` goes) | 7 |
 | `features/channels/readCache.ts` | modify | decision 31 | 7 |
 | `features/channels/MessageList.tsx` | modify | anchor, Jump to latest, newer paging, reads, notice | 7 |
@@ -223,7 +223,7 @@ never a session.
 GET /api/v1/channels/{channelId}/messages
     ?limit=1..200 (50)  &cursor=  &around=<uuid>  &direction=older|newer (older)
 → 200 HistoryResponse = { items: Message[] (newest first), nextCursor: str|null, prevCursor: str|null }
-   latest: prevCursor null.  older: prevCursor = cursor(items[0]).
+   latest: prevCursor null.  older: prevCursor = cursor(items[0]); an empty older page: the request's cursor (decision 11).
    around: up to limit // 2 rows id < anchor, then the anchor and up to limit - limit // 2 - 1 newer.
            nextCursor iff an older row exists beyond; prevCursor iff a newer one does.
    newer:  rows id > cursor, ascending limit+1, served newest first; prevCursor iff the extra row;
@@ -286,6 +286,8 @@ export function historyQuery(p: HistoryParam): { cursor?: string; around?: strin
 export function reachesPresent(data: { pages: HistoryPage[] } | undefined): boolean
 export function pinToPresent<T extends { pages: HistoryPage[]; pageParams: unknown[] }>(data: T): T
   // reachesPresent and pageParams[0] isn't LATEST → copy with pageParams[0] = LATEST; else `data` itself
+export function isHistory(x: unknown): x is InfiniteData<HistoryPage, HistoryParam>
+  // non-null object, not an array, Array.isArray(pages) && Array.isArray(pageParams)
 export function windowAnchor(data: { pageParams: unknown[] } | undefined): string | null
 export function reapplyAfterFetch(qc: QueryClient, key: readonly unknown[], apply: () => void): void
   // moved unchanged from useChannelSocket.ts:110
@@ -293,7 +295,8 @@ export const sendKeys = { channel: (ws: string | null, channelId: string) => ['s
 export function useMessages(token, ws, channelId, anchor: string | null = null)
   // initialPageParam anchor ? { around: anchor } : LATEST
   // getPreviousPageParam: first.prevCursor ? { newer: first.prevCursor } : undefined
-  // structuralSharing: (old, next) => replaceEqualDeep(old, pinToPresent(next))   (decision 29)
+  // structuralSharing: (old, next) => replaceEqualDeep(old, isHistory(next) ? pinToPresent(next) : next)
+  //   (decision 29 — also called on select's flat Message[], which passes through)
 // removed: loadedPageCount
 
 // features/channels/readCache.ts: applyReadReceipt keeps its signature (decision 31)
@@ -319,6 +322,8 @@ Pure tests (each red as given):
 | `useMessages.test.ts` · `historyQuery` maps each param: `{ latest: true }` and `undefined` → `{}`, a string, `{around}`, `{newer}` (literals, not the imported `LATEST`) | the wire | not a function |
 | `useMessages.test.ts` · `reachesPresent` (no data, `prevCursor` null, a string, absent key) · `windowAnchor` (no window, `{around}` at the end of `pageParams`, after newer pages) | detached and anchor | not a function |
 | `useMessages.test.ts` · `pinToPresent`: a first page with `prevCursor: null` under `{ newer: 'x' }` → `pageParams[0]` equals `{ latest: true }`, the other params and pages untouched; under `{ around: 'a' }` the same; a first page with `prevCursor: 'p'` → the same object back; already `{ latest: true }` → the same object back | decision 29b, both sides | not a function |
+| `useMessages.test.ts` · `isHistory`: `{ pages: [], pageParams: [] }` → true; a `Message[]`, `[]`, `undefined`, `{ pages: [] }` → false | the pass-through's guard, both sides | not a function |
+| `useMessages.test.ts` · `a window that reaches the present on its first load is pinned, and still selects a flat list` — real `useMessages(…, A)`; the `around=A` stub answers 3 messages with `prevCursor: null`: `result.current.data` is an array (`Array.isArray`) of the 3 messages oldest first, `isError` false, and `client.getQueryData(key).pageParams[0]` equals `{ latest: true }` | decision 29b and the `select` pass-through (review 2, finding 1): fails a build that pins inside `select`'s call (error or an object for `data`) and one that never pins | assertion: the request has no `around` (anchor ignored), and `pageParams[0]` is `undefined` |
 | `useMessages.test.ts` · `upsertMessage adds nothing to a window short of the present, still replaces in it, and adds once it reaches it` | decision 16, both sides in one test | assertion: the message is inserted at the head |
 | `useMessages.test.ts` · `starts from the window when given an anchor` (hook; MSW `requests` shows `around=<id>`, no `cursor`) · `fetchPreviousPage asks for cursor=<prevCursor>&direction=newer and prepends` | the query | assertion: no `around` in the URL |
 | `useMessages.test.ts` · `hasPreviousPage follows the first page's prevCursor` — a plain latest stub answering `prevCursor: null` → false; a second render whose stub answers `prevCursor: 'p-newer'` → true | the guard and its positive in one test | assertion on the positive: false (no `getPreviousPageParam` yet) |
@@ -597,3 +602,13 @@ Round 1 (`reviews/plan-reviewer-1.md`):
 5. **Fixed** — decision 19, Task 7; the not-found test asserts no `alert` while held.
 6. **Fixed** — Task 10, Conventions §4.1. 7. **Fixed** — decision 11, empty-older-page test.
 8. **Fixed** — Task 8 extracts `loadOlder`; `App.settings.test.tsx:263`.
+
+Round 2 (`reviews/plan-reviewer-2.md`):
+
+1. **Fixed** — decision 29 now names the third call (`queryObserver.js:286-293`, on `select`'s
+   `Message[]`); the line is `isHistory(next) ? pinToPresent(next) : next`; `isHistory` is in
+   *Interfaces* with its own test, and a new hook test renders the real `useMessages` with a window
+   that reaches the present on its first load, asserting a flat array and `pageParams[0]` `{ latest: true }`.
+- Left-for-later minor (Task 2's contract block): **fixed** — the empty older page is in the block.
+- D18's visible change (no optimistic row while detached): left for a later stage — recorded as
+  **assumed**, for acceptance and the human to read.
