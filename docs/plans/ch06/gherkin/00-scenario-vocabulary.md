@@ -763,7 +763,7 @@ unchanged, to `steps/conftest.py`** (a step is not reachable from a sibling modu
 
 "Without reloading" holds because no step between the arrangement and the check navigates.
 
-## 39. 🟢 Seeing each other in a design — six phrases, one journey (issue gh-17)
+## 39. 🟢 Seeing each other in a design — seven phrases, one journey (issue gh-17)
 
 `presence.feature` has a single scenario: Grace opens the design Ada has open, points at the canvas
 and selects a layer, and Ada sees her cursor, her initials on the layer and her avatar in the

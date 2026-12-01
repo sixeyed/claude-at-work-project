@@ -36,7 +36,11 @@ def _is_coordinate(value: object) -> bool:
     # `bool` is an `int` in Python, so it is refused first.
     if isinstance(value, bool) or not isinstance(value, int | float):
         return False
-    return math.isfinite(value)
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        # A JSON integer too large for a float: not a coordinate, so the payload is dropped.
+        return False
 
 
 def _clean_cursor(cursor: object) -> tuple[bool, dict[str, float] | None]:

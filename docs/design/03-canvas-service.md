@@ -130,7 +130,8 @@ over 64 characters, a wrong number of arguments), it is **dropped, silently** �
 `typing` is. Keys beyond those two are stripped, never relayed. The handshake is refused with a `connect_error` carrying the Problem detail when
 the token is missing or invalid.
 
-**Join sequence:** client `join_document` → server `sync_step1` → client `sync_step1`/`sync_step2`
+**Join sequence:** client `join_document` → server `peer_joined` to the others in the design →
+server `sync_step1` → client `sync_step1`/`sync_step2`
 exchange → steady state where `sync_update`/`update` flow both ways. New updates are relayed via
 the R2 backplane so any pod can serve any client.
 
@@ -217,7 +218,7 @@ As built (gh-16; D10, D11):
    so a fold committing between the two reads loses nothing (a row seen in both applies twice,
    which Yjs ignores). A fold that raises after the append committed gives the
    sender a 500 ack for a stored update; the SPA acts only on 413.
-5. Join: authorize → enter `doc:`/`presence:` → fold if the log has rows → read state → emit
+5. Join: authorize → enter `doc:`/`presence:` → emit `peer_joined` to the others → fold if the log has rows → read state → emit
    `sync_step1` to this connection → return the ack. The ack is the handler's return value, so
    `sync_step1` reaches the client **before** it.
 

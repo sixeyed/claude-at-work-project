@@ -31,7 +31,7 @@ export function PresenceBar({ store, selfId, accessToken, workspaceId }: Props) 
           <li
             key={userId}
             aria-label={label}
-            title={label}
+            title={name}
             data-testid="presence-avatar"
             data-user-id={userId}
             className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium text-white"
