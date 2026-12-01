@@ -1,6 +1,9 @@
 # Green — gh-16, round 1
 
-The build is complete: Canvas's `/canvas` Socket.IO namespace, the append log and `pycrdt` fold, the chart/Compose changes, the SPA's provider, shape operations and editor, and the record. Everything is green except **five Vitest tests that no correct build can pass** — a fault in the tests, sent back (`reviews/code-writer-sendback-3.md`). Lint, typecheck, build, Python unit, integration (684) and e2e (30, both canvas scenarios) pass.
+The build is complete: Canvas's `/canvas` Socket.IO namespace, the append log and `pycrdt` fold, the chart/Compose changes, the SPA's provider, shape operations and editor, and the record. Everything is green. The five tests I sent back (`reviews/code-writer-sendback-3.md`) were fixed by the test pair; no production code changed, and they pass against the build as it stood.
+
+## Round-trip after the send-back
+Only `App.designs.test.tsx`, `canvasSync.test.ts` and the red report changed. I reran both files (42 passed), the whole Vitest suite (**857 passed, 0 failed**), typecheck (clean) and `scripts/test.sh lint unit` (**lint and unit passed**; coverage 94.57% lines), so `docs/test-report.md` holds a green unit layer. Integration (684) and e2e (30) were not rerun: no input to them changed (the only changes are Vitest test files), and their last results in the report stand.
 
 This pass **resumed a build an earlier attempt left committed** (`0506efb`, "failed at code-writer": no report was written). I read and verified the code as it stood rather than rebuilding, and changed no production file.
 
@@ -14,24 +17,20 @@ The tree held the earlier attempt's code, so the red set could not be re-observe
 | 7 tables, rules, fold, store | `0002_document_log.py`, `models.py`, `rules.py`, `crdt.py`, `updates.py` | pass | `FOR NO KEY UPDATE`; `is_update` catches `BaseException` (waived with reason) |
 | 8 namespace | `canvas/realtime.py`, `main.py`, `docker/canvas/Dockerfile` | pass | `build_asgi_app`, `asgi_factory` |
 | 9 reachable | `ingress.yaml`, canvas `configmap.yaml`, `values*.yaml`, `docker-compose.test.yml`, `.env.example`, `networkpolicy.yaml` | pass | chart tests pass |
-| 10 SPA rules and sync | `uuid7.ts`, `shapes.ts`, `useShapes.ts`, `view.ts`, `keys.ts`, `stageProps.ts`, `canvasSync.ts`, `useCanvasDoc.ts`, `socket.ts`, `config.ts` | **2 fail** (`canvasSync.test.ts`) | test fault, send-back §1 |
-| 11 editor | `DesignEditor`, `Toolbar`, `FillPalette`, `LayersPanel`, `TextEditor`, `CanvasStage`, `DesignView` | pass; `App.designs` **3 fail** | test fault, send-back §2 |
+| 10 SPA rules and sync | `uuid7.ts`, `shapes.ts`, `useShapes.ts`, `view.ts`, `keys.ts`, `stageProps.ts`, `canvasSync.ts`, `useCanvasDoc.ts`, `socket.ts`, `config.ts` | pass | |
+| 11 editor | `DesignEditor`, `Toolbar`, `FillPalette`, `LayersPanel`, `TextEditor`, `CanvasStage`, `DesignView` | pass | |
 | 12 record | register D10/D11/D21 🟢 + D50, two ADRs (`261201-…`), docs 03, 06, conventions §6, vocabulary doc | n/a | sweep grep is clean (remaining hits are other services' own `app_factory`, and doc 03's note that the interval was removed) |
 
 ## What ran
-- `npm --prefix src/frontend test` (whole): **852 passed, 5 failed** (857). With the earlier lint/e2e runs `scripts/test.sh unit` reports 2386 passed, 5 failed.
+- `npm --prefix src/frontend test` (whole): **857 passed, 0 failed** (after the test fixes). `scripts/test.sh lint unit`: passed.
 - `npm --prefix src/frontend run typecheck`: clean. `… run lint`: clean. `… run build`: built.
 - `uv run pytest src/services/canvas src/services/shared src/services/testkit/tests/unit/test_canvas_chart.py`: 228 passed.
-- `scripts/test.sh lint unit`: lint passed; unit **failed** — only the five tests below.
 - `scripts/test.sh integration`: **684 passed** (baseline 653).
 - `scripts/test.sh e2e` (whole layer): **30 passed** (baseline 28 + the two canvas scenarios) — the journey's first run is green, including the browser→`pycrdt`→reload round trip.
 - `python3 .claude/hooks/checks/conventions.py` over every changed Python file: no findings. `.claude/hooks/security.sh`: clean.
 - The report holds the last run of each layer; integration and e2e were run after the final code, unit after it too.
 
-The five failures (see the send-back for the proof):
-1. `canvasSync.test.ts` › the handshake › sends the diff the server lacks
-2. `canvasSync.test.ts` › sending local edits › starts a second window with the next edit
-3–5. `App.designs.test.tsx` › the canvas socket › (three tests)
+The five earlier failures (send-back 3) are fixed in the tests and pass.
 
 ## Beyond the tests
 - Decision 12's lock and docstring: `updates.lock_and_read` (`with_for_update(key_share=True)`, CH009 filter).

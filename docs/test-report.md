@@ -1,47 +1,23 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `0506efbe5642`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `011c34ba8b91`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `0506efbe5642` |
-| Unit | ❌ failed | 2386 | 5 | 0 | `0506efbe5642` |
-| Integration | ✅ passed | 684 | 0 | 0 | `0506efbe5642` |
-| End-to-end | ✅ passed | 30 | 0 | 0 | `0506efbe5642` |
+| Lint | ✅ passed | | | | `011c34ba8b91` |
+| Unit | ✅ passed | 2391 | 0 | 0 | `011c34ba8b91` |
+| Integration | ✅ passed | 684 | 0 | 0 | ⚠️ `0506efbe5642` |
+| End-to-end | ✅ passed | 30 | 0 | 0 | ⚠️ `0506efbe5642` |
+
+> ⚠️ Integration was recorded at another revision.
+
+> ⚠️ End-to-end was recorded at another revision.
 
 ## Failures
 
-### Unit · frontend · `src/App.designs.test.tsx::the canvas socket > a workspace switch closes it and opens none for the new token`
-
-```text
-connectCanvas() has not been called
-```
-
-### Unit · frontend · `src/App.designs.test.tsx::the canvas socket > leaving for the list emits leave_document and closes it`
-
-```text
-connectCanvas() has not been called
-```
-
-### Unit · frontend · `src/App.designs.test.tsx::the canvas socket > opening a design opens one, with the session’s token`
-
-```text
-connectCanvas() has not been called
-```
-
-### Unit · frontend · `src/features/canvas/canvasSync.test.ts::sending local edits > starts a second window with the next edit: one at 60 ms is sent at 110`
-
-```text
-expected [] to deeply equal [ 'b' ]
-```
-
-### Unit · frontend · `src/features/canvas/canvasSync.test.ts::the handshake > sends the diff the server lacks`
-
-```text
-expected [] to deeply equal [ 'two' ]
-```
+None.
 
 ## Journeys
 
@@ -199,7 +175,7 @@ expected [] to deeply equal [ 'two' ]
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ❌ 5 of 857 failed | — |
+| frontend | ✅ 857 passed | — |
 
 ## Coverage
 
@@ -214,3 +190,4 @@ Unit tests only.
 | messaging | `█████░░░░░` 56% | `███░░░░░░░` 31% |
 | shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
+| frontend | `█████████░` 94% | `████████░░` 86% |
