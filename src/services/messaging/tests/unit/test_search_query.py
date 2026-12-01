@@ -54,17 +54,24 @@ def test_the_query_is_trimmed():
     assert search.validate_query("  standup  ") == "standup"
 
 
-def test_the_route_caps_the_query_at_200_characters():
+def test_the_route_caps_the_query_and_takes_the_filters():
     """The cap is declared on the route, so FastAPI refuses it before any code runs.
 
-    Breaks if `max_length` is dropped from `q` or `MAX_QUERY_CHARS` moves.
+    Breaks if `max_length` is dropped from `q` or `MAX_QUERY_CHARS` moves, if `q`
+    is still required (a filter alone is a search), or if a filter is not on the
+    wire under the issue's names — `from` and `in` repeatable, `after`, `before`.
     """
     operation = create_app(_settings()).openapi()["paths"]["/api/v1/search/messages"]["get"]
-    (q,) = [p for p in operation["parameters"] if p["name"] == "q"]
+    named = {p["name"]: p for p in operation["parameters"]}
+    q = named["q"]
 
     assert search.MAX_QUERY_CHARS == 200
-    assert q["required"] is True
+    assert q.get("required", False) is False
     assert q["schema"]["maxLength"] == 200
+    assert named["from"]["schema"]["type"] == "array"
+    assert named["in"]["schema"]["type"] == "array"
+    assert "after" in named
+    assert "before" in named
 
 
 # --- the Elasticsearch request --------------------------------------------

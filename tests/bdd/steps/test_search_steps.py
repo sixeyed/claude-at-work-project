@@ -37,6 +37,16 @@ def ada_sees_in_results(ada: ChatPage, body: str) -> None:
     assert ada.has_search_result(body)
 
 
+@then(parsers.re(r'Ada sees the search filter "(?P<label>[^"]*)"'))
+def ada_sees_filter(ada: ChatPage, label: str) -> None:
+    assert ada.has_search_filter(label)
+
+
+@then(parsers.re(r'Ada does not see "(?P<body>[^"]*)" in the search results'))
+def ada_does_not_see_in_results(ada: ChatPage, body: str) -> None:
+    assert ada.lacks_search_result(body)
+
+
 @when(parsers.re(r'Ada opens the search result "(?P<body>[^"]*)"'))
 def ada_opens_result(ada: ChatPage, body: str) -> None:
     ada.open_search_result(body)

@@ -1,0 +1,1 @@
+05 test-writer: uv run pytest src/services/messaging/tests/unit/test_search_query.py -q 2>&1 | tail -4; docker info 2>&1 | head -3
