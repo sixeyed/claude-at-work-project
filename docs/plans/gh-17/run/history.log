@@ -17,3 +17,4 @@ What changed:
 - **Smaller fixes:** `peer_left` now skips the leaver's own connection; the verification task no longer runs commands that code-writer stage can't run; there is a note on re-render cost; the doc reference is now doc 06 §8.
 
 10 decision rows are now marked assumed (2 of them new). The plan runs about 625 lines, a little over the 600 limit, because of the Review responses section.
+04 plan-reviewer approved [1.3m 22 turns $0.89 · opus · default]: Approved in round 2 with no open findings (0 critical, 0 major, 0 minor). All eight round-1 findings are fixed. The most important, the frozen cursor during a drag, is now handled by listening for the pointer on the editor's DOM wrapper; the installed Konva source shows those events still reach it during a drag, and jsdom and Testing Library can fire them in tests. The length (617 lines, over the 600 limit) and a possible touch-cursor linger are recorded under Left for later stages.
