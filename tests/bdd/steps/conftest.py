@@ -17,6 +17,7 @@ No selectors here either. A step says what a person did; the page object
 
 from __future__ import annotations
 
+import pytest
 from pytest_bdd import given, parsers, then, when
 
 from bdd.pages.chat_page import ChatPage
@@ -162,6 +163,25 @@ def ada_creates_a_design(ada: ChatPage) -> None:
 @when(parsers.parse('Ada renames the design to "{name}"'))
 def ada_renames_the_design(ada: ChatPage, name: str) -> None:
     ada.rename_design(name)
+
+
+# Shared by `canvas.feature` and `presence.feature`, moved from `test_canvas_steps.py`.
+
+_SHAPES = {"a rectangle": "rect", "an ellipse": "ellipse"}
+
+
+@when(parsers.re(r"(?P<who>Ada|Grace) draws (?P<shape>a rectangle|an ellipse)$"))
+def draws(request: pytest.FixtureRequest, who: str, shape: str) -> None:
+    person: ChatPage = request.getfixturevalue(who.lower())
+    person.draw_shape(_SHAPES[shape])
+
+
+@then(parsers.re(r"(?P<who>Ada|Grace)'s canvas is connected$"))
+def canvas_is_connected(request: pytest.FixtureRequest, who: str) -> None:
+    """Joined, not merely connected: the server enters the rooms before it acknowledges, so
+    a scenario that drew before this would be drawing into a room nobody had joined yet."""
+    person: ChatPage = request.getfixturevalue(who.lower())
+    person.wait_for_canvas_joined()
 
 
 #: `parsers.re` so Ada and Grace share the phrase, and `[^"]*` cannot swallow a quote.

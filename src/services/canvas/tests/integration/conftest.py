@@ -7,6 +7,7 @@ directory failing to collect. Tokens come from `testkit.tokens`.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -123,6 +124,11 @@ async def canvas_url(
         yield url
 
 
+#: What the server sends to keep two copies of a document equal, and what it sends about
+#: who is in the design. `YClient` keeps the two apart so neither reader trips on the other.
+SYNC_EVENTS = {"sync_step1", "sync_step2", "update"}
+PRESENCE_EVENTS = {"awareness_update", "peer_joined", "peer_left"}
+
 #: A Yjs update with nothing in it: what `get_update` gives for a doc the other side has.
 _EMPTY_UPDATE_LENGTH = 2
 
@@ -145,6 +151,8 @@ class YClient:
         self.client = None  # set by `connect`
         self.server_vector = b""  # the `sync_step1` the server sent, kept by `handshake`
         self.received = b""  # the `sync_step2` the server sent, kept by `handshake`
+        # Events read off the socket for the other reader, by kind, in arrival order.
+        self._kept: dict[str, list[tuple[str, tuple[Any, ...]]]] = {"sync": [], "presence": []}
 
     async def connect(self) -> YClient:
         import socketio
@@ -166,12 +174,49 @@ class YClient:
     async def join(self, design_id: str) -> dict[str, Any]:
         return await self.client.call("join_document", design_id, timeout=10)
 
+    @property
+    def sid(self) -> str:
+        """The namespace sid: what the server relays as this client's `connectionId`."""
+        return self.client.sid
+
+    async def _next(
+        self, kind: str, wait: float, only: set[str] | None = None
+    ) -> tuple[str, tuple[Any, ...]]:
+        """The next event of `kind` ("sync" or "presence"), reading in arrival order.
+
+        An event of the other kind met on the way is kept, in order, for the other reader,
+        so a sync test never sees a presence event and the reverse. `only` names the
+        events of `kind` that count: the others are read and thrown away. `wait` is the
+        total time across everything skipped, not per event.
+        """
+        import socketio
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + wait
+        while True:
+            for index, held in enumerate(self._kept[kind]):
+                if only is None or held[0] in only:
+                    return self._kept[kind].pop(index)
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise socketio.exceptions.TimeoutError
+            event, *args = await self.client.receive(timeout=remaining)
+            item = (event, tuple(args))
+            arrived = "presence" if event in PRESENCE_EVENTS else "sync"
+            self._kept[arrived].append(item)
+
     async def next_event(self, wait: float = 5) -> tuple[str, tuple[Any, ...]]:
-        event, *args = await self.client.receive(timeout=wait)
-        return event, tuple(args)
+        """The next **sync** event (`sync_step1`, `sync_step2`, `update`)."""
+        return await self._next("sync", wait)
+
+    async def next_presence(
+        self, wait: float = 5, only: set[str] | None = None
+    ) -> tuple[str, tuple[Any, ...]]:
+        """The next **presence** event; `only` discards presence events not named."""
+        return await self._next("presence", wait, only)
 
     async def silent(self, wait: float = 1) -> None:
-        """Assert nothing arrives within `wait` seconds.
+        """Assert no **sync** event arrives within `wait` seconds.
 
         Only meaningful after an anchor — a positive event that proves the thing could
         have arrived by now, such as a third client receiving the same relay.
@@ -183,6 +228,24 @@ class YClient:
         except socketio.exceptions.TimeoutError:
             return
         raise AssertionError(f"expected silence, received {event!r} {args!r}")
+
+    async def presence_silent(self, wait: float = 1, only: set[str] | None = None) -> None:
+        """Assert no **presence** event (of the kinds in `only`, if given) arrives."""
+        import socketio
+
+        try:
+            event, args = await self.next_presence(wait, only)
+        except socketio.exceptions.TimeoutError:
+            return
+        raise AssertionError(f"expected presence silence, received {event!r} {args!r}")
+
+    async def say(self, design_id: Any, payload: Any) -> None:
+        """Emit `awareness_update(design_id, payload)` with no ack, as the SPA does."""
+        await self.client.emit("awareness_update", (design_id, payload))
+
+    async def say_raw(self, *args: Any) -> None:
+        """Emit `awareness_update` with exactly these arguments (arity tests)."""
+        await self.client.emit("awareness_update", args)
 
     async def send(self, design_id: str, update: Any) -> dict[str, Any]:
         return await self.client.call("sync_update", (design_id, update), timeout=10)

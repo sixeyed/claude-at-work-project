@@ -18,8 +18,14 @@
  * came from a text field, where Delete and Backspace edit text.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
+import { colourFor, selectionsByShape } from '../presence/presence'
+import { PresenceStore } from '../presence/presenceStore'
+import { RemoteCursors } from '../presence/RemoteCursors'
+import { useAwareness } from '../presence/useAwareness'
+import { useSelections } from '../presence/usePresence'
 import { CanvasStage } from './CanvasStage'
 import { FillPalette } from './FillPalette'
 import { keyAction } from './keys'
@@ -39,12 +45,16 @@ import { TextEditor } from './TextEditor'
 import { Toolbar } from './Toolbar'
 import { useCanvasDoc } from './useCanvasDoc'
 import { useShapes } from './useShapes'
-import { applyWheel, type Point, type View } from './view'
+import { applyWheel, toCanvasPoint, type Point, type View } from './view'
 
 interface Props {
   accessToken: string
   documentId: string
   enabled: boolean
+  /** Names the people whose selections show on the layers; without it they are short ids. */
+  workspaceId?: string | null
+  /** The peers, when the page's header reads them too; the editor keeps its own otherwise. */
+  presence?: PresenceStore
 }
 
 /** A new text box: 200 × 24 canvas units (plan decision 26). */
@@ -62,13 +72,32 @@ function inTextField(target: EventTarget | null): boolean {
   )
 }
 
-export function DesignEditor({ accessToken, documentId, enabled }: Props) {
-  const { doc, status, joinedDocumentId, notice, dismissNotice } = useCanvasDoc(
+export function DesignEditor({
+  accessToken,
+  documentId,
+  enabled,
+  workspaceId = null,
+  presence,
+}: Props) {
+  const { doc, socket, status, joinedDocumentId, notice, dismissNotice } = useCanvasDoc(
     accessToken,
     documentId,
     enabled,
   )
   const shapes = useShapes(doc)
+
+  // Presence (doc 06 §5.3): other people's state, in its own store and never in the doc.
+  // Only the selections are read here, so a moving pointer re-renders `RemoteCursors` alone.
+  const [ownStore] = useState(() => new PresenceStore())
+  const store = presence ?? ownStore
+  const { moveCursor, select } = useAwareness(
+    socket,
+    documentId,
+    joinedDocumentId === documentId,
+    store,
+  )
+  const selections = useSelections(store)
+  const { nameFor } = useWorkspaceMembers(accessToken, workspaceId)
 
   const [tool, setTool] = useState<Tool>('select')
   const [selection, setSelection] = useState<string | null>(null)
@@ -83,6 +112,31 @@ export function DesignEditor({ accessToken, documentId, enabled }: Props) {
   // A selected shape someone else deleted is no longer selected.
   const selected = shapes.find((shape) => shape.id === selection) ?? null
   const selectedId = selected?.id ?? null
+
+  // Tell the others what is selected: on change, and again when a new socket is bound.
+  useEffect(() => {
+    select(selectedId ? [selectedId] : [])
+  }, [select, selectedId, socket])
+
+  const selectedBy = useMemo(
+    () => selectionsByShape(selections, new Set(shapes.map((shape) => shape.id))),
+    [selections, shapes],
+  )
+  const remoteOutlines = useMemo(
+    () =>
+      [...selectedBy].map(([shapeId, { outlineBy }]) => ({
+        shapeId,
+        colour: colourFor(outlineBy),
+      })),
+    [selectedBy],
+  )
+  // Not memoised: a name arrives when the directory does, with no selection changing.
+  const chips = new Map(
+    [...selectedBy].map(([shapeId, { people }]) => [
+      shapeId,
+      people.map((userId) => ({ userId, name: nameFor(userId), colour: colourFor(userId) })),
+    ]),
+  )
 
   const draftType = tool === 'rect' || tool === 'ellipse' ? tool : null
   const draftBox = drag ? boxFromDrag(drag.from, drag.to) : null
@@ -114,6 +168,7 @@ export function DesignEditor({ accessToken, documentId, enabled }: Props) {
     draft,
     tool,
     view,
+    remoteOutlines,
     onSelect: setSelection,
     onMove: (id, x, y) => moveShape(doc, id, x, y),
     onTransformEnd: (id, raw) => resizeShape(doc, id, normaliseTransform(raw)),
@@ -188,8 +243,27 @@ export function DesignEditor({ accessToken, documentId, enabled }: Props) {
       )}
 
       <div className="flex min-h-0 flex-1 gap-2">
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded border border-border">
+        {/* The pointer is heard here, not through Konva, which sends no stage events while a
+            shape is dragged or transformed (plan decision 27); pointer events cover touch too. */}
+        <div
+          role="group"
+          aria-label="Canvas"
+          onPointerMove={(event) => {
+            const box = event.currentTarget.getBoundingClientRect()
+            moveCursor(
+              toCanvasPoint(view, { x: event.clientX - box.left, y: event.clientY - box.top }),
+            )
+          }}
+          onPointerLeave={() => moveCursor(null)}
+          className="relative min-h-0 flex-1 overflow-hidden rounded border border-border"
+        >
           <CanvasStage {...stage} />
+          <RemoteCursors
+            store={store}
+            view={view}
+            accessToken={accessToken}
+            workspaceId={workspaceId}
+          />
           {editing && editorAt && (
             <TextEditor
               // A new box per edit: its text is local state, seeded once.
@@ -203,7 +277,7 @@ export function DesignEditor({ accessToken, documentId, enabled }: Props) {
             />
           )}
         </div>
-        <LayersPanel doc={doc} selectedId={selectedId} onSelect={setSelection} />
+        <LayersPanel doc={doc} selectedId={selectedId} onSelect={setSelection} chips={chips} />
       </div>
     </div>
   )

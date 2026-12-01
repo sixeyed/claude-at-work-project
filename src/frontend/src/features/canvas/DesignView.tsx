@@ -19,6 +19,8 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { ProblemError } from '../../lib/api/client'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
+import { PresenceBar } from '../presence/PresenceBar'
+import { PresenceStore } from '../presence/presenceStore'
 import { formatDateTime, useClock } from '../settings/clock'
 import { DesignEditor } from './DesignEditor'
 import { DesignTitle } from './DesignTitle'
@@ -28,10 +30,14 @@ import { useDesign } from './useDesigns'
 interface Props {
   accessToken: string
   workspaceId: string | null
+  /** The signed-in user, first in the header's list of who is here. */
+  userId: string
 }
 
-export function DesignView({ accessToken, workspaceId }: Props) {
+export function DesignView({ accessToken, workspaceId, userId }: Props) {
   const { documentId } = useParams()
+  // One store per open design (the route is keyed by it): the header and the editor read it.
+  const [presence] = useState(() => new PresenceStore())
   const clock = useClock()
   const [openedIn] = useState(workspaceId)
   const sameWorkspace = workspaceId === openedIn
@@ -63,7 +69,15 @@ export function DesignView({ accessToken, workspaceId }: Props) {
   return (
     <section data-testid="design-view" className="flex h-full flex-col gap-3 p-6">
       <header className="flex flex-col gap-1">
-        <DesignTitle accessToken={accessToken} workspaceId={workspaceId} design={data} />
+        <div className="flex items-center justify-between gap-3">
+          <DesignTitle accessToken={accessToken} workspaceId={workspaceId} design={data} />
+          <PresenceBar
+            store={presence}
+            selfId={userId}
+            accessToken={accessToken}
+            workspaceId={workspaceId}
+          />
+        </div>
         <p className="flex gap-2 text-sm text-ink-muted">
           <span>{directory.nameFor(data.ownerId)}</span>
           <span title={formatDateTime(data.updatedAt, clock)}>
@@ -72,7 +86,13 @@ export function DesignView({ accessToken, workspaceId }: Props) {
         </p>
       </header>
       <div role="region" aria-label="Canvas" className="min-h-0 flex-1">
-        <DesignEditor accessToken={accessToken} documentId={data.id} enabled={sameWorkspace} />
+        <DesignEditor
+          accessToken={accessToken}
+          documentId={data.id}
+          enabled={sameWorkspace}
+          workspaceId={workspaceId}
+          presence={presence}
+        />
       </div>
     </section>
   )

@@ -64,6 +64,13 @@ export function CanvasStage(props: CanvasStageProps) {
 
   const drawable = tool === 'rect' || tool === 'ellipse'
 
+  // Another person's selection: a box around the shape (an ellipse by its box too), under
+  // the `Transformer` and never listening, so it cannot be grabbed or hide a shape from a click.
+  const outlines = props.remoteOutlines.flatMap(({ shapeId, colour }) => {
+    const shape = shapes.find((candidate) => candidate.id === shapeId)
+    return shape ? [{ shape, colour }] : []
+  })
+
   const onPointerDown = (event: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
     const point = pointerOf(event)
     if (!point) return
@@ -226,6 +233,18 @@ export function CanvasStage(props: CanvasStageProps) {
               listening={false}
             />
           )}
+          {outlines.map(({ shape, colour }) => (
+            <Rect
+              key={`outline-${shape.id}`}
+              x={shape.x}
+              y={shape.y}
+              width={shape.width}
+              height={shape.height}
+              stroke={colour}
+              strokeWidth={2 / view.scale}
+              listening={false}
+            />
+          ))}
           <Transformer ref={transformer} rotateEnabled={false} flipEnabled={false} />
         </Layer>
       </Stage>

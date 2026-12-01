@@ -33,10 +33,13 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 function renderView() {
   auth.members([aWorkspaceMember({ id: 'user-ada', displayName: 'Ada Lovelace' })])
   canvas.get(DETAIL, aDesign({ id: ID, name: SAVED }))
-  return renderWithProviders(<DesignView accessToken="test-token" workspaceId={WORKSPACE_ID} />, {
-    route: `/d/${ID}`,
-    path: '/d/:documentId',
-  })
+  return renderWithProviders(
+    <DesignView accessToken="test-token" workspaceId={WORKSPACE_ID} userId="user-ada" />,
+    {
+      route: `/d/${ID}`,
+      path: '/d/:documentId',
+    },
+  )
 }
 
 type User = ReturnType<typeof renderView>['user']
