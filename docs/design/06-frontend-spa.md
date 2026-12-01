@@ -444,19 +444,45 @@ is in `/features/threads`.
 
 ### 5.4 Search — added 2026-10-02
 
-Over `GET /api/v1/search/messages` (doc 02, D8c), unchanged.
+Over `GET /api/v1/search/messages` (doc 02, D8c, D52).
 
 - **The box** is the first thing in the sidebar (`role="search"`). Enter submits the trimmed
-  text (at most 200 characters) to `/search?q=…` from any route; blank submits nothing. It
-  shows the query on `/search` and is empty elsewhere. Submitting the query already on screen
-  refetches it and adds no history entry.
+  text (at most 200 characters) to `/search?q=…` from any route; blank submits nothing unless
+  the page already holds filters. It shows the words of the query on `/search` and is empty
+  elsewhere (it remounts when the query string changes). Submitting the search already on
+  screen refetches it and adds no history entry.
+- **Filter syntax — added 2026-12-01 (D52).** The box turns `from:@name`, `in:#channel`,
+  `in:@name` (the DM with that person), `after:YYYY-MM-DD` and `before:YYYY-MM-DD` into the
+  query parameters `from`, `in`, `after`, `before`; the rest is `q`. The syntax exists only
+  here — the server takes parameters (`features/search/searchSyntax.ts`). Prefixes are
+  case-insensitive; names are display names, case-insensitive and Unicode-normalised, **exact
+  match only**; an unquoted name takes the longest run of words that is a name, and quotes
+  (`from:@"Grace Hopper"`) end it. A date is local midnight in the browser's zone starting that
+  day: `after:` includes it, `before:` excludes it. A token that does not resolve is never
+  dropped: it stays in `q` as words and shows a warning ("No one called @gracy") derived from
+  the text, so a reload shows it too.
+- **Resolution happens in the box**, on submit, against the directory and the channel list the
+  sidebar already caches (the first page of the list: `in:#name` for a channel beyond it stays
+  as words). If a `from:`/`in:` token misses — no data yet, or a name newer than the cache — the
+  box refetches **both** once (joining a fetch in flight, a failure swallowed), parses again,
+  and only then leaves what still misses as words; text with no miss navigates at once. A
+  submit still waiting when the workspace changes goes nowhere.
+- **Filters live in the URL** (`/search?q=&from=&in=&after=&before=`, an empty `q` omitted), so
+  a reload or a shared link searches the same thing. On `/search` a submit keeps the filters
+  already there and adds the new ones (`from`/`in` unioned, a typed date replaces); from any
+  other route it starts fresh. Each filter shows above the results as a removable chip
+  ("Search filters": `from: <name>` or `from: Unknown person`, `in: #general` or the partner's
+  name, `in: #…` for a channel that cannot be named, `after: YYYY-MM-DD`); × searches again
+  without it. A workspace switch drops all four filters (ids belong to the old workspace) and
+  keeps `q`. Too many filters is the server's 400, shown through the problem banner. With no
+  words the empty page reads "No messages match these filters."
 - **The results route** `/search` is protected and inside the shell. The cache key is
-  `['search', workspaceId, q]`, so a workspace switch reads a different entry. Results are
+  `['search', workspaceId, q, filters]`, so a workspace switch reads a different entry. Results are
   newest first as served, plain text, no match highlighting; "Load more" follows `nextCursor`
   (a short page with a cursor still has a next page). The list is a snapshot: focus and
   reconnect refetches are off, and a return to the page shows the cached list then refetches
   it. A failed first fetch shows the problem with Retry; a failed later page keeps the list.
-  A blank `q` fetches nothing. Channel names come from the channel list, and from the channel
+  A blank `q` with no filter fetches nothing. Channel names come from the channel list, and from the channel
   detail (once per channel) for channels outside it, `#…` while unknown. A result in a direct
   message shows the other person's name, with no `#` (`channelTitle`, §5.2).
 - **A result is a link** to `/c/<channelId>?message=<id>`. **The jump** lives in

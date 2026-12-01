@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `e35b47b6fb07`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `3681ad70a561-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `e35b47b6fb07` |
-| Unit | ✅ passed | 2524 | 0 | 0 | `e35b47b6fb07` |
-| Integration | ✅ passed | 703 | 0 | 0 | `e35b47b6fb07` |
-| End-to-end | ✅ passed | 31 | 0 | 0 | `e35b47b6fb07` |
+| Lint | ✅ passed | | | | `3681ad70a561-dirty` |
+| Unit | ✅ passed | 2618 | 0 | 0 | `3681ad70a561-dirty` |
+| Integration | ✅ passed | 728 | 0 | 0 | `3681ad70a561-dirty` |
+| End-to-end | ✅ passed | 32 | 0 | 0 | `3681ad70a561-dirty` |
 
 ## Failures
 
@@ -135,11 +135,12 @@ None.
 
 ### Search
 
-1 of 1 passed.
+2 of 2 passed.
 
 | Scenario | Result |
 |---|---|
 | Ada finds a message and opens it in its channel | ✅ passed |
+| Ada narrows a search to what Grace said in one channel | ✅ passed |
 
 ### Seeing each other in a design
 
@@ -174,12 +175,12 @@ None.
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
 | canvas | ✅ 72 passed | ✅ 70 passed |
-| messaging | ✅ 136 passed | ✅ 325 passed |
+| messaging | ✅ 185 passed | ✅ 350 passed |
 | other | ✅ 943 passed | ✅ 54 passed |
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 955 passed | — |
+| frontend | ✅ 1000 passed | — |
 
 ## Coverage
 
@@ -191,7 +192,7 @@ Unit tests only.
 | auth | `██████░░░░` 61% | `██░░░░░░░░` 23% |
 | canvas | `██████░░░░` 62% | `████░░░░░░` 40% |
 | contracts | `██████████` 100% | — |
-| messaging | `█████░░░░░` 56% | `███░░░░░░░` 31% |
+| messaging | `█████░░░░░` 58% | `███░░░░░░░` 37% |
 | shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 94% | `████████░░` 87% |
+| frontend | `█████████░` 95% | `████████░░` 87% |

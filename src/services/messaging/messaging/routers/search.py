@@ -39,21 +39,37 @@ def _search_client(request: Request) -> AsyncElasticsearch:
 
 @router.get("/messages", response_model=MessageListResponse)
 async def search_messages(
-    q: Annotated[str, Query(max_length=search.MAX_QUERY_CHARS)],
     page: SearchPage,
+    q: Annotated[str, Query(max_length=search.MAX_QUERY_CHARS)] = "",
+    from_: Annotated[list[str], Query(alias="from")] = [],  # noqa: B006 — FastAPI copies defaults
+    in_: Annotated[list[str], Query(alias="in")] = [],  # noqa: B006 — FastAPI copies defaults
+    after: str | None = None,
+    before: str | None = None,
     principal: UserPrincipal = Depends(require_user),
     session: AsyncSession = Depends(db_session),
     es: AsyncElasticsearch = Depends(_search_client),
 ) -> MessageListResponse:
     """Messages matching every word of `q`, newest first, in channels the caller can see.
 
+    `from` (author ids), `in` (channel ids, narrowing the visible set), `after`
+    (inclusive) and `before` (exclusive) filter further; `q` is optional when
+    one is given. Parameters are `str` and parsed by `search.parse_filters` so
+    a 400 names the field the caller sent.
+
     **A short page is not the last page** — hydration can drop a hit whose row
     was deleted after it was indexed. Only `nextCursor: null` means the end.
     """
     try:
-        query = search.validate_query(q)
+        filters = search.parse_filters(authors=from_, channels=in_, after=after, before=before)
+    except search.FilterError as exc:
+        raise ProblemException.validation_error(
+            exc.message, errors={exc.field: [exc.message]}
+        ) from exc
+
+    try:
+        query = search.validate_query(q, filters)
     except search.QueryRequiredError as exc:
-        message = "Enter something to search for."
+        message = "Enter something to search for, or a filter."
         raise ProblemException.validation_error(message, errors={"q": [message]}) from exc
 
     try:
@@ -64,6 +80,7 @@ async def search_messages(
             user_id=principal.user_id,
             query=query,
             page=page,
+            filters=filters,
         )
     except search.SearchUnavailableError as exc:
         raise ProblemException.service_unavailable("Search is unavailable.") from exc
