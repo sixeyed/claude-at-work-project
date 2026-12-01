@@ -34,3 +34,9 @@ export const MESSAGING_URL: string = baseUrlFrom(
  * comes from Messaging, so this is only the handshake.
  */
 export const ASSET_URL: string = baseUrlFrom(import.meta.env.VITE_ASSET_URL, 'http://localhost:8004')
+
+/**
+ * Canvas's public routes: the designs — create, list, open and rename
+ * (`/api/v1/documents`). Real-time editing is not built, so this is REST only.
+ */
+export const CANVAS_URL: string = baseUrlFrom(import.meta.env.VITE_CANVAS_URL, 'http://localhost:8003')

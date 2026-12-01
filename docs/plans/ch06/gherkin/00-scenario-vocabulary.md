@@ -729,3 +729,17 @@ which moved, unchanged, from `test_message_action_steps.py` into `steps/conftest
 - `Then none of them scrolls sideways`
 
 The visit is a `When` and the check a `Then`, because a `Then` never performs an action (§16).
+
+## 37. 🟢 Designs — four phrases, one journey (issue gh-12)
+
+`designs.feature` has a single scenario: Ada creates a design from the Designs page, renames it by
+clicking its title, and Grace opens it from her own Designs page and sees the new name. The name
+rule, the list's order and paging, the relative times and every refusal are proven in unit,
+integration and Vitest. Reused verbatim: `Ada is signed in`. New:
+
+- `When Ada creates a new design`
+- `Then {Ada|Grace} is looking at the design "{name}"`
+- `When Ada renames the design to "{name}"`
+- `When Grace opens "{name}" from her Designs page`
+
+The last `Then` is Grace's own fetch in her own window, so a design only Ada's cache held fails it.

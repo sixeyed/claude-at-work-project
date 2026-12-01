@@ -25,12 +25,13 @@ import type {
   Workspace,
   WorkspaceMember,
 } from '../lib/auth/api'
-import { ASSET_URL, AUTH_URL, MESSAGING_URL } from '../lib/config'
+import { ASSET_URL, AUTH_URL, CANVAS_URL, MESSAGING_URL } from '../lib/config'
 import type { components as AssetComponents } from '../types/asset'
+import type { paths as CanvasPaths } from '../types/canvas'
 import type { paths } from '../types/messaging'
 
 // The same values the app calls, so a stub cannot drift from the real URL.
-export { ASSET_URL, AUTH_URL, MESSAGING_URL }
+export { ASSET_URL, AUTH_URL, CANVAS_URL, MESSAGING_URL }
 
 /** Where the presigned PUT of the tests goes: Garage, as the browser reaches it. */
 export const GARAGE_URL = 'http://garage.test'
@@ -171,6 +172,64 @@ export const messaging = {
   problem(method: Method, path: keyof paths, status: number, body: ProblemBody): void {
     server.use(
       http[method](route(MESSAGING_URL, path), async ({ request }) => {
+        await record(request)
+        return problemResponse(status, body)
+      }),
+    )
+  },
+}
+
+/*
+ * Canvas's stubs: the messaging stub's shape over `CANVAS_URL`, typed from the
+ * generated `types/canvas.ts` (D23). A path is its OpenAPI key
+ * (`'/api/v1/documents/{document_id}'`); a reply may return a promise, which holds
+ * the request in flight after it is recorded.
+ */
+
+type CanvasPathsWith<M extends Method> = {
+  [P in keyof CanvasPaths]: [SuccessBody<CanvasPaths[P][M]>] extends [never] ? never : P
+}[keyof CanvasPaths]
+
+type CanvasBody<P extends keyof CanvasPaths, M extends Method> = SuccessBody<CanvasPaths[P][M]>
+
+interface CanvasContext<P extends keyof CanvasPaths, M extends Method> {
+  params: Record<string, string>
+  body: RequestJson<CanvasPaths[P][M]>
+  request: Request
+}
+
+type CanvasReply<P extends keyof CanvasPaths, M extends Method> =
+  | CanvasBody<P, M>
+  | ((context: CanvasContext<P, M>) => CanvasBody<P, M> | Promise<CanvasBody<P, M>>)
+
+function canvasStub<M extends Method>(method: M, status: number) {
+  return <P extends CanvasPathsWith<M>>(path: P, reply: CanvasReply<P, M>): void => {
+    server.use(
+      http[method](route(CANVAS_URL, path), async ({ request, params: raw }) => {
+        const body = (await record(request)) as RequestJson<CanvasPaths[P][M]>
+        const payload =
+          typeof reply === 'function'
+            ? await (reply as (c: CanvasContext<P, M>) => CanvasBody<P, M>)({
+                params: params(raw),
+                body,
+                request,
+              })
+            : reply
+        return HttpResponse.json(payload as DefaultBodyType, { status })
+      }),
+    )
+  }
+}
+
+export const canvas = {
+  get: canvasStub('get', 200),
+  post: canvasStub('post', 201),
+  patch: canvasStub('patch', 200),
+
+  /** An RFC 7807 answer, the only shape a non-2xx ever takes on this platform. */
+  problem(method: Method, path: keyof CanvasPaths, status: number, body: ProblemBody): void {
+    server.use(
+      http[method](route(CANVAS_URL, path), async ({ request }) => {
         await record(request)
         return problemResponse(status, body)
       }),

@@ -18,7 +18,12 @@ class Settings(BaseSettings):
 
     auth_issuer: str
     auth_audience: str = "collabhub"
+    auth_internal_audience: str = "collabhub-internal"
     auth_jwks_url: str
+
+    # Empty installs no CORS middleware at all (Conventions §5.6). In Compose the
+    # SPA is another origin and calls Canvas directly.
+    cors_allowed_origins: list[str] = []
 
     canvas_snapshot_interval_seconds: int = 10
     canvas_snapshot_every_updates: int = 200

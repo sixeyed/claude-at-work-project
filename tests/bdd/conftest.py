@@ -72,6 +72,10 @@ MESSAGING_TABLES = "message_attachments, messages, channel_reads, channel_member
 #: `assets` table would carry another scenario's uploads.
 ASSET_TABLES = "assets"
 
+#: Canvas's two tables, member rows first: `document_members` references `documents`.
+#: A design Ada made in one scenario would otherwise head the list of the next.
+CANVAS_TABLES = "document_members, documents"
+
 #: Scenarios whose slice has not been built yet.
 #:
 #: The Gherkin for slices 2 to 6 was written and approved up front, all at once,
@@ -175,6 +179,14 @@ def asset_dsn(bdd_postgres_port: str) -> str:
     return f"postgresql://{user}:{password}@localhost:{bdd_postgres_port}/collabhub_asset"
 
 
+@pytest.fixture(scope="session")
+def canvas_dsn(bdd_postgres_port: str) -> str:
+    """Canvas's database, reached from the host as `asset_dsn` reaches Asset's."""
+    user = _env("POSTGRES_USER", "collabhub")
+    password = _env("POSTGRES_PASSWORD", "collabhub")
+    return f"postgresql://{user}:{password}@localhost:{bdd_postgres_port}/collabhub_canvas"
+
+
 def _reachable(url: str, timeout: float = 2.0) -> bool:
     try:
         # S310: the URL is built by this harness from its own port constants,
@@ -201,6 +213,7 @@ def stack_ready(base_url: str, messaging_dsn: str, bdd_postgres_port: str) -> No
         f"http://localhost:{_env('BDD_AUTH_PORT', '8011')}/health/ready",
         f"http://localhost:{_env('BDD_MESSAGING_PORT', '8012')}/health/ready",
         f"http://localhost:{_env('BDD_ASSET_PORT', '8014')}/health/ready",
+        f"http://localhost:{_env('BDD_CANVAS_PORT', '8013')}/health/ready",
         base_url,
     ):
         if not _reachable(url):
@@ -241,10 +254,10 @@ def _run_off_loop(work: Callable[[], Coroutine[Any, Any, None]]) -> None:
 
 
 @pytest.fixture(autouse=True)
-def reset_messaging(messaging_dsn: str, asset_dsn: str, stack_ready: None) -> None:
-    """Empty the messaging tables, and Asset's, before each scenario.
+def reset_messaging(messaging_dsn: str, asset_dsn: str, canvas_dsn: str, stack_ready: None) -> None:
+    """Empty the messaging tables, Asset's and Canvas's, before each scenario.
 
-    Messaging's and Asset's only. Truncating Auth would invalidate the sessions
+    Those three only. Truncating Auth would invalidate the sessions
     the long-lived browser contexts are holding, and every scenario after the
     first would find itself signed out.
 
@@ -253,6 +266,7 @@ def reset_messaging(messaging_dsn: str, asset_dsn: str, stack_ready: None) -> No
     """
     _run_off_loop(partial(_truncate, messaging_dsn))
     _run_off_loop(partial(_truncate, asset_dsn, ASSET_TABLES))
+    _run_off_loop(partial(_truncate, canvas_dsn, CANVAS_TABLES))
 
 
 #: A 1024 by 768 tablet with a touchscreen and no hover — `has_touch` is what lets

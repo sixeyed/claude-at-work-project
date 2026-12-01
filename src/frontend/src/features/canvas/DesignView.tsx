@@ -1,0 +1,76 @@
+/**
+ * An open design: its title (renamable in place), who made it, when it last
+ * changed, and an empty canvas area (issue Req 5, 8 and 9).
+ *
+ * Any 404 is the one not-found message with a link back to Designs: a missing
+ * design and another workspace's are the same answer, and the SPA does not read
+ * the `detail`. Every other failure is a banner — the design may well exist.
+ *
+ * **A workspace switch leaves the design.** A token is scoped to one workspace, so
+ * an id opened in one is a 404 in the next. The view remembers the workspace it
+ * opened in, and once the session names another it disables its query and
+ * redirects to the list — it never fetches the old id under the new token at all,
+ * so the not-found cannot flash.
+ */
+
+import { useState } from 'react'
+import { Link, Navigate, useParams } from 'react-router-dom'
+
+import { ProblemBanner } from '../../components/ProblemBanner'
+import { ProblemError } from '../../lib/api/client'
+import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
+import { formatDateTime, useClock } from '../settings/clock'
+import { DesignTitle } from './DesignTitle'
+import { relativeTime } from './relativeTime'
+import { useDesign } from './useDesigns'
+
+interface Props {
+  accessToken: string
+  workspaceId: string | null
+}
+
+export function DesignView({ accessToken, workspaceId }: Props) {
+  const { documentId } = useParams()
+  const clock = useClock()
+  const [openedIn] = useState(workspaceId)
+  const sameWorkspace = workspaceId === openedIn
+  const design = useDesign(accessToken, workspaceId, documentId, sameWorkspace)
+  const directory = useWorkspaceMembers(accessToken, workspaceId)
+
+  if (!sameWorkspace) return <Navigate to="/d" replace />
+
+  if (design.error instanceof ProblemError && design.error.status === 404) {
+    return (
+      <div className="flex flex-col gap-2 p-6">
+        <p className="text-ink">This design doesn't exist, or you can't see it</p>
+        <Link to="/d" className="text-sm text-accent underline">
+          Designs
+        </Link>
+      </div>
+    )
+  }
+  if (design.error) {
+    return (
+      <div className="p-6">
+        <ProblemBanner error={design.error} />
+      </div>
+    )
+  }
+  if (!design.data) return null
+
+  const { data } = design
+  return (
+    <section data-testid="design-view" className="flex h-full flex-col gap-3 p-6">
+      <header className="flex flex-col gap-1">
+        <DesignTitle accessToken={accessToken} workspaceId={workspaceId} design={data} />
+        <p className="flex gap-2 text-sm text-ink-muted">
+          <span>{directory.nameFor(data.ownerId)}</span>
+          <span title={formatDateTime(data.updatedAt, clock)}>
+            {relativeTime(data.updatedAt, new Date())}
+          </span>
+        </p>
+      </header>
+      <div role="region" aria-label="Canvas" className="min-h-0 flex-1 rounded border border-border" />
+    </section>
+  )
+}

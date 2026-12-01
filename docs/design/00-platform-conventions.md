@@ -85,6 +85,8 @@ not mocks).
 - **Optimistic concurrency:** Updatable rows carry a `version integer NOT NULL DEFAULT 0`,
   incremented on every update. Updates use `WHERE id = :id AND version = :expected_version`;
   zero rows affected → `409 Conflict`.
+  **Exception (register D49):** renaming a Canvas design is last-write-wins — `version` is
+  incremented but not checked, and two renames both succeed.
 
 ---
 

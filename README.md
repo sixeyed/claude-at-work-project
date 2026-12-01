@@ -19,11 +19,12 @@ messages with history, editing and deleting, and the Socket.IO `/messaging`
 namespace carrying live delivery, the write path and typing indicators. Threads,
 reactions, read receipts and search are not built — [doc 02
 §3.1.5](docs/design/02-messaging-service.md) lists every endpoint the design
-names and the service does not implement, with the reason for each. Canvas,
-Asset and Worker are still scaffold — a process that reads its configuration and
+names and the service does not implement, with the reason for each. Canvas can
+create, list, open and rename designs (`/api/v1/documents`) and has no real-time
+side yet. Asset and Worker are still scaffold — a process that reads its configuration and
 answers `/health/live` and `/health/ready`, with no models, migrations, routes
-or job handlers. **The SPA** has sign-in, a workspace switcher and the whole chat
-shell. Chapters of the book add code, configuration and automation to this repo
+or job handlers. **The SPA** has sign-in, a workspace switcher, the whole chat
+shell and a Designs page. Chapters of the book add code, configuration and automation to this repo
 as they go.
 
 **[The open-decisions register](docs/design/07-open-decisions-register.md) is the
@@ -67,7 +68,7 @@ to get wrong:
 |-----------|-----------|----------------|
 | Auth | [01](docs/design/01-auth-service.md) | [src/services/auth](src/services/auth/README.md) |
 | Messaging | [02](docs/design/02-messaging-service.md) | [src/services/messaging](src/services/messaging/README.md) |
-| Canvas | [03](docs/design/03-canvas-service.md) | *scaffold* |
+| Canvas | [03](docs/design/03-canvas-service.md) | designs: create, list, open, rename |
 | Asset | [04](docs/design/04-asset-service.md) | *scaffold* |
 | Worker | [05](docs/design/05-worker-service.md) | *scaffold* |
 | Frontend SPA | [06](docs/design/06-frontend-spa.md) | [src/frontend](src/frontend/README.md) |
@@ -168,7 +169,7 @@ The Gherkin suite in `tests/bdd/` drives a real browser through the whole stack.
 so it runs against a throwaway stack, never the one you demo on.
 
 `docker-compose.test.yml` is an override that gives that stack its own Compose
-project name — and with it its own volumes — and moves the seven ports anyone
+project name — and with it its own volumes — and moves the eight ports anyone
 reaches from the host. **It runs alongside your development stack**, so you can
 leave that up and keep working.
 
@@ -201,13 +202,15 @@ docker compose -f docker-compose.yml -f docker-compose.test.yml down
 | Messaging | 8002 | **8012** |
 | Dex | 5556 | **5566** |
 | Postgres | 5432 | **5442** |
+| Canvas | 8003 | **8013** |
 | Asset | 8004 | **8014** |
 | Garage (S3) | 3900 | **3910** |
 
-Nothing else is published on the test stack — Canvas, Worker,
+Nothing else is published on the test stack — Worker,
 Elasticsearch and the OTel collector still run, they are just reached
 over the Compose network by name. Asset and Garage are published because the
-browser calls them directly (the upload handshake and the presigned PUT/GET).
+browser calls them directly (the upload handshake and the presigned PUT/GET), and
+Canvas because the browser creates, lists and renames designs through it.
 Both stacks running means two of everything, Elasticsearch included. The test
 stack runs Elasticsearch and the Worker anyway, because the search journey needs
 both: the Worker indexes a posted message and Messaging searches the index.

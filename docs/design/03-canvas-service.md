@@ -54,6 +54,17 @@ doc, opaque to the backend), thumbnails/exports (Asset + Worker), font/image blo
 | DELETE | `/documents/{id}/members/{userId}` | doc owner | Unshare. |
 | POST | `/documents/{id}/export` | doc viewer | Enqueue export job (PNG/SVG/PDF) → returns job id. |
 
+**Built (2026-11-30, issue gh-12, register D49):** `GET`/`POST /documents` and `GET`/`PATCH
+/documents/{id}`. Not yet built: the snapshot, members, delete and export routes and both
+internal routes. One `DocumentResponse` (`id, name, ownerId, createdAt, updatedAt, myRole`)
+serves the list and the detail; the list is `{items, nextCursor}`, newest `updatedAt` first,
+keyset-paginated on `(updated_at, id)`. `POST` takes no body and makes "Untitled design". The
+`PATCH` body is `{name}` only: trimmed, 1–100 code points, else 400 with `errors.name`.
+Until sharing is built every design is workspace-visible and any member may open and rename
+it (`myRole` is `owner` for the creator, `editor` for anyone else), and a rename is
+last-write-wins (D49). A design in another workspace, a missing one and a malformed id are the
+same 404 `"No such design."`.
+
 **Internal** (`/api/v1/internal/`, service token only — Conventions §5.5; never reachable
 from the public ingress, and never carrying `require_user`):
 
@@ -110,6 +121,9 @@ CREATE TABLE documents (
     name          text NOT NULL,
     owner_id      uuid NOT NULL,
     visibility    text NOT NULL DEFAULT 'private',  -- private | workspace | link
+    -- Built (register D49): DEFAULT 'workspace' until sharing exists, and a CHECK to
+    -- ('private', 'workspace'); `link` returns with sharing. `version` is incremented by
+    -- every rename and never checked (last write wins).
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now(),
     deleted_at    timestamptz NULL,

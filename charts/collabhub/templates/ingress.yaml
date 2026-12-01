@@ -14,8 +14,8 @@
 # CORS at all. The identity provider is not routed here: it is a dependency, and
 # the chart that deploys it routes it on the same host.
 #
-# Canvas has no public API yet. When it gains real-time it will want /socket.io
-# too, which Messaging already holds.
+# Canvas's public prefix is /api/v1/documents: REST only. Its Socket.IO namespace
+# (/canvas/socket.io) is not routed until real-time is built.
 #
 # Asset's public prefix is /api/v1/assets and nothing else: `upload-url` and
 # `confirm`. Its internal routes (claim, download-url) sit under
@@ -77,6 +77,18 @@ spec:
             backend:
               service:
                 name: {{ $asset }}
+                port:
+                  name: http
+          {{- end }}
+          {{- end }}
+          {{- if $components.canvas.enabled }}
+          {{- $canvas := include "collabhub.componentFullname" (dict "root" $ "name" "canvas") }}
+          {{- range list "/api/v1/documents" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $canvas }}
                 port:
                   name: http
           {{- end }}

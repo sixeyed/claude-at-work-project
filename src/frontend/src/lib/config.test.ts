@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { baseUrlFrom } from './config'
+import { baseUrlFrom, CANVAS_URL } from './config'
+
+describe('CANVAS_URL', () => {
+  it('falls back to the dev address', () => {
+    expect(CANVAS_URL).toBe('http://localhost:8003')
+  })
+})
 
 describe('baseUrlFrom', () => {
   it('falls back to the dev address when the variable was never set', () => {

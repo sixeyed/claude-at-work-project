@@ -22,9 +22,10 @@ name: collabhub-test
 services:
   # --- ports that actually get used ---------------------------------------
   #
-  # Only seven things are reached from the host: Postgres (the suite truncates
+  # Only eight things are reached from the host: Postgres (the suite truncates
   # over it), Dex and Auth (the browser is redirected through both to sign in),
-  # Messaging (the readiness probe), the frontend, and — for attachments — Asset
+  # Messaging (the readiness probe), the frontend, Canvas (the browser creates,
+  # lists and renames designs through it) and — for attachments — Asset
   # (the browser asks it for an upload URL and confirms) and Garage (the browser
   # PUTs the file to it and GETs it back with presigned URLs). Everything else is
   # spoken to over the Compose network by service name, which project isolation
@@ -84,6 +85,7 @@ services:
         VITE_AUTH_URL: http://localhost:${BDD_AUTH_PORT:-8011}
         VITE_MESSAGING_URL: http://localhost:${BDD_MESSAGING_PORT:-8012}
         VITE_ASSET_URL: http://localhost:${BDD_ASSET_PORT:-8014}
+        VITE_CANVAS_URL: http://localhost:${BDD_CANVAS_PORT:-8013}
     ports: !override
       - "${BDD_FRONTEND_PORT:-5183}:8080"
 
@@ -97,6 +99,13 @@ services:
       OBJECT_STORE_PUBLIC_ENDPOINT: http://localhost:${BDD_GARAGE_PORT:-3910}
     ports: !override
       - "${BDD_ASSET_PORT:-8014}:8000"
+
+  canvas:
+    environment:
+      AUTH_ISSUER: http://localhost:${BDD_AUTH_PORT:-8011}
+      CORS_ALLOWED_ORIGINS: '["http://localhost:${BDD_FRONTEND_PORT:-5183}"]'
+    ports: !override
+      - "${BDD_CANVAS_PORT:-8013}:8000"
 
   garage:
     ports: !override
@@ -112,9 +121,6 @@ services:
   # These services still run; they are simply not published. The suite reaches
   # the Worker and Elasticsearch (the search journey) over the Compose network
   # only, and the development stack already holds their usual ports.
-
-  canvas:
-    ports: !override []
 
   worker:
     ports: !override []

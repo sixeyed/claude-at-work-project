@@ -157,6 +157,9 @@ components:
       CANVAS_MAX_DOC_BYTES: "26214400"
       CANVAS_AWARENESS_TIMEOUT_SECONDS: "30"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      # templates/canvas/migrate-job.yaml migrates once per release instead of
+      # every replica migrating as it starts (docker/canvas/entrypoint.sh).
+      RUN_MIGRATIONS: "false"
     envFromSecrets:
       - collabhub-canvas
 

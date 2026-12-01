@@ -21,9 +21,10 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Profile, TokenPair, Workspace } from './lib/auth/api'
-import { auth, messaging, requests } from './test/api'
+import { auth, canvas, messaging, requests } from './test/api'
 import {
   aChannel,
+  aDesignPage,
   aMessage,
   aMessagePage,
   aThreadPage,
@@ -335,6 +336,19 @@ describe('the drawer', () => {
     await waitFor(() => expect(drawer()).not.toBeInTheDocument())
     expect(location().pathname).toBe(`/c/${GENERAL}`)
     await waitForFocusOn(openButton)
+  })
+
+  it('picking Designs closes the drawer and opens the list', async () => {
+    aReturningUser()
+    canvas.get('/api/v1/documents', aDesignPage([]))
+    const { user, location } = renderApp('/')
+    await findDrawer()
+
+    await user.click(await screen.findByRole('link', { name: 'Designs' }))
+
+    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
+    expect(location().pathname).toBe('/d')
+    expect(await screen.findByRole('heading', { name: 'Designs' })).toBeInTheDocument()
   })
 
   it('picking a DM from the list closes it', async () => {
