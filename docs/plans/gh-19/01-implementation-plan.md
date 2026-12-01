@@ -13,7 +13,9 @@ anchor) and `?direction=newer`, and its response a `prevCursor`. The SPA keeps *
 infinite query per channel; a window is that query started from `{ around }` instead of the
 present, so every existing cache writer still finds it. `pages[0].prevCursor !== null` *is* "the
 window doesn't reach the present": live inserts stop, reads stop, **Jump to latest** shows, and a
-scroll to the bottom pages newer with `fetchPreviousPage`. The 10-page jump cap goes.
+scroll to the bottom pages newer with `fetchPreviousPage`. The latest page's param is a real value,
+`LATEST`, and a cache whose first page reaches the present has its first param pinned to `LATEST`,
+so every refetch of an attached list reads the latest page, as today. The 10-page jump cap goes.
 
 **Tech Stack:** Python 3.12, FastAPI, SQLAlchemy 2 async, pytest + testcontainers · React 19,
 TanStack Query 5.101.4, Vitest + MSW · pytest-bdd + Playwright.
@@ -44,15 +46,18 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 |---|---|---|---|
 | 9 | The window's split — **assumed** | `window_sizes(limit) = (limit // 2, limit - limit // 2)`: older rows, then the anchor and newer. 50 → 25 older, anchor, 24 newer. A short side is **not** filled from the other | "About half older, half newer, and the message itself". Filling would show more rows at either end of a channel; changing it later is one function and two integration tests |
 | 10 | Where `prevCursor` lives | A new `HistoryResponse(MessageListResponse)` with `prev_cursor`, used by history only | Search also answers `MessageListResponse` (`routers/search.py:40`); adding the field there gives search a cursor it can't honour and breaks four exact-body search tests |
-| 11 | `prevCursor` on every kind of page | `latest`: `null`. `older` (plain cursor): the cursor of its newest item (the cursor row is newer, so there is always something). `around`/`newer`: over-fetch by one on the newer side. A `newer` page's `nextCursor` is the cursor of its oldest item | One meaning everywhere: "rows newer than `items[0]` exist". The SPA reads it only on `pages[0]`, but the wire must not lie |
+| 11 | `prevCursor` on every kind of page | `latest`: `null`. `older` (plain cursor): the cursor of its newest item (the cursor row is newer, so there is always something); an **empty** older page (cursor at the oldest row, or past a purge) returns the request's own cursor. `around`/`newer`: over-fetch by one on the newer side. A `newer` page's `nextCursor` is the cursor of its oldest item | One meaning everywhere: "rows newer than `items[0]` exist". The SPA reads it only on `pages[0]`, but the wire must not lie |
 | 12 | Parameters that don't combine — **assumed** | 400 `validation-error`: `around` with `cursor` (`errors.around`), `around` with `direction=newer` (`errors.direction`), `direction=newer` without `cursor` (`errors.direction`). An unknown `direction` or malformed `around` is FastAPI's own 400 | The issue names no combination. Ignoring one silently would serve a page the caller didn't ask for. Relaxing later is deleting a branch |
 | 13 | Guard order on `around` | Channel visibility first (`"No such channel."`, as today), then the anchor (`"No such message."`) | Visibility decides the 404 before anything about the message (doc 02 §3.1.1); an anchor in an invisible channel can only be "not in this channel", which is the same "No such message." as unknown |
-| 14 | The window's cache key | The existing `['messages', ws, channelId]`. The page param becomes `HistoryParam = string \| { around } \| { newer } \| undefined` (a string is an older cursor, as today) | A key per anchor would leave every writer — socket events, sends, edits, reactions, thread summaries, refetch on join — writing one key while the screen reads another. Left to the plan by the issue |
-| 15 | How a window replaces history | `initialPageParam` is `{ around: anchor }` or `undefined`; changing the anchor `resetQueries({ queryKey, exact: true })` **after the render that set it**. Checked: the observer copies its options to the query in a `useEffect` (`@tanstack/react-query/build/modern/useBaseQuery.js:69-70` → `query-core/build/modern/queryObserver.js:94`), a reset refetches active queries (`queryClient.js:126-138`), and the first page of a (re)fetch is `oldPageParams[0] ?? options.initialPageParam` (`infiniteQueryBehavior.js:66`) — so a refetch of a window re-reads the window | Setting data by hand would race the mount fetch. The reset effect is declared after `useMessages` in `MessageList`, so React runs it after TanStack's own |
+| 14 | The window's cache key | The existing `['messages', ws, channelId]`. The page param becomes `HistoryParam = typeof LATEST \| string \| { around } \| { newer } \| undefined` (a string is an older cursor, as today; `undefined` reads as `LATEST`, for caches seeded by hand) | A key per anchor would leave every writer — socket events, sends, edits, reactions, thread summaries, refetch on join — writing one key while the screen reads another. Left to the plan by the issue |
+| 15 | How a window replaces history | `initialPageParam` is `{ around: anchor }` or `LATEST`; changing the anchor `resetQueries({ queryKey, exact: true })` **after the render that set it**. Checked: the observer copies its options to the query in a `useEffect` (`@tanstack/react-query/build/modern/useBaseQuery.js:69-70` → `query-core/build/modern/queryObserver.js:94`), a reset clears the data and refetches active queries (`queryClient.js:126-138`), so the reset's first page is `initialPageParam` | Setting data by hand would race the mount fetch. The reset effect is declared after `useMessages` in `MessageList`, so React runs it after TanStack's own |
 | 16 | "Detached" | `reachesPresent(data) = !data \|\| pages.length === 0 \|\| pages[0].prevCursor == null`. `upsertMessage` adds nothing to a detached cache (it still replaces) — one function, so every inserting path obeys: socket, own send, ack | The rule lives where the insert lives; a check in each handler would miss one |
+| 29 | What a refetch reads first (review 1, finding 1) | A refetch's first page is `oldPageParams[0] ?? options.initialPageParam` (`query-core/build/modern/infiniteQueryBehavior.js:66`); the rest follow `getNextPageParam` (`:66-72`). So: **(a)** the latest page's param is `LATEST = { latest: true }`, never `undefined` — `??` then never falls through to an anchor still held in `initialPageParam`; **(b)** `pinToPresent(data)` sets `pageParams[0] = LATEST` whenever `pages[0].prevCursor == null`, applied in `useMessages`' `structuralSharing: (old, next) => replaceEqualDeep(old, pinToPresent(next))`, which runs on every fetch result and every `setQueryData` (`query.js:68-69,300` → `utils.js:195-197`; `query.fetch` copies the observer's options first, `query.js:195-196`). An attached list — however it got there — refetches as today: the latest page, then older pages by `nextCursor`. A detached one re-reads from its own first param, staying a window. Pinning replaces an `{around}` only when that window already reaches the present, and such a window holds its anchor, so the jump has already found it | A param normalised in `loadNewer` or an effect misses the window that reached the present on its first load, and an effect runs after a join-ack refetch can already have started |
+| 30 | Races with the detached rule (finding 2) | **(a)** a `message_received` during the newer-page fetch that reaches the present: `upsertMessage` adds nothing (still detached), but `routeMessage`'s `applyAndReapply` re-runs it once that fetch lands (`useChannelSocket.ts:183-190`), when the cache reaches the present — so it is inserted; arriving after the landing, it is inserted at once. **(b)** decision 18's reset is in flight when the send's ack lands: the ack's `upsertMessage` finds no data. The send's `onSuccess` therefore re-applies its upsert after a fetch in flight, through `reapplyAfterFetch` — **moved** from `useChannelSocket.ts:110` to `useMessages.ts` and exported, one function for both. Each order has a test | Relying on the echo for (b) loses the message whenever the sender's echo is late or lost |
+| 31 | Readers that take `pages[0]`'s head as the channel's newest (finding 3) | The family: `upsertMessage` (decision 16), `MessageList`'s `readTarget`/`beingRead` (Task 7), and `applyReadReceipt` (`readCache.ts:106-126`). `applyReadReceipt` writes the zero count only when `reachesPresent(cached)`; for a detached window it refetches the channel list, as for a receipt it can't judge. `applyThreadSummary` and `useThreadActions.settle` only replace, and are unaffected | A window's newest row is old: a receipt from another tab would zero the badge that decision 24 makes Req 9's signal |
 | 17 | Leaving a channel while detached | `MessageList`'s unmount removes the detached history (`removeQueries` exact); an attached one is kept as today | Doc 06 §5.2: each channel mount "starts at its newest message". Back after a jump then returns to the present |
-| 18 | Sending while detached — **assumed** | A send for the channel returns the list to the present first (Jump to latest), via `useIsMutating({ mutationKey: sendKeys.channel(ws, channelId) })` | The literal reading of Req 9 would hide your own message until you scroll down. Undoing it is one effect |
-| 19 | A 404 on `around` vs other failures | 404 → return to the present + the notice; any other failure ends the jump with the list's own error, as today | Req 6; doc 06 §5.4 "a failed fetch ends it with the list's own error" |
+| 18 | Sending while detached — **assumed** | A send for the channel returns the list to the present first (Jump to latest), via `useIsMutating({ mutationKey: sendKeys.channel(ws, channelId) })`. The optimistic row is not shown meanwhile (an insert into a detached cache); the list shows "Loading messages…" until the latest page lands, then the confirmed message (decision 30b) | The literal reading of Req 9 would hide your own message until you scroll down. Undoing it is one effect |
+| 19 | A 404 on `around` vs other failures | 404 → return to the present + the notice; any other failure ends the jump with the list's own error, as today. A 404 from an `around` load **never** renders the error branch (`MessageList.tsx:277-283`): while it stands, the list renders its loading state, and the notice shows at once | Req 6; doc 06 §5.4 "a failed fetch ends it with the list's own error". Without the skip, "No such message." would flash as a `role="alert"` until the reset's effect runs |
 | 20 | Reply link in the channel — **assumed** | The channel jump targets the root and highlights it as well as the reply | Same code path as a top-level link; a "centre, don't highlight" flag is one prop if a person prefers it |
 | 21 | Who removes `?message=` on a reply link | The **channel** jump, as today, when it ends. The thread jump captures its target when the param appears and is not abandoned by its removal | Neither jump can then race the other off the URL |
 | 22 | A reply not found after the thread's last page — **assumed** | The panel shows "That message isn't here any more." (`role="status"`) above the replies | Mirrors Req 6; the issue is silent |
@@ -72,7 +77,8 @@ D8a (threads) are unchanged.
 
 - **"One infinite query keyed by its anchor"** (*What this assumes*): the anchor lives in the page
   params, not the key (decision 14). `getPreviousPageParam` is confirmed
-  (`infiniteQueryBehavior.js:55-56,104-113`).
+  (`infiniteQueryBehavior.js:55-56,104-113`), and a refetch starts from the first cached param, so
+  the latest page needs a param of its own (decision 29).
 - **Req 3's 404 wording** holds for the anchor; an `around` on a channel the caller can't see is
   still `"No such channel."` — the existing first guard (decision 13). Doc 02 records both.
 - **Doc 06 §5.2 "none for a pending or deleted message"** and the live-delete focus rule change with
@@ -89,7 +95,8 @@ first; everything under it goes down the pyramid.
 | Ada copies a link, sixty messages land after it, she opens it: highlighted, Jump to latest, then the newest | **BDD** | `tests/bdd/features/message_links.feature` |
 | Window split, parameter modes, anchor validity | unit (py) | `messaging/tests/unit/test_history_window.py` |
 | `around`, `direction=newer`, `prevCursor`, 404s and 400s, tombstones, tenancy | integration | `messaging/tests/integration/test_history_window.py` |
-| Link building; jump steps; param mapping; detached cache rules | Vitest unit | `messageLink.test.ts`, `jump.test.ts`, `useMessages.test.ts`, `actionRules.test.ts` |
+| Link building; jump steps; param mapping; detached cache rules; refetch from the present; receipts | Vitest unit | `messageLink.test.ts`, `jump.test.ts`, `useMessages.test.ts`, `actionRules.test.ts`, `readCache.test.ts` |
+| Live events and sends racing a window's fetches | Vitest | `useChannelSocket.test.tsx`, `MessageList.window.test.tsx` |
 | Copy link in the menu, the notice, tombstones | Vitest | `MessageActions.test.tsx`, `MessageItem.test.tsx` |
 | Opening a link in the list; detached window behaviour | Vitest | `MessageList.jump.test.tsx` (rewritten), `MessageList.window.test.tsx` |
 | Reply links through the real `ChannelView`; thread paging | Vitest | `ChannelView.link.test.tsx` |
@@ -106,12 +113,9 @@ unit 2631 passed, integration 728, end-to-end 32. Expected counts are "N or more
 
 - Workspace from the `wsp` claim only (CH001): the anchor must be in the **path's** channel, which
   `_visible_channel` has already proven is the caller's (CH004: 404, never 403).
-- `require_user`; history is not in the fail-closed set (Conventions §5.2).
-- Keyset only, never `OFFSET` (CH005). `Message` is exempt from CH009 (tombstones are history;
-  `.claude/hooks/checks/conventions.py:46`).
-- No new env var, no migration (the existing index serves both directions), no chart change:
-  `/api/v1/channels` is already in `charts/collabhub/templates/ingress.yaml`'s allow-list (the route
-  is unchanged).
+- `require_user`, not fail-closed (Conventions §5.2). Keyset, never `OFFSET` (CH005); `Message` is
+  exempt from CH009 (`.claude/hooks/checks/conventions.py:46`).
+- No env var, no migration (the index serves both directions), no chart change (route unchanged).
 - TanStack owns history (D24): the anchor is component state in `MessageList`, never a copy of
   messages in Zustand.
 - Vitest queries by role, label or text — no `data-testid` (CLAUDE.md); BDD selectors live only in
@@ -130,6 +134,8 @@ Paths shortened: `messaging/` = `src/services/messaging/`, SPA paths under `src/
 | `features/channels/jump.test.ts` | rewrite | new steps, `linkTargets`, reply steps; cap tests go | 3 |
 | `features/channels/useMessages.test.ts` | modify | detached rules, params, `refetchHistory` both ways; `loadedPageCount` describe and import removed | 3 |
 | `features/channels/actionRules.test.ts` | modify | `link` everywhere | 3 |
+| `features/channels/readCache.test.ts` | modify | a receipt against a window | 3 |
+| `lib/realtime/useChannelSocket.test.tsx` | modify | race (a) through the real `routeMessage` | 3 |
 | `features/channels/MessageActions.test.tsx` | modify | `ALL`, item names, `onCopyLink` in `ui()` | 3 |
 | `features/channels/MessageItem.test.tsx` | modify | `:113` order, `:135` tombstone, copy tests | 3 |
 | `features/channels/MessageList.actions.test.tsx:68` | modify | live delete keeps "⋯" | 3 |
@@ -148,16 +154,19 @@ Paths shortened: `messaging/` = `src/services/messaging/`, SPA paths under `src/
 | `lib/api/messaging.ts` | modify | `HistoryPage` type, `listMessages` params | 7 |
 | `features/channels/messageLink.ts` | create | `messageLink`, `absoluteMessageLink`, `COPY_NOTICE_MS` | 7 |
 | `features/channels/jump.ts` · `useMessageJump.ts` | modify | windowed jump | 7 |
-| `features/channels/useMessages.ts` | modify | params, detached rules, `sendKeys`, `refetchHistory` | 7 |
+| `features/channels/useMessages.ts` | modify | params, `LATEST`, `pinToPresent`, detached rules, `sendKeys`, `refetchHistory`, `reapplyAfterFetch` (moved in) | 7 |
+| `lib/realtime/useChannelSocket.ts` | modify | import `reapplyAfterFetch` from `useMessages` (its local copy at `:110` goes) | 7 |
+| `features/channels/readCache.ts` | modify | decision 31 | 7 |
 | `features/channels/MessageList.tsx` | modify | anchor, Jump to latest, newer paging, reads, notice | 7 |
 | `features/channels/actionRules.ts` · `MessageActions.tsx` · `MessageItem.tsx` | modify | Copy link | 8 |
 | `features/threads/useThreadJump.ts` · `ThreadPanel.tsx` | create · modify | reply highlight | 8 |
 | `features/search/SearchResult.tsx` | modify | href via `messageLink` | 8 |
-| `docs/design/02-messaging-service.md` · `06-frontend-spa.md` · `07-open-decisions-register.md` · `docs/adr/261201-message-links-and-history-windows.md` · `messaging/README.md` | modify ×4 · create | the record | 10 |
+| `docs/design/00-platform-conventions.md` · `02-messaging-service.md` · `06-frontend-spa.md` · `07-open-decisions-register.md` · `docs/adr/261201-message-links-and-history-windows.md` · `messaging/README.md` | modify ×5 · create | the record | 10 |
 
 Deliberately unchanged: `ChannelView.tsx` (it already renders the not-found state before
-`MessageList` mounts, and both children read the URL themselves); `useChannelSocket.ts` (its
-writers go through `upsertMessage`/`replaceMessage`, which carry the rule); `App.tsx:106` (already
+`MessageList` mounts, and both children read the URL themselves); `useChannelSocket.ts`'s
+handlers (their writers go through `upsertMessage`/`replaceMessage`, which carry the rule;
+decision 30a); `threadCache.ts`, `useThread.ts` (replace only, decision 31); `App.tsx:106` (already
 keeps `pathname + search`); `tests/bdd/conftest.py` (the truncation covers `messages`);
 `docs/test-report.md` until Task 11.
 
@@ -170,10 +179,7 @@ keeps `pathname + search`); `tests/bdd/conftest.py` (the truncation covers `mess
 | GREEN — SPA | 7–9 | code-writer | Task 3 passes; `tsc` clean |
 | Finish | 10–11 | code-writer | the record, then verification and the journey |
 
-Task 3's stubs return `prevCursor`, which the generated `MessageListResponse` type lacks until Task 6
-— so `npm run typecheck` is red for that reason too, as Vitest doesn't typecheck.
-
----
+Typecheck is red until Task 6 too: Task 3's stubs return `prevCursor`, absent from the generated types.
 
 ## Task 1: The history rules (RED)
 
@@ -240,6 +246,7 @@ Fixture: one channel, 30 top-level messages `m01…m30` posted in order through 
 | `test_older_pages_continue_below_a_window` | the window's `nextCursor` with no `direction` → `m02, m01` | bodies |
 | `test_an_older_page_points_back_to_the_page_before_it` | plain walk at `limit=10`: page 2's `prevCursor` + `direction=newer&limit=10` returns page 1's ids exactly, `prevCursor is None` | `KeyError` |
 | `test_the_latest_page_has_a_null_prev_cursor` | `"prevCursor" in body` and it is `None`, on a non-empty channel | `KeyError` |
+| `test_an_empty_older_page_points_back_at_its_cursor` | `cursor=encode_cursor(str(m01.id))` (`shared.pagination`) → `items == []`, `nextCursor is None`, `prevCursor ==` that cursor; following it with `direction=newer&limit=2` → `m03, m02` (decision 11) | `KeyError` |
 | `test_a_tombstone_is_in_a_window_and_can_anchor_one` | Ada deletes m15; `around=m15` → 200, m15 present with `body == ""`, `deletedAt` set | bodies (newest page returned) |
 | `test_around_a_reply_is_404` | reply to m10; detail `"No such message."` | `200 != 404` |
 | `test_around_a_message_in_another_channel_is_404` | both channels Ada's and visible; detail `"No such message."` | `200 != 404` |
@@ -272,15 +279,24 @@ export function nextReplyJumpStep(i: { target: string; rootId: string; replies: 
   // failed; fetching; target === rootId or in replies → 'found'; hasNextPage → 'fetch'; else 'missing'
 
 // features/channels/useMessages.ts
-export type HistoryParam = string | { around: string } | { newer: string } | undefined
+export const LATEST = { latest: true } as const
+export type HistoryParam = typeof LATEST | string | { around: string } | { newer: string } | undefined
 export function historyQuery(p: HistoryParam): { cursor?: string; around?: string; direction?: 'newer' }
+  // LATEST and undefined → {}
 export function reachesPresent(data: { pages: HistoryPage[] } | undefined): boolean
+export function pinToPresent<T extends { pages: HistoryPage[]; pageParams: unknown[] }>(data: T): T
+  // reachesPresent and pageParams[0] isn't LATEST → copy with pageParams[0] = LATEST; else `data` itself
 export function windowAnchor(data: { pageParams: unknown[] } | undefined): string | null
+export function reapplyAfterFetch(qc: QueryClient, key: readonly unknown[], apply: () => void): void
+  // moved unchanged from useChannelSocket.ts:110
 export const sendKeys = { channel: (ws: string | null, channelId: string) => ['send', ws, channelId] as const }
 export function useMessages(token, ws, channelId, anchor: string | null = null)
-  // initialPageParam anchor ? { around: anchor } : undefined
+  // initialPageParam anchor ? { around: anchor } : LATEST
   // getPreviousPageParam: first.prevCursor ? { newer: first.prevCursor } : undefined
+  // structuralSharing: (old, next) => replaceEqualDeep(old, pinToPresent(next))   (decision 29)
 // removed: loadedPageCount
+
+// features/channels/readCache.ts: applyReadReceipt keeps its signature (decision 31)
 
 // lib/api/messaging.ts
 export type HistoryPage = components['schemas']['HistoryResponse']
@@ -297,13 +313,20 @@ Pure tests (each red as given):
 |---|---|---|
 | `messageLink.test.ts` · `a top-level message links to its channel` / `a reply links through its root` / `the absolute link is the origin and the path, nothing else` | Req 1 exactly, both shapes; origin passed explicitly | `Failed to resolve import "./messageLink"` — every test needs it |
 | `jump.test.ts` · `linkTargets` ×3 (message only, message+thread, thread only/none) | Req 7 routing of the params | `linkTargets is not a function` |
-| `jump.test.ts` · `nextJumpStep`: failure precedence (not-found vs other, even with target loaded and fetching); `wait`; `found` incl. a tombstone; `load-window` when no window or another anchor; `missing` when the window around the target lacks it | each input flipped alone | assertions — the old function reads `loadedPages`/`hasNextPage`, gets `undefined`, answers `give-up` |
+| `jump.test.ts` · `nextJumpStep`: failure precedence (not-found vs other, even with target loaded and fetching); `load-window` when no window or another anchor; `missing` when the window around the target lacks it | each input flipped alone | assertions — the old function ignores `failure` (answers `wait`/`found` there) and, reading `loadedPages`/`hasNextPage` as `undefined`, answers `give-up` for the rest |
+| `jump.test.ts` · `nextJumpStep`: `wait` while fetching; `found` incl. a tombstone | carried-over precedence | **green at red** — the old function answers both the same way; they fail a build that checks `windowAnchor` before the loaded messages |
 | `jump.test.ts` · `nextReplyJumpStep`: the root is found; an older reply fetches with **no cap** (`replies` from page 30 still `fetch`); out of pages → `missing`; failed/fetching | Req 7, no cap | `nextReplyJumpStep is not a function` |
-| `useMessages.test.ts` · `historyQuery` maps each of the four params | the wire | not a function |
+| `useMessages.test.ts` · `historyQuery` maps each param: `{ latest: true }` and `undefined` → `{}`, a string, `{around}`, `{newer}` (literals, not the imported `LATEST`) | the wire | not a function |
 | `useMessages.test.ts` · `reachesPresent` (no data, `prevCursor` null, a string, absent key) · `windowAnchor` (no window, `{around}` at the end of `pageParams`, after newer pages) | detached and anchor | not a function |
+| `useMessages.test.ts` · `pinToPresent`: a first page with `prevCursor: null` under `{ newer: 'x' }` → `pageParams[0]` equals `{ latest: true }`, the other params and pages untouched; under `{ around: 'a' }` the same; a first page with `prevCursor: 'p'` → the same object back; already `{ latest: true }` → the same object back | decision 29b, both sides | not a function |
 | `useMessages.test.ts` · `upsertMessage adds nothing to a window short of the present, still replaces in it, and adds once it reaches it` | decision 16, both sides in one test | assertion: the message is inserted at the head |
-| `useMessages.test.ts` · `starts from the window when given an anchor` (hook; MSW `requests` shows `around=<id>`, no `cursor`) · `fetchPreviousPage asks for cursor=<prevCursor>&direction=newer and prepends` · `hasPreviousPage is false at the present` | the query | assertion: no `around` in the URL; `hasPreviousPage` false |
+| `useMessages.test.ts` · `starts from the window when given an anchor` (hook; MSW `requests` shows `around=<id>`, no `cursor`) · `fetchPreviousPage asks for cursor=<prevCursor>&direction=newer and prepends` | the query | assertion: no `around` in the URL |
+| `useMessages.test.ts` · `hasPreviousPage follows the first page's prevCursor` — a plain latest stub answering `prevCursor: null` → false; a second render whose stub answers `prevCursor: 'p-newer'` → true | the guard and its positive in one test | assertion on the positive: false (no `getPreviousPageParam` yet) |
+| `useMessages.test.ts` · `an anchor given to a list that started at the latest page refetches the latest page` — render without an anchor, settle, rerender with anchor `A`, `refetchHistory`: the request has no `around`, no `cursor`; then `resetQueries` exact: the next request is `around=A` | decision 29a: the anchor never reaches a refetch of attached history; the reset is how a window starts | assertion on the second half: no `around` (the anchor is ignored). The first half is green at red and fails a build whose latest param is `undefined` |
+| `useMessages.test.ts` · `a window that reaches the present stays there across a refetch` — anchor `A` → window with `prevCursor: 'p1'`; `fetchPreviousPage` → newer page with `prevCursor: null`; the stub's latest page now holds 60 messages newer than the window (more than `limit`, as if live); `refetchHistory`: its first request is plain (no `cursor`/`around`/`direction`), then the following requests are `cursor=` older pages; afterwards `hasPreviousPage` false and the newest of the 60 is first in `pages[0]` | finding 1's second case; the refetch reads "as today" | waiting for the `direction=newer` request times out (no window loads at red) |
 | `useMessages.test.ts` · `refetchHistory waits for a newer-page fetch too, and keeps it` (held `direction=newer` page, then `refetchHistory`: no new request until it lands; the newer page is kept, then one refetch) | "a refetch never cancels a page fetch", both directions | assertion: the refetch fires at once and the held page is lost |
+| `readCache.test.ts` · `refetches the list for a receipt past the newest message of a window short of the present, and writes nothing` — seed `pages: [aMessagePage([m(3), m(2)], null, 'p-newer')]`, receipt `m(4)`: list invalidated, count still 3; **then** the same receipt with `prevCursor: null` writes `unreadCount: 0` (the positive) | decision 31 | assertion: the window case writes `unreadCount: 0` |
+| `useChannelSocket.test.tsx` · `a message received while the newer page that reaches the present is in flight is in the list once it lands` — `useChannelSocket` + `useMessages(…, A)`; window `prevCursor: 'p1'`; hold the `direction=newer` response (deferred MSW), `fetchPreviousPage`, `serverEmit('message_received', M)`: not in `pages[0]`; release a page **without** M and `prevCursor: null`: M heads `pages[0]` once. Second test, the other order: release first, then emit: M heads `pages[0]` | decision 30a, both orders | waiting for the `direction=newer` request times out |
 | `actionRules.test.ts` · every existing equality gains `'link'` after reply; `a tombstone offers Copy link and nothing else, even to its admin author` (`['link']`); `a pending message offers nothing` (`[]`, kept) | decision 23 | assertions |
 
 Component tests — all through the real component, real time unless a clock is pinned
@@ -319,7 +342,7 @@ Component tests — all through the real component, real time unless a clock is 
 | `MessageItem.test.tsx` · `:113` order; `Copy link writes the absolute link and says "Link copied" for two seconds` (1999 ms still shown, 1 ms more gone); `a reply's link names its thread`; `a refused copy says "Couldn't copy the link."`; `:135` becomes `a tombstone's "⋯" offers Copy link alone` | Req 2, decision 23 | `Unable to find role "menuitem" name "Copy link"` / no "⋯" on the tombstone |
 | `MessageList.actions.test.tsx:68` · `Grace's delete lands while Ada's menu is open: the menu closes, the tombstone keeps "⋯", focus is on "⋯"` | decision 25 | assertion: no "⋯" on the tombstone |
 | `ThreadPanel.test.tsx:134` · same for a reply in the panel | decision 25 | same |
-| `App.links.test.tsx` · `a signed-out visit to a reply link is remembered with its query` (`RETURN_KEY` = `/c/G?thread=R&message=M`, as `App.settings.test.tsx:253` does) | *Paths*: signed out | **green at red** — a guard on `App.tsx:106`; the wrong build it fails drops `location.search` |
+| `App.links.test.tsx` · `a signed-out visit to a reply link is remembered with its query` (`RETURN_KEY` = `/c/G?thread=R&message=M`, as `App.settings.test.tsx:263` asserts) | *Paths*: signed out | **green at red** — a guard on `App.tsx:106`; the wrong build it fails drops `location.search` |
 
 `MessageList.jump.test.tsx` — rewritten. Server: 30 pages of 2, the stub answering `around=`
 with the two messages either side of the anchor and the anchor (prevCursor set unless it reaches
@@ -329,8 +352,8 @@ helpers (`flush`, `scrolledTo`, `highlighted`, `marks`, `deferred`).
 | Test | Proves | Expected red |
 |---|---|---|
 | `opens a link with one request around the message` — fresh mount, `?message=` on page 25 | Req 5: exactly `[around=<id>]`; centred (`scrollIntoView({block:'center'})`), highlighted, param removed (`replace`) | assertion on requests: `[null, p2…]` paging |
-| `a link to a message already loaded asks for nothing beyond the history` — cached pages contain it | *Paths*: current page | **green at red** (today's behaviour); fails a build that always loads a window |
-| `a message that isn't there opens at the present with the notice` — `around` → 404 `No such message.` | Req 6: then one plain request; `role="status"` "That message isn't here any more."; nothing highlighted; param removed | notice text differs; requests |
+| `a link to a message already loaded asks for nothing beyond the history, and a join-ack refetch after it reads the latest page` — cached pages contain it; after the highlight, `refetchHistory(client, key)` (what the join ack calls): the request after the mount refetch is plain, no `around`, and no Jump to latest | *Paths*: current page; decision 29a | **green at red** (today's behaviour); fails a build that always loads a window, or whose latest page's param is `undefined` while the anchor is held |
+| `a message that isn't there opens at the present with the notice` — `around` → 404 `No such message.`; the following plain request held (deferred) | Req 6: while held, `role="status"` "That message isn't here any more." shows and `queryByRole('alert')` is null (decision 19); released: one plain request, nothing highlighted, param removed | notice text differs; requests |
 | `ends on a failed window load with the list's own error` — 503 | decision 19 | requests (`around` never asked) |
 | `highlights a tombstone` · `fades the highlight after two seconds` (1999/1) | Req 8; timing | requests / no highlight in time |
 | `a second link replaces the first window` — mounted on window A, navigate to B outside it | *Paths*: two links; A's rows gone, B highlighted, requests `[around=A, around=B]` | requests |
@@ -356,6 +379,8 @@ times out.**
 | `an edit and a delete apply inside the window` | *rules meet* — `replaceMessage` |
 | `reads nothing while detached — at its bottom, attending — and reads the newest once the present is in view` | Req 5 / D31: `marks` empty and `readingChannelId` null, then one mark for the newest; the badge is not hidden meanwhile |
 | `sending while detached returns the list to the present` | decision 18 — a sibling calling `useSendMessage(...).mutate`; one plain request, button gone, the confirmed message shown |
+| `a send's ack that lands while the return to the present is fetching still shows the message` — the plain request held; the fake socket acks `send_message` with M (no echo); release a page read before M: M shown. Second test, the other order: page released first, then the ack: M shown | decision 30b (`reapplyAfterFetch` from the send), both orders |
+| `a window that reached the present is still there after a refetch with more than a page of new messages` — scroll to the present; 60 messages through `upsertMessage`; `refetchHistory`: no Jump to latest, the newest shown | decision 29b through the real list |
 
 `ChannelView.link.test.tsx` — new, the real `ChannelView` + `ChannelList` as in
 `ChannelView.thread.test.tsx` (copy its `startServer`/`renderShell` shape).
@@ -384,9 +409,6 @@ Feature: Message links
   Background:
     Given Ada is signed in
 
-  # The one journey a browser is needed for: the clipboard, a fresh page load on the
-  # link, and Messaging's history around the message. Reply links, the not-found
-  # notice and live messages while detached are proven in Vitest and integration.
   Scenario: Ada opens a link to a message sixty messages back
     Given Ada has created a public channel named "general"
     And Ada has sent "the zeppelin lands at dawn" in "general"
@@ -438,8 +460,8 @@ newer = (base.where(Message.id >= anchor.id).order_by(Message.id.asc())
 - [ ] `list_messages`: `around: uuid.UUID | None = None`, `direction: Literal["older", "newer"] =
   "older"`; `_visible_channel` first; `HistoryParamsError` → `ProblemException.validation_error(
   message, errors={field: [message]})`; `NoSuchMessageError` → `not_found("No such message.")`.
-  Same page-wide aggregates as today. Task 1 passes (unit), Task 2 passes (13 tests + 5 parametrized
-  cases); integration 746 or more.
+  Same page-wide aggregates as today. Task 1 passes (unit), Task 2 passes (14 tests + 5 parametrized
+  cases); integration 747 or more.
 - [ ] Leave uncommitted.
 
 ## Task 6: The contract (GREEN)
@@ -452,11 +474,16 @@ newer = (base.where(Message.id >= anchor.id).order_by(Message.id.asc())
 
 - [ ] `lib/api/messaging.ts`: `HistoryPage`, `listMessages(…, extra)`.
 - [ ] `messageLink.ts` to Task 3's interface (`SearchResult` uses it in Task 8).
-- [ ] `useMessages.ts`: the param type and functions; `upsertMessage` returns `cached` unchanged
-  for a new id when `!reachesPresent(cached)`; `refetchHistory` waits when
-  `fetchMeta?.fetchMore?.direction` is either value; `useSendMessage` gets `mutationKey:
-  sendKeys.channel(workspaceId, _channelId)`; delete `loadedPageCount`. Docstring: a window is the
-  same query started elsewhere.
+- [ ] `useMessages.ts`: the param type and functions; `initialPageParam` `LATEST` when no anchor,
+  and the `structuralSharing` line (decision 29 — `replaceEqualDeep` is exported by
+  `@tanstack/react-query`, `build/modern/index.js:2` re-exports query-core); `upsertMessage` returns `cached` unchanged for a new id when
+  `!reachesPresent(cached)`; `refetchHistory` waits when `fetchMeta?.fetchMore?.direction` is
+  either value; `reapplyAfterFetch` moved in from `useChannelSocket.ts`, which now imports it;
+  `useSendMessage` gets `mutationKey: sendKeys.channel(workspaceId, _channelId)`, and its
+  `onSuccess` upserts the confirmed message, then `reapplyAfterFetch` with the same upsert when the
+  key is fetching (decision 30b); delete `loadedPageCount`. Docstring: a window is the same query
+  started elsewhere, and why the latest page has a param of its own.
+- [ ] `readCache.ts`: `applyReadReceipt` writes only when `reachesPresent(cached)` (decision 31).
 - [ ] `jump.ts` / `useMessageJump.ts`: `JumpHistory` becomes `{ messages, windowAnchor, isFetching,
   isError, isSuccess, failure, openWindow(id), returnToPresent() }`; `Jump` becomes `{ jumping,
   highlightedId, missing }`. Target from `linkTargets(params).channel`; `load-window` →
@@ -471,9 +498,10 @@ newer = (base.where(Message.id >= anchor.id).order_by(Message.id.asc())
   present **before** the growth (a ref set in the layout effect). `beingRead` adds `&&
   reachesPresent`. Unmount: `removeQueries` exact when detached. A pending send for this channel
   while detached → `returnToPresent`. The notice reads "That message isn't here any more."
-  (`role="status"`, `data-testid="jump-notice"`).
+  (`role="status"`, `data-testid="jump-notice"`). The error branch is skipped for a 404 from an
+  `around` load: the loading state renders until the reset's page lands (decision 19).
 - [ ] `MessageList.jump.test.tsx`, `MessageList.window.test.tsx`, the `useMessages`/`jump`/
-  `messageLink` tests pass. Leave uncommitted.
+  `messageLink`/`readCache`/`useChannelSocket` tests pass. Leave uncommitted.
 
 ## Task 8: Copy link, reply jumps, search (GREEN)
 
@@ -484,8 +512,10 @@ newer = (base.where(Message.id >= anchor.id).order_by(Message.id.asc())
   `<span role="status" data-testid="link-copied">Link copied</span>`, on reject "Couldn't copy the
   link.", each for `COPY_NOTICE_MS`, a new copy restarting the timer; cleared on unmount.
 - [ ] `useThreadJump({ rootId, replies, hasNextPage, isFetching, isError, isSuccess, loadOlder },
-  scroller) -> { highlightedId }` in `features/threads/` — `loadOlder` is `ThreadPanel`'s, which
-  sets its prepend anchor and calls `fetchNextPage({ cancelRefetch: false })`. It
+  scroller) -> { highlightedId }` in `features/threads/` — `loadOlder` is **extracted** from
+  `ThreadPanel`'s `onScroll` (`ThreadPanel.tsx:118-121`, which calls `thread.fetchNextPage()`
+  inline): a `useCallback` that sets the prepend anchor and calls `fetchNextPage({ cancelRefetch:
+  false })`, used by both `onScroll` and the jump. It
   captures `linkTargets(params).thread` while `?thread=` is this root, at mount and on change;
   runs `nextReplyJumpStep`; `fetch` → `loadOlder()`; `found`
   → `scrollIntoView({ block: 'center' })` and highlight for `HIGHLIGHT_MS`; never touches the URL.
@@ -495,22 +525,24 @@ newer = (base.where(Message.id >= anchor.id).order_by(Message.id.asc())
 
 ## Task 9: The journey's markup check (GREEN)
 
-- [ ] Confirm `message-copy-link`, `link-copied`, `jump-to-latest` are in the markup exactly as
-  `chat_page.py` reads them, and that `data-highlighted` is unchanged. The journey runs in Task 11.
+- [ ] The three testids match `chat_page.py`; `data-highlighted` unchanged. It runs in Task 11.
 
 ## Task 10: The record
 
 - [ ] Doc 02 §3.1 row and §3.1.1/§3.1.3: `around`, `direction`, `prevCursor`, `HistoryResponse`,
-  the 404 order and the 400s (decisions 9–13). `messaging/README.md:85`: `history` too has no
+  the 404 order and the 400s (decisions 9–13).
+- [ ] Conventions §4.1 (`00-platform-conventions.md:104-120`): one line — a list that pages both
+  ways adds `prevCursor` and `?direction=newer` beside `{items, nextCursor}`, as Messaging's
+  history does (doc 02 §3.1.1); no other list has one. `messaging/README.md:85`: `history` too has no
   `deleted_at` clause.
 - [ ] Doc 06 §5.2: the detached window, Jump to latest, no reads while detached, sending returns to
-  the present, leaving drops a window; message actions now include Copy link (tombstones too) and
+  the present, leaving drops a window, an attached list always refetches from the latest page
+  (decision 29), a receipt against a window refetches the count (decision 31); message actions now include Copy link (tombstones too) and
   the live-delete focus rule (decision 25). §5.4: links reach any age; the 10-page cap and "too far
   back" go; reply links.
 - [ ] Register: **D53** in the Messaging table, 🟢, *assumed* rows named; D47's row: "Copy link
   added (gh-19)".
-- [ ] ADR with the `adr-writer` skill: links as a contract; windows as one query started from an
-  anchor.
+- [ ] ADR (`adr-writer` skill): links as a contract; windows as one query started from an anchor.
 - [ ] Sweep: `grep -rn "JUMP_PAGE_CAP\|too far back\|10 loaded pages\|loadedPageCount" src docs/design
   tests` finds nothing but history; `docs/issues/002.md` is history and stays.
 
@@ -520,12 +552,11 @@ newer = (base.where(Message.id >= anchor.id).order_by(Message.id.asc())
   integration because Messaging's Python and SQL change; e2e whole, because a journey is added and
   the "⋯" menu, the message list and the search jump that other journeys drive all change. Counts at
   or above the baseline.
-- [ ] `python3 .claude/hooks/checks/conventions.py $(git diff --name-only HEAD)` and
-  `.claude/hooks/security.sh`.
+- [ ] `python3 .claude/hooks/checks/conventions.py $(git diff --name-only HEAD)`; `.claude/hooks/security.sh`.
 - [ ] **First real run**, `docker compose up -d --build`: 600 messages through the API, open a link to
   the first; a reply link; a made-up id; Copy link at phone width; Back after a jump. Fix what it
   finds with a test, and record it below.
-- [ ] If `main` moved, merge it and rerun the above. Fill in *Found while building*.
+- [ ] If `main` moved, merge it and rerun. Fill in *Found while building*.
 
 ## Found while building
 
@@ -534,9 +565,7 @@ found, each with the test that now pins it down. Empty until then.*
 
 ## Not in this plan
 
-- Links carrying the workspace, unfurling, links to designs or attachments (issue's *Not in this
-  issue*).
-- A count on Jump to latest; filling a short window side (decisions 9, 24).
+- The issue's *Not in this issue*; a count on Jump to latest; filling a short side (decisions 9, 24).
 
 ## Left for the human
 
@@ -544,18 +573,27 @@ found, each with the test that now pins it down. Empty until then.*
 
 ## Self-review
 
-- **Issue coverage:** Req 1 → Tasks 3, 7, 8 (`messageLink.test.ts`); Req 2 → 3, 8 (`MessageItem`,
-  `MessageActions`, `actionRules`); Req 3 → 1, 2, 5; Req 4 → 2, 5, 3 (`useMessages` newer);
-  Req 5 → 3, 7 (`MessageList.jump`, `.window`); Req 6 → 3 (`not there` notice, `ChannelView.link`
-  guard), 2 (404s); Req 7 → 3 (`ChannelView.link`), 8; Req 8 → 2 (tombstone anchor), 3 (highlights
-  a tombstone); Req 9 → 3 (`upsertMessage` rule, `.window` live/reads). *Rules meet*: detached +
-  live, edit/delete, read marker → `.window`; search link → Task 8 (href unchanged); thread+message
-  params → decision 21 tests, closing keeps `message` already tested in `ChannelView.thread.test.tsx:218`.
-  *Paths*: months ago → `.jump` (page 25); current page → `.jump` guard; signed out →
-  `App.links`; another workspace → Task 2; two links → `.jump`; Back → `.jump` remount; mobile →
-  not new (see *What no test covers*). *Tests* section's list: all present.
-- **Names:** `prevCursor`/`prev_cursor`, `HistoryResponse`, `jump-to-latest`, `message-copy-link`,
-  `link-copied`, "That message isn't here any more." — identical in every task.
-- **Known ripple:** existing tests broken by the change are all RED (Task 2's `test_pagination.py`,
-  Task 3's `actionRules`, `MessageActions`, `MessageItem`, `MessageList.actions`, `ThreadPanel`,
-  `MessageList.jump`, `useMessages`'s `loadedPageCount`, and the two BDD steps moved).
+- **Coverage:** Req 1 → `messageLink.test.ts`; Req 2 → `MessageItem`/`MessageActions`/
+  `actionRules`; Req 3–4 → Tasks 1–2; Req 5 → `.jump`, `.window`; Req 6 → `.jump` notice,
+  `ChannelView.link` guard, Task 2's 404s; Req 7 → `ChannelView.link`; Req 8 → Task 2 tombstone,
+  `.jump`; Req 9 → `upsertMessage` rule, `.window`. *Rules meet* → `.window`, Task 8, decision 21;
+  closing keeps `message` (`ChannelView.thread.test.tsx:218`). *Paths*: `.jump` (months ago,
+  current page, two links, Back), `App.links`, Task 2 (other workspace), mobile not new.
+- **Names** (`prevCursor`, `HistoryResponse`, `LATEST`, the three testids, the notice) identical in
+  every task. **Ripple:** every existing test the change breaks is RED; seeds with
+  `pageParams: [undefined]` keep working (decision 14). **Readers** of the history cache: decision 31.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed** — decision 29: `LATEST` param, and `pinToPresent` in `structuralSharing`; decision 15
+   corrected. Tests: `pinToPresent`, the two refetch hook tests, `.jump` current page + join-ack
+   refetch, `.window` refetch after 60 messages.
+2. **Fixed** — decision 30: (a) holds via `applyAndReapply`; (b) now re-applies through
+   `reapplyAfterFetch`, moved into `useMessages.ts`. Both orders tested (`useChannelSocket`, `.window`).
+3. **Fixed** — decision 31; `readCache.ts` and its test, with the positive.
+4. **Fixed** — `wait`/`found` marked green at red; `hasPreviousPage` test carries its positive.
+5. **Fixed** — decision 19, Task 7; the not-found test asserts no `alert` while held.
+6. **Fixed** — Task 10, Conventions §4.1. 7. **Fixed** — decision 11, empty-older-page test.
+8. **Fixed** — Task 8 extracts `loadOlder`; `App.settings.test.tsx:263`.
