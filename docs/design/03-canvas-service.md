@@ -208,7 +208,9 @@ As built (gh-16; D10, D11):
    — folds the rows it read with `pycrdt` into `document_state` (`yjs_state`, `state_vector`,
    `update_seq += n`), deletes exactly those `seq`s, and sets `documents.updated_at =
    clock_timestamp()`, which is what moves a design up the Designs list. An update appended
-   during a fold stays for the next. A fold that raises after the append committed gives the
+   during a fold stays for the next. A state read takes the log first and the snapshot second,
+   so a fold committing between the two reads loses nothing (a row seen in both applies twice,
+   which Yjs ignores). A fold that raises after the append committed gives the
    sender a 500 ack for a stored update; the SPA acts only on 413.
 5. Join: authorize → enter `doc:`/`presence:` → fold if the log has rows → read state → emit
    `sync_step1` to this connection → return the ack. The ack is the handler's return value, so
@@ -232,7 +234,8 @@ observability per Conventions. Metrics: `canvas_updates_relayed_total`,
 
 ## 8. Non-Functional & Limits
 - Update relay p99 < 500 ms.
-- Max document size cap (`CANVAS_MAX_DOC_BYTES`) enforced on snapshot.
+- Max document size cap (`CANVAS_MAX_DOC_BYTES`) enforced on snapshot — not built yet (out of
+  scope for gh-16; no fold checks it).
 - Awareness is best-effort and lossy by design; updates are not.
 - **Append, commit, relay, then ack** (built, gh-16): an update is acknowledged only after its
   row has committed, so an ack means durable. Peers see it after the commit too, never before.

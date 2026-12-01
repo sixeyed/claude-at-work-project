@@ -1,3 +1,11 @@
+# Green — gh-16, round 2
+
+## Review responses
+- **Send-back 4 / finding 1 (major):** fixed. `canvas/updates.py` `load_state` now reads the log before the snapshot, with a docstring saying why; doc 03 §5 item 4 records it. The new `test_a_state_read_across_a_concurrent_fold_keeps_every_update` passes; canvas integration 52 passed.
+- **Finding 2 (minor):** fixed — doc 03 §8 marks the `CANVAS_MAX_DOC_BYTES` cap as not built (out of scope).
+- **Finding 3 (minor):** recorded as a departure: the moved helpers are not re-exported from `shared/__init__.py`; every caller imports `shared.realtime`. Left for a later stage.
+- Rerun after the change: `scripts/test.sh lint unit integration` → passed (integration **685**); `scripts/test.sh e2e` → passed. Vitest and the frontend were not touched.
+
 # Green — gh-16, round 1
 
 The build is complete: Canvas's `/canvas` Socket.IO namespace, the append log and `pycrdt` fold, the chart/Compose changes, the SPA's provider, shape operations and editor, and the record. Everything is green. The five tests I sent back (`reviews/code-writer-sendback-3.md`) were fixed by the test pair; no production code changed, and they pass against the build as it stood.

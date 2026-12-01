@@ -53,9 +53,15 @@ async def log_size(session: AsyncSession, document_id: uuid.UUID) -> int:
 async def load_state(
     session: AsyncSession, document_id: uuid.UUID
 ) -> tuple[bytes | None, list[bytes]]:
-    """The snapshot (or `None`) and the log on top of it, in `seq` order."""
-    state = await _snapshot(session, document_id)
+    """The snapshot (or `None`) and the log on top of it, in `seq` order.
+
+    The log is read first, on purpose. These are two READ COMMITTED statements, and a
+    fold on another pod can commit between them. Log first, a fold that lands in the gap
+    has already put its rows into the snapshot read next; a row seen in both is applied
+    twice, which Yjs ignores. Snapshot first, the fold's rows would be in neither.
+    """
     log = await _log(session, document_id)
+    state = await _snapshot(session, document_id)
     return state, [row.update for row in log]
 
 
