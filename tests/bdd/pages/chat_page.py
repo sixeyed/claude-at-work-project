@@ -301,7 +301,7 @@ class ChatPage:
         )
         return _holds(lambda: expect(cursor.first).to_be_visible())
 
-    def _chip(self, label: str, name: str) -> Locator:
+    def _selection_chip(self, label: str, name: str) -> Locator:
         """The chip for `name` on the row labelled `label`, found by the row's shape id."""
         shape_id = self._layer_row(label).first.get_attribute("data-shape-id")
         return self.page.locator(
@@ -309,7 +309,7 @@ class ChatPage:
         )
 
     def has_selection_chip(self, label: str, name: str) -> bool:
-        return _holds(lambda: expect(self._chip(label, name).first).to_be_visible())
+        return _holds(lambda: expect(self._selection_chip(label, name).first).to_be_visible())
 
     def _avatar(self, name: str) -> Locator:
         return self.page.get_by_test_id("design-presence").locator(
@@ -328,7 +328,7 @@ class ChatPage:
         return _holds(
             lambda: (
                 expect(self._avatar(name)).to_have_count(0),
-                expect(self._chip(label, name)).to_have_count(0),
+                expect(self._selection_chip(label, name)).to_have_count(0),
             )
         )
 

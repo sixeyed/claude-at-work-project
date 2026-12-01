@@ -66,6 +66,13 @@ Testids the page objects need, from the plan: `remote-cursor` (exact name text),
 2. **Fixed.** The seven-person test awaits the named item `Person p2` (directory loaded) before `2 more` and the name list. Red unchanged (load failure: `./PresenceBar` missing).
 3. **Left for a later stage** (minor): cursor colour is not pinned; the plan leaves the cursor DOM open. Code-reviewer to check it uses `colourFor(userId)`.
 
+## Review responses (round 3, to code-writer-sendback-3)
+**Fixed.** `ChatPage._chip` was defined twice (selection chip at :304, reaction chip at :657), so the later one
+won and `has_selection_chip` / `lacks_presence_of` looked for a reaction chip. Renamed the new method to
+`_selection_chip` and its two callers; the reaction `_chip` and its callers are untouched. `pytest tests/bdd
+--collect-only -q` still collects 31 tests. The journey can't run here; the code-writer's patched run passed
+with these same three renames, so the code-writer reruns `scripts/test.sh e2e`.
+
 ## For the code-writer
 - **Initial send.** The tests assume `setJoined(true)` sends the state once, and do not assume it opens a throttle window (the throttle tests wait 100 ms after it before timing moves).
 - **`selectedAt`** is a counter shared across connections, starting at 1 for the first change; 0 means "never selected". `firstSeen` must be strictly increasing per new connection even when `Date` does not move.
