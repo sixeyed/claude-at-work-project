@@ -22,13 +22,20 @@ import { afterAll, afterEach, vi } from 'vitest'
 
 import { useChatStore } from '../stores/chat'
 import { resetRequests, server } from './api'
+import { resetStage } from './canvasStage'
 import { resetPageAttention } from './page'
 import { resetSockets } from './socket'
 import { installViewport } from './viewport'
 
 vi.mock('../lib/realtime/socket', async () => {
-  const { fakeConnect } = await import('./socket')
-  return { connect: fakeConnect }
+  const { fakeConnect, fakeConnectCanvas } = await import('./socket')
+  return { connect: fakeConnect, connectCanvas: fakeConnectCanvas }
+})
+
+// Konva has no place in jsdom: the editor's stage is a stub that records its props.
+vi.mock('../features/canvas/CanvasStage', async () => {
+  const { CanvasStage } = await import('./canvasStage')
+  return { CanvasStage }
 })
 
 server.listen({ onUnhandledRequest: 'error' })
@@ -45,6 +52,7 @@ afterEach(() => {
   server.resetHandlers()
   resetRequests()
   resetSockets()
+  resetStage()
   resetPageAttention()
   useChatStore.setState(initialChat, true)
 })

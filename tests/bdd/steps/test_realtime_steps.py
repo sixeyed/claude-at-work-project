@@ -24,7 +24,7 @@ Messaging's `test_realtime.py` and `test_realtime_writes.py`, and the Vitest
 from __future__ import annotations
 
 import pytest
-from pytest_bdd import parsers, scenarios, then, when
+from pytest_bdd import parsers, scenarios, then
 
 from bdd.pages.chat_page import ChatPage
 
@@ -41,14 +41,8 @@ scenarios("../features/realtime.feature")
 # --- when -----------------------------------------------------------------
 
 
-@when("Grace's network drops")
-def graces_network_drops(grace: ChatPage) -> None:
-    grace.go_offline()
-
-
-@when("Grace's network comes back")
-def graces_network_returns(grace: ChatPage) -> None:
-    grace.go_online()
+# `Grace's network drops` and `comes back` live in `steps/conftest.py`: canvas.feature
+# uses both.
 
 
 # --- then -----------------------------------------------------------------

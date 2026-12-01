@@ -10,7 +10,7 @@ No selectors. A step says what a person did; `pages/chat_page.py` knows what to 
 from __future__ import annotations
 
 import pytest
-from pytest_bdd import parsers, scenarios, then, when
+from pytest_bdd import parsers, scenarios, then
 
 from bdd.pages.chat_page import ChatPage
 
@@ -22,21 +22,8 @@ scenarios("../features/designs.feature")
 # --- when -----------------------------------------------------------------
 
 
-@when("Ada creates a new design")
-def ada_creates_a_design(ada: ChatPage) -> None:
-    ada.create_design()
-
-
-@when(parsers.parse('Ada renames the design to "{name}"'))
-def ada_renames_the_design(ada: ChatPage, name: str) -> None:
-    ada.rename_design(name)
-
-
-@when(parsers.parse('Grace opens "{name}" from her Designs page'))
-def grace_opens_from_her_designs(grace: ChatPage, name: str) -> None:
-    """Grace loads the app fresh, so everything she reads on the way is the server's."""
-    grace.open()
-    grace.open_design_from_list(name)
+# `Ada creates a new design`, `Ada renames the design to "…"` and `{who} opens "…" from
+# her Designs page` live in `steps/conftest.py`: canvas.feature uses all three.
 
 
 # --- then -----------------------------------------------------------------

@@ -22,6 +22,7 @@ APP_CHART = REPO / "charts" / "collabhub"
 INGRESS = "templates/ingress.yaml"
 MIGRATE_JOB = "templates/canvas/migrate-job.yaml"
 CONFIGMAP = "templates/canvas/configmap.yaml"
+DEPLOYMENT = "templates/canvas/deployment.yaml"
 
 
 @pytest.fixture(scope="module")
@@ -76,9 +77,46 @@ def test_the_ingress_routes_documents_to_canvas(helm: str, tmp_path: Path) -> No
         "name": "collabhub-canvas",
         "port": {"name": "http"},
     }
-    # The route is REST only, and an internal route is never public.
+    # An internal route is never public.
     assert not [p["path"] for p in paths if p["path"].startswith("/api/v1/internal")]
-    assert not [p["path"] for p in paths if p["path"].startswith("/canvas")]
+
+
+def test_the_ingress_routes_the_canvas_socket(helm: str, tmp_path: Path) -> None:
+    """Issue Req 15: `/socket.io` is Messaging's on the one origin, so Canvas's own path."""
+    (ingress,) = _documents(_render(helm, tmp_path, INGRESS))
+    paths = _paths(ingress)
+
+    socket = [p for p in paths if p["path"] == "/canvas/socket.io"]
+    assert len(socket) == 1
+    assert socket[0]["pathType"] == "Prefix"
+    assert socket[0]["backend"]["service"]["name"] == "collabhub-canvas"
+    # The default path is still Messaging's, and nothing else of Canvas's is public.
+    (default,) = [p for p in paths if p["path"] == "/socket.io"]
+    assert default["backend"]["service"]["name"] == "collabhub-messaging"
+    assert [p["path"] for p in paths if p["path"].startswith("/canvas")] == ["/canvas/socket.io"]
+
+
+def test_k3d_runs_two_canvas_pods(helm: str, tmp_path: Path) -> None:
+    """So real-time delivery crosses pods, as Messaging's does."""
+    (deployment,) = _documents(_render(helm, tmp_path, DEPLOYMENT))
+
+    assert deployment["spec"]["replicas"] == 2
+
+
+def test_the_canvas_ping_is_configured(helm: str, tmp_path: Path) -> None:
+    (configmap,) = _documents(_render(helm, tmp_path, CONFIGMAP))
+
+    assert configmap["data"]["CANVAS_SOCKET_PING_INTERVAL_SECONDS"] == "25"
+    assert configmap["data"]["CANVAS_SOCKET_PING_TIMEOUT_SECONDS"] == "20"
+    assert "CANVAS_SNAPSHOT_INTERVAL_SECONDS" not in configmap["data"]
+
+
+def test_the_canvas_socket_checks_the_configured_origin(helm: str, tmp_path: Path) -> None:
+    """Traefik reports `X-Forwarded-Proto: http`/`ws` behind https (Conventions §6), so an
+    empty list makes engine.io refuse the browser's `https://` origin — as Messaging's does."""
+    (configmap,) = _documents(_render(helm, tmp_path, CONFIGMAP))
+
+    assert configmap["data"]["CORS_ALLOWED_ORIGINS"] == '["http://a.localhost"]'
 
 
 def test_canvas_migrates_in_a_pre_install_hook(helm: str, tmp_path: Path) -> None:

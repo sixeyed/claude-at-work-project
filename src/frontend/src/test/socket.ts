@@ -149,6 +149,29 @@ export function openedSockets(): readonly FakeSocket[] {
   return opened
 }
 
+// The canvas socket is a different connection (path `/canvas/socket.io`, namespace
+// `/canvas`), kept apart so `latestSocket()` stays Messaging's in `App` tests.
+const openedCanvas: FakeSocket[] = []
+
+/** What `connectCanvas()` is mocked to: a fresh fake per call, remembered in order. */
+export function fakeConnectCanvas(accessToken: string): Socket {
+  const fake = new FakeSocket(accessToken)
+  openedCanvas.push(fake)
+  return asSocket(fake)
+}
+
+/** The socket `connectCanvas()` most recently returned. */
+export function latestCanvasSocket(): FakeSocket {
+  const fake = openedCanvas.at(-1)
+  if (!fake) throw new Error('connectCanvas() has not been called')
+  return fake
+}
+
+export function openedCanvasSockets(): readonly FakeSocket[] {
+  return openedCanvas
+}
+
 export function resetSockets(): void {
   opened.length = 0
+  openedCanvas.length = 0
 }
