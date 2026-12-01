@@ -7,3 +7,13 @@ The plan records 24 decisions of its own, 11 of them marked assumed. The weighti
 - the design-visibility rule it calls D48 is D49;
 - the Konva assumption isn't needed, because the editor's own pan and zoom state places the cursors.
 02 plan-reviewer changes_requested [5.8m 69 turns $2.75 · opus · default · 1 refused]: changes_requested: 0 critical, 3 major, 5 minor. The one that matters most: the installed Konva fires no stage mousemove or mouseleave during a drag or a transform, so a person dragging a shape freezes for everyone else, and no planned test can see it. The other two majors: nothing tests that re-sends arriving before the joiner's join ack are kept (the 2 s late-join path), and the plan silently lets 15 s heartbeats flip the outline colour on a shape two people have selected.
+03 plan-writer done [3.3m 56 turns $1.62 · opus · default]: I reworked the gh-17 plan in place and answered all 8 findings from round 1 in a new Review responses section. The plan still delivers presence in a design: Canvas stamps and relays `awareness_update`, and sends `peer_joined` and `peer_left`, storing nothing; the app shows named cursors, outlines, initials chips and a header strip. It recommends BDD for one journey, because this is a new feature people see across two browsers; every rule under it is tested lower down.
+
+What changed:
+- **Cursor during a drag (finding 1):** the cursor now comes from pointer events on the editor's wrapper div, not from Konva's stage. Konva stops firing its own stage events while a shape is dragged, but the browser's events still pass through (Stage.js:303-311, 350, 425-428).
+- **Late join (finding 2):** incoming presence events are never held back until the join is acknowledged; two new tests cover this.
+- **Two people on one shape (finding 3):** the outline goes to whoever last *changed* their selection, so the 15 s heartbeat no longer flips it.
+- **Heartbeat (finding 4):** it runs on a fixed 15 s interval from the join, and other sends don't reset it.
+- **Smaller fixes:** `peer_left` now skips the leaver's own connection; the verification task no longer runs commands that code-writer stage can't run; there is a note on re-render cost; the doc reference is now doc 06 §8.
+
+10 decision rows are now marked assumed (2 of them new). The plan runs about 625 lines, a little over the 600 limit, because of the Review responses section.

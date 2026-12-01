@@ -65,11 +65,13 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 24 | The header — **assumed** in part | You first, labelled "{name} (you)", always — even alone. Others in order of their earliest **live** connection's first sighting. At most 5 people including you; the rest as `+N`, labelled "{N} more" | The issue says "you first … up to 5". Counting you inside the 5 is the reading that keeps the strip's width fixed |
 | 25 | Your own other tab — **assumed** | Drawn as a cursor (it is another connection); in the header you appear once | Req 12 draws a person's two tabs to others; "your own cursor" is this connection's, which the server never echoes anyway |
 | 26 | When this client goes offline — **assumed** | On the socket's `disconnect` every peer is cleared at once and the heartbeat stops; on the next join ack the state is sent and the heartbeat restarts | Stale cursors for 30 s from a client that cannot hear anyone would be wrong. Keeping them until the timeout instead is one listener |
-| 27 | Pointer leaving, and touch — **assumed** | `mouseleave` and `touchend` on the stage send `cursor: null` **at once**, and drop any trailing position still waiting (else the trailing send would bring the cursor back); `mousemove`/`touchmove` feed the throttle in every tool | The issue says only "sends `cursor: null`" |
-| 28 | When the joiner sends | Once its join is acknowledged (`joinedDocumentId` set): its current state at once, then every 15 s. Nothing is sent before — the server would drop it | "While joined" read as "after the ack", the same moment the provider starts sending edits |
+| 27 | Where the pointer is heard — **assumed** for touch and leaving | React `onPointerMove` / `onPointerLeave` on the editor's canvas wrapper — the `relative` div around `CanvasStage`, which becomes `<div role="group" aria-label="Canvas">` — **not** Konva's stage events. The point is `toCanvasPoint(view, {x: clientX − rect.left, y: clientY − rect.top})` (`view.ts:30`) with `rect = currentTarget.getBoundingClientRect()`; the stage div fills the wrapper (`CanvasStage.tsx:176`, `absolute inset-0`). `pointerleave` sends `cursor: null` **at once** and drops any trailing position still waiting (else the trailing send would bring the cursor back). Pointer events are mouse and touch alike, and a touch ends in `pointerleave` | Konva fires no stage `mousemove`/`mouseleave` while a shape is dragged or transformed (`konva/lib/Stage.js:350`, `:425-428`; `hitOnDragEnabled: false`, `Global.js:29`), so a stage listener would freeze the cursor of whoever drags. The DOM events still bubble: Konva binds its content div with plain `addEventListener` and never stops propagation (`Stage.js:303-311`). The alternatives — turning on `Konva.hitOnDragEnabled` (global hit-testing on every drag move) or feeding `onDragMove`/transform callbacks too (three paths to keep in step) — cost more. Visible to Vitest, unlike a Konva prop |
+| 28 | When the joiner sends, and the heartbeat's clock — **assumed** for the clock | Once its join is acknowledged (`joinedDocumentId` set): its current state at once, and a **fixed** `setInterval` of 15 s starts then. Other sends (moves, selections, re-sends) do not reset it. `setJoined(false)` or the socket's `disconnect` stops it; the next ack starts a new one. Nothing is sent before the ack — the server would drop it — including the answer to a `peer_joined` heard before it; the ack's own send covers that | "While joined" read as "after the ack", the same moment the provider starts sending edits. "15 s since the last send" would also meet Req 6 with less traffic for a moving pointer; switching is one timer reset in `send()` and one test |
 | 29 | Chips' place | Beside the row's button, never inside it | The row's accessible name and the BDD page object's exact-text match on `layer-row` (`chat_page.py:211-215`) would both break with initials inside |
 | 30 | The relayed event has no `documentId` | As the issue gives it | One socket per open design (`useCanvasDoc.ts:4-9`), so the socket says which design |
 | 31 | The journey's leaving | Grace goes back to her Designs page (→ `leave_document`) | Grace's browser context lives for the whole run (vocabulary §1), so closing it would break every later scenario. The disconnect path is Task 2's |
+| 32 | What the joiner hears before its ack | **Incoming presence is never gated on `joined`.** `awareness_update`, `peer_joined` and `peer_left` reach the store from the moment the client is bound to the socket; only *sending* waits for the ack (decision 28) | `peer_joined` goes out before the fold and `sync_step1` (decision 16), and the ack is the handler's return after both (`realtime.py:179-189`), so on any design with a log the peers' re-sends land **before** the joiner's ack. Gating them would show idle peers only at their next heartbeat, up to 15 s — against the *Paths* row "within 2 s" |
+| 33 | "Whichever selection arrived last" against the heartbeat (Req 10, Req 6) — **assumed** | The outline goes to the person whose selection **changed** last. Each peer carries `selectedAt`, taken from a counter when an event's selection differs from that connection's previous one (as an ordered list), or when a connection is first heard with a non-empty one. A heartbeat or a re-send repeating the same selection, or a move, leaves it | "Latest message" would swap the outline's colour every few seconds as two people's heartbeats land, with nobody doing anything. Switching to it is one line in `heard` and one test |
 
 Nothing here touches a 🔴 entry. The nearest are **D12** (canvas search) and **D19** (export
 rendering): both read the document, and presence never enters it. **D20** (mobile) is untouched —
@@ -105,7 +107,9 @@ directory. Write the journey first; every rule under it goes down the pyramid.
 **What no test covers:** the Konva outline's pixels (the stage is a stub in Vitest — plan gh-16
 decision 28 — and the journey does not read canvas pixels; only the `remoteOutlines` prop is
 proven); a real pod crash (the client timeout is proven with fake time, the server sends nothing
-by construction); 60 fps with many cursors (doc 06 §11 is a target, not a test).
+by construction); 60 fps with many cursors (doc 06 §8 is a target, not a test); a pointer during
+a real Konva drag (Vitest proves the DOM wrapper hears it; that Konva lets it bubble is read from
+its source — decision 27).
 
 **Baseline**, from `docs/test-report.md` at `3d376bd2958c-dirty`: unit 2391 passed (pytest and
 Vitest together), integration 685, end-to-end 30. Expected counts are "N or more".
@@ -116,7 +120,7 @@ Vitest together), integration 685, end-to-end 30. Expected counts are "N or more
   connection (CH001's spirit on a socket). A design the connection has not joined is dropped,
   never a 404 — there is no ack to carry one.
 - **No store.** No Postgres write, no R1 key, no in-process dict of presence on the server.
-- Every emit names `namespace=NAMESPACE`; every relay is `room=presence_room(id), skip_sid=sid`.
+- Every emit names `namespace=NAMESPACE`; every presence emit is `room=presence_room(id), skip_sid=sid`.
 - No new environment variable: `CANVAS_AWARENESS_TIMEOUT_SECONDS` is already in `.env.example:282`,
   `settings.py:37` and `charts/collabhub/values.yaml:159` (checked). No chart or Ingress change: the
   socket path is already routed (D50). No migration. No OpenAPI change, so no regeneration.
@@ -140,7 +144,7 @@ Vitest together), integration 685, end-to-end 30. Expected counts are "N or more
 | `canvas/canvas/rules.py` · `settings.py` | modify | `presence_room` docstring ("will go"); the timeout's comment | 5 |
 | `features/presence/presence.ts` · `presenceStore.ts` · `awarenessClient.ts` · `useAwareness.ts` | create | rules, store, socket client, hook | 6 |
 | `features/presence/RemoteCursors.tsx` · `PresenceBar.tsx` | create | the overlay; the header strip | 7 |
-| `features/canvas/stageProps.ts` · `CanvasStage.tsx` | modify | `onPointer`, `remoteOutlines` | 7 |
+| `features/canvas/stageProps.ts` · `CanvasStage.tsx` | modify | `remoteOutlines` | 7 |
 | `features/canvas/DesignEditor.tsx` · `LayersPanel.tsx` · `useCanvasDoc.ts` | modify | wiring; chips; return `socket` | 7 |
 | `features/canvas/DesignView.tsx` · `App.tsx` | modify | the store, the header, `userId` | 7 |
 | `docs/design/03-canvas-service.md` · `06-frontend-spa.md` · `07-open-decisions-register.md` · `docs/adr/…-presence-is-server-stamped-json.md` · `docs/plans/ch06/gherkin/00-scenario-vocabulary.md` | modify ×4 · create | the record | 8 |
@@ -166,8 +170,6 @@ the new required `userId` — Task 3.
 | GREEN — Canvas | 5 | code-writer | Tasks 1–2 pass |
 | GREEN — SPA | 6–7 | code-writer | Task 3 passes, `tsc` clean |
 | Finish | 8–9 | code-writer | the record, then verification; the journey's first run |
-
-One red phase: the SPA's tests type against interfaces this plan pins, not a generated contract.
 
 ---
 
@@ -211,8 +213,9 @@ Expected red, every test: collection error `ModuleNotFoundError: No module named
 client → server  awareness_update(documentId: str, {cursor: {x, y} | null, selection: str[]})   no ack
 server → client  awareness_update {userId, connectionId, cursor, selection}   to presence:{id}, skip sender
 server → client  peer_joined      {userId, connectionId}   to presence:{id}, skip joiner; after rooms entered
-server → client  peer_left        {userId, connectionId}   to presence:{id}; on leave_document if it was in
-                                                           the room, on disconnect for each presence: room
+server → client  peer_left        {userId, connectionId}   to presence:{id}, skip leaver; on leave_document
+                                                           if it was in the room, on disconnect for each
+                                                           presence: room
 ```
 
 **`YClient` change** (conftest, keeping every `test_sync.py` test green before and after Task 5):
@@ -261,11 +264,11 @@ export const HEADER_LIMIT = 5
 export function colourFor(userId: string): string
 export function initials(name: string): string
 export interface Peer { connectionId: string; userId: string; cursor: Point | null;
-  selection: readonly string[]; firstSeen: number; arrived: number }
+  selection: readonly string[]; firstSeen: number; selectedAt: number }   // decision 33
 export function headerPeople(selfId: string, peers: readonly Peer[]):
   { shown: string[] /* userIds, you first */; overflow: number }
 export function selectionsByShape(peers: readonly Peer[], shapeIds: ReadonlySet<string>):
-  Map<string, { people: string[] /* distinct userIds */; outlineBy: string /* userId, latest arrival */ }>
+  Map<string, { people: string[] /* distinct userIds */; outlineBy: string /* userId, largest selectedAt */ }>
 export function isRelayedAwareness(v: unknown): v is { userId: string; connectionId: string;
   cursor: Point | null; selection: string[] }
 export function isPeerEvent(v: unknown): v is { userId: string; connectionId: string }
@@ -276,7 +279,8 @@ export class PresenceStore {
   constructor(timeoutMs?: number)                      // default AWARENESS_TIMEOUT_MS
   subscribe: (listener: () => void) => () => void      // arrow fields: passed unbound to
   getSnapshot: () => readonly Peer[]                   // useSyncExternalStore; same array until a change
-  heard(event: RelayedAwareness): void                 // upsert; arrived = next counter; re-arm timeout
+  heard(event: RelayedAwareness): void                 // upsert; re-arm timeout; selectedAt = next
+                                                       // counter only if the selection changed (dec. 33)
   joined(event: PeerEvent): void                       // add (cursor null, selection []) if absent; re-arm
   left(connectionId: string): void
   clear(): void                                        // every peer and timer
@@ -295,17 +299,22 @@ export class AwarenessClient {
 ```
 Sends `socket.emit('awareness_update', documentId, { cursor, selection })` — never an ack
 function. Listens to `awareness_update` → `store.heard` (guarded), `peer_joined` →
-`store.joined` + send now, `peer_left` → `store.left`, `disconnect` → `store.clear()` + stop.
+`store.joined` + send now (if joined), `peer_left` → `store.left`, `disconnect` → `store.clear()` +
+stop. The listeners go on in the constructor and **never check `joined`** (decision 32); only
+sending does.
 `useAwareness(socket: Socket | null, documentId: string, joined: boolean, store: PresenceStore):
 { moveCursor, select }` — stable functions; one client per `(socket, documentId, store)`.
 
-`CanvasStageProps` gains `onPointer(point: Point | null): void` and `remoteOutlines: readonly
-{ shapeId: string; colour: string }[]`. `LayersPanel` gains `chips?: ReadonlyMap<string, readonly
+`CanvasStageProps` gains `remoteOutlines: readonly { shapeId: string; colour: string }[]` — and
+**no** pointer prop: the pointer is heard on the editor's DOM wrapper (decision 27). `LayersPanel` gains `chips?: ReadonlyMap<string, readonly
 { userId: string; name: string; colour: string }[]>`. `DesignEditor` gains `workspaceId?: string |
 null` and `presence?: PresenceStore`. `DesignView` gains `userId: string`. `useCanvasDoc` also
 returns `socket: Socket | null`.
 
 **Markup** (what both suites query):
+- The canvas wrapper: the existing `relative` div around `CanvasStage` gains `role="group"
+  aria-label="Canvas"`, `onPointerMove` and `onPointerLeave`. (Every existing `group` query names
+  "Fill", so nothing else matches it.)
 - Header: `<ul aria-label="People here" data-testid="design-presence">`, each person
   `<li aria-label="{name}" title="{name}" data-testid="presence-avatar" data-user-id>` with the
   initials as text and the colour as background; yours `aria-label="{name} (you)"`; overflow
@@ -324,13 +333,17 @@ than one colour (a constant fails); no entry is in `PALETTE`; there are 12 disti
 name by code point. `headerPeople`: you first even with no peers; two connections of one person →
 one entry; others by earliest live `firstSeen`, given out of order in the array; 5 people → no
 overflow, 6 → 5 and 1, 7 → 5 and 2 (both sides of the cut); your own other tab doesn't add you
-twice. `selectionsByShape`: two people on one shape → both, `outlineBy` the larger `arrived`
-(tested both ways round); one person's two tabs on one shape → one person; an id not in
+twice. `selectionsByShape`: two people on one shape → both, `outlineBy` the larger `selectedAt`
+(tested both ways round, with the array order opposite to the `selectedAt` order so array order
+can't pass it); one person's two tabs on one shape → one person; an id not in
 `shapeIds` absent. Guards: a relayed event missing `connectionId`, a cursor with a string `x`,
 a non-array selection → false; a valid one → true.
 
 **`presenceStore.test.ts`** (red: module not found): `heard` adds, a second `heard` from the same
-connection replaces cursor and selection and keeps `firstSeen`; `joined` adds a peer with no
+connection replaces cursor and selection and keeps `firstSeen`; **`selectedAt`** (decision 33):
+a first `heard` with `['a']` sets it; a second `heard` with `['a']` and a different cursor keeps
+it; `['a', 'b']` then `['b', 'a']` advances it (order counts); `['a']` then `[]` advances it; a
+first `heard` with `[]` and a `joined` peer leave it at 0; `joined` adds a peer with no
 cursor and does not wipe one already heard; `left` removes only that connection;
 **timeout** — heard at t, still there at t + 29 999, gone at t + 30 000; heard again at t + 20 000
 moves the deadline (there at t + 49 999, gone at t + 50 000); `joined` arms it too;
@@ -348,7 +361,14 @@ afterwards (advance 60 s, listener not called).
 - *Before joined:* moves and a selection before `setJoined(true)` send nothing; `setJoined(true)`
   sends the latest state once.
 - *Heartbeat:* joined at 0 → one send; none at 14 999; one at 15 000 and at 30 000 with the same
-  state; `setJoined(false)` → none at 45 000.
+  state; `setJoined(false)` → none at 45 000. *Fixed clock* (decision 28): joined at 0, a move at
+  10 000 (sent at once) → the heartbeat still lands at 15 000, not 25 000 — fails a build that
+  restarts the timer on every send. `setJoined(true)` again at 50 000 → sends at once, next at
+  65 000 and not at 60 000 (a new interval, not the old one resumed).
+- *Heard before the ack* (decision 32): not joined, `awareness_update` from Grace and a
+  `peer_joined` from Alan arrive → the store has both and **nothing is sent**; `setJoined(true)` →
+  both still there and exactly one send. Fails a build that ignores events until joined, and one
+  that answers `peer_joined` before the ack.
 - *Payload:* every emitted `args` is exactly `[DOC_ID, { cursor, selection }]`; a responder
   registered with `onEmit('awareness_update', spy)` is never called (no ack function passed).
 - *Events:* `peer_joined` → store has the peer and a send happens at once, inside a throttle
@@ -370,13 +390,14 @@ existing modules, so each test runs at red and fails on its own:
 
 | Test | Expected red |
 |---|---|
-| `a pointer over the stage is sent as canvas units` — `stageProps().onPointer({x: 5, y: 6})` → an `awareness_update` with that cursor | `TypeError: stageProps(...).onPointer is not a function` |
+| `a pointer over the canvas is sent as canvas units` — the "Canvas" group's `getBoundingClientRect` stubbed to `{left: 100, top: 50, …}`, the view panned with `onWheel` by (−20, −10) so `view = {x: 20, y: 10, scale: 1}`; `fireEvent.pointerMove(group, {clientX: 130, clientY: 80})` → an `awareness_update` with `cursor {x: 10, y: 20}` (fails a build that ignores the rect or the view); then `fireEvent.pointerLeave(group)` → `cursor: null` (`@testing-library/react`'s `pointerLeave` also fires `pointerout`, which React's `onPointerLeave` listens to — `dist/fire-event.js:37-39`) | `Unable to find role "group" and name "Canvas"` |
 | `another connection's cursor is drawn with the directory's name, not the payload's` — relayed `{userId: GRACE, …, cursor, name: 'Mallory'}` → one cursor named "Grace Hopper", none named "Mallory" | `Unable to find role="group"` |
 | `the cursor follows the viewer's pan and zoom` — cursor at (10, 20): `left: 10px, top: 20px`; after `onWheel` pan by (−30, −40) → `40px, 60px`; after a zoom → `x × scale + view.x` | same |
 | `cursor: null hides it; peer_left removes it` | same |
-| `your own pointer draws no cursor` — after `onPointer`, the group has no cursor | same (group absent) |
+| `your own pointer draws no cursor` — after a `pointerMove` on "Canvas" is sent (the positive), the cursors group has no cursor | `Unable to find role "group" and name "Canvas"` |
+| `peers heard before the join ack are drawn once it lands` (decision 32) — the join ack held by a promise responder (`onEmit('join_document', () => held)`, `test/socket.ts:118-122`); Grace's `awareness_update` with a cursor arrives; then the ack resolves → Grace's cursor is drawn, and an `awareness_update` from this client was sent only after the ack | same (group absent) |
 | `a remote selection outlines the shape and chips its row, and yours is unchanged` — Grace selects `a` → `remoteOutlines` has `{shapeId: 'a', colour}` equal to the chip's background; layers row "Rectangle" not pressed; no fill palette | `remoteOutlines` undefined → assertion |
-| `two people on one shape: two chips, the outline in the latest's colour` — Grace then Alan select `a`, then Grace re-sends → outline flips to Grace's colour. Pick ids whose colours differ and assert that first | same |
+| `two people on one shape: two chips, the outline in the latest change's colour` (decision 33) — Grace then Alan select `a` → Alan's colour; Grace's heartbeat re-sends `['a']` with a new cursor → **still Alan's**; Grace selects `b`, then `a` again → Grace's. Pick ids whose colours differ and assert that first | same |
 | `a deleted shape loses its outline and chip; an unknown id is ignored` | same |
 | `a peer who joined after the directory loaded is named after the refresh` — `scriptDirectory`: call 1 lacks Grace, call 2 has her; real timers; her cursor is named by her short id, then "Grace Hopper" | group absent |
 
@@ -471,9 +492,12 @@ for `remote-cursor`.
 - [ ] `join_document`: after the two `enter_room`s, emit `peer_joined` (`peer(principal.user_id,
   sid)`) to the presence room with `skip_sid=sid`; then the fold and `sync_step1` as now.
 - [ ] `leave_document`: if `isinstance(document_id, str)` and the presence room is in
-  `server.rooms(sid)`, leave both rooms and emit `peer_left`; else leave as now, emit nothing.
+  `server.rooms(sid)`, leave both rooms and emit `peer_left` with `skip_sid=sid`; else leave as
+  now, emit nothing.
 - [ ] `disconnect`: `rooms = presence_rooms_of(server.rooms(sid, namespace=NAMESPACE))`; none →
-  return before touching the session; else one `peer_left` per room (decision 14).
+  return before touching the session; else one `peer_left` per room (decision 14), each with
+  `skip_sid=sid` — the closing sid is still in the room while the handler runs
+  (`async_server.py:595-597`), and every presence emit skips its subject.
 - [ ] Module docstring: a paragraph on presence (server-stamped, relayed, never stored, dropped
   silently); `rules.presence_room`'s "will go" → what goes there; `settings.py:37` comment: the
   SPA mirrors the value (decision 17), Canvas reads it nowhere.
@@ -496,10 +520,9 @@ for `remote-cursor`.
 
 ## Task 7: The editor, the overlay and the header (GREEN)
 
-- [ ] `useCanvasDoc` returns `socket`. `stageProps.ts`: the two new props.
-- [ ] `CanvasStage`: `onMouseMove`/`onTouchMove` always call `props.onPointer(pointerOf(event))`,
-  then draw-move when drawable; `onMouseLeave`/`onTouchEnd` call `onPointer(null)` (touch-end
-  also ends a draw, as now). After the shapes, one `Rect` per `remoteOutlines` entry around the
+- [ ] `useCanvasDoc` returns `socket`. `stageProps.ts`: `remoteOutlines`.
+- [ ] `CanvasStage`: its pointer handlers are **unchanged** (decision 27). After the shapes, one
+  `Rect` per `remoteOutlines` entry around the
   shape's box (`x, y, width, height`; ellipses by their box too), `stroke` the colour,
   `strokeWidth={2 / view.scale}`, `listening={false}`; under the `Transformer`.
 - [ ] `RemoteCursors({ peers, view, nameFor })` — Task 3's markup; `pointer-events: none`; a peer
@@ -507,9 +530,17 @@ for `remote-cursor`.
 - [ ] `DesignEditor`: `const store = props.presence ?? ownStore` (`useState`), `const peers =
   useSyncExternalStore(store.subscribe, store.getSnapshot)`, `useWorkspaceMembers(accessToken,
   workspaceId ?? null)`, `useAwareness(socket, documentId, joinedDocumentId === documentId,
-  store)`. `onPointer` → `moveCursor`; an effect on `selectedId` → `select(selectedId ?
-  [selectedId] : [])`. Outlines and chips from `selectionsByShape(peers, ids of shapes)`.
-  `RemoteCursors` inside the `relative` canvas div, after `CanvasStage`.
+  store)`. The `relative` canvas div gets Task 3's wrapper markup: `onPointerMove` →
+  `moveCursor(toCanvasPoint(view, clientX/Y − currentTarget rect))`, `onPointerLeave` →
+  `moveCursor(null)`. An effect on `selectedId` → `select(selectedId ? [selectedId] : [])`.
+  Outlines and chips from `selectionsByShape(peers, ids of shapes)`. `RemoteCursors` inside that
+  div, after `CanvasStage`.
+- [ ] **Re-render cost** (doc 06 §8's 60 fps): a moving peer sends ~20 events a second. Prefer
+  `RemoteCursors` subscribing to the store itself (and calling `useWorkspaceMembers`), with the
+  editor's outlines and chips derived from a snapshot that changes only when some `selectedAt`
+  or the peer set does, so cursor-only events don't reconcile the stage and the layers panel.
+  The code-writer's call — but decision 20's reason (the component that calls `nameFor` reports
+  unknown ids) holds for whichever component names the cursors. The code-reviewer checks it.
 - [ ] `LayersPanel`: each row becomes a flex wrapper holding the unchanged `<button
   data-testid="layer-row">` and, after it, that shape's chips (decision 29).
 - [ ] `PresenceBar({ store, selfId, accessToken, workspaceId })` — `headerPeople`, Task 3's
@@ -541,14 +572,14 @@ for `remote-cursor`.
   above the baseline. `integration` because Canvas's socket changes; `e2e`, the whole layer,
   because a journey is added and the canvas journeys' page changes. `-- -k presence` only to
   iterate on a failure.
-- [ ] `python3 .claude/hooks/checks/conventions.py $(git diff --name-only HEAD)` and
+- [ ] `python3 .claude/hooks/checks/conventions.py src/services/canvas/canvas/presence.py
+  src/services/canvas/canvas/realtime.py src/services/canvas/canvas/rules.py
+  src/services/canvas/canvas/settings.py` — the files named, no `$(…)`; then
   `.claude/hooks/security.sh`.
-- [ ] **First real run** on the Compose stack (`docker compose up -d --build`), two browsers:
-  1. Point and select in one; watch the cursor, the outline, the chip and the header in the other.
-  2. Pan and zoom the watching one: the cursor stays on the same shape corner.
-  3. Close the pointing tab: gone at once. Kill the pointing browser's network: gone within 30 s.
-  4. Open a third browser late, with the first still: its cursor shows without it moving.
-  Expect this to find something the tests didn't; fix it with a test and record it below.
+- [ ] **The first real run** is the e2e layer above, which drives two real browsers through the
+  journey. The rest of the two-browser walkthrough — pan and zoom while watching, a dragged shape's
+  cursor following, a closed tab, a late third joiner — is the acceptance-reviewer's, on the
+  branch's preview (the issue's *Acceptance*); this stage does not start a stack of its own.
 - [ ] Fill in *Found while building*. Leave the worktree dirty and report.
 
 ## Found while building
@@ -567,18 +598,32 @@ found, each with the test that now pins it down. Empty until then.*
 - **Issue coverage:** Req 1 → Tasks 1, 2, 3 (`awarenessClient` payload); 2 → Task 2 relay and
   spoofing; 3 → Tasks 1, 2 (drops, no ack, `test_presence_stores_nothing`); 4 → Task 2
   `peer_joined`, Task 3 re-send; 5 → Task 2 leave/disconnect once, Task 3 `peer_left`; 6 → Task 3
-  heartbeat and store timeout; 7 → Task 3 throttle and null; 8 → editor cursor tests; 9 → payload
+  heartbeat (fixed clock) and store timeout; 7 → Task 3 throttle and null, the pointer heard on the
+  DOM wrapper so a drag doesn't freeze it (decision 27); 8 → editor cursor tests; 9 → payload
   name ignored, directory refresh; 10 → outline, chips, unknown id, yours unchanged; 11 →
   `colourFor`; 12 → second tab (Task 2), two connections one avatar (Task 3); 13 → `headerPeople`,
   `PresenceBar`, `DesignView`.
 - **Where the rules meet:** re-send + heartbeat → idempotent `heard`; reconnect → disconnect clears,
   new join, `peer_left` on the old; select + delete → editor test; two on one shape → both ways
-  round; two tabs, one closes → `PresenceBar`; spoofing → Tasks 1, 2, 3.
-- **Paths:** first person → `DesignView` alone; idle joiners → `peer_joined` + re-send; leaving
+  round, and a heartbeat doesn't flip it (decision 33); two tabs, one closes → `PresenceBar`;
+  spoofing → Tasks 1, 2, 3.
+- **Paths:** first person → `DesignView` alone; idle joiners → `peer_joined` + re-send, and the
+  joiner keeps re-sends landing before its ack (decision 32, two tests); leaving
   the page → journey; closing/network → disconnect test + timeout; pod crash → timeout (and *what
   no test covers*); two pods → `test_presence_crosses_pods`; pan/zoom → editor test; late directory
   → `scriptDirectory` test.
-- **Names:** `awareness_update`, `peer_joined`, `peer_left`, `connectionId` everywhere; testids
-  `remote-cursor`, `selection-chip`, `design-presence`, `presence-avatar`, `presence-overflow`.
-- **Known ripple:** `YClient` in Task 2 (so `test_sync.py` stays untouched); `DesignView` tests'
-  `userId` in Task 3 — both RED work.
+- **Names and ripple:** one spelling of every event and testid throughout; the ripple (`YClient`,
+  `DesignView` tests' `userId`) is RED work.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** Decision 27 rewritten: the pointer is heard by `onPointerMove`/`onPointerLeave` on the editor's DOM wrapper (`role="group" aria-label="Canvas"`), which Konva lets bubble (`Stage.js:303-311`) even while it suppresses its own stage events during a drag (`:350`, `:425-428`). `CanvasStage` gains no pointer prop; the editor test fires real pointer events with a stubbed rect and a panned view, and `pointerLeave` → `null`. A real drag is named under *What no test covers*.
+2. **Fixed.** Decision 32: incoming presence is never gated on `joined`. Two tests: `awarenessClient` (events heard before the ack are kept, nothing is sent until it, one send after) and `DesignEditor` (`peers heard before the join ack are drawn once it lands`, ack held by a promise responder).
+3. **Fixed.** Decision 33 (**assumed**): the outline follows the latest *change* of selection. `Peer.arrived` became `selectedAt`; store tests pin when it advances and when not; the editor test shows a heartbeat repeating the selection leaving the outline alone.
+4. **Fixed.** Decision 28 (**assumed** for the clock): a fixed 15 s interval from the ack, not reset by other sends, restarted by a new ack; two tests pin it.
+5. **Fixed.** `peer_left` is emitted with `skip_sid=sid` on leave and disconnect (contract, Task 5).
+6. **Fixed.** Task 9 names the files to `conventions.py` with no `$(…)` and drops the Compose walkthrough; the e2e layer is the first real run, the rest is the acceptance-reviewer's preview.
+7. **Fixed** as guidance in Task 7 (cursors subscribe on their own; outlines and chips from a selection-only snapshot), left to the code-writer and the code-reviewer.
+8. **Fixed.** doc 06 §8.
