@@ -1,7 +1,7 @@
 {
-  "stage": "code-reviewer",
+  "stage": "acceptance-reviewer",
   "status": "running",
-  "step": 16,
+  "step": 17,
   "review": "",
   "rounds": {
     "plan": 2,
@@ -20,9 +20,7 @@
     "test": 2,
     "code": 0
   },
-  "open_sendbacks": {
-    "code-reviewer": "docs/plans/gh-16/reviews/code-reviewer-sendback-4.md"
-  },
+  "open_sendbacks": {},
   "pending": {
     "test": "",
     "code": ""
