@@ -1,19 +1,53 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `6857d520d620-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `a7ceca3d6a59-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `6857d520d620-dirty` |
-| Unit | ✅ passed | 2206 | 0 | 0 | `6857d520d620-dirty` |
-| Integration | ✅ passed | 653 | 0 | 0 | `6857d520d620-dirty` |
-| End-to-end | ✅ passed | 28 | 0 | 0 | `6857d520d620-dirty` |
+| Lint | ✅ passed | | | | `a7ceca3d6a59-dirty` |
+| Unit | ❌ failed | 2385 | 6 | 0 | `a7ceca3d6a59-dirty` |
+| Integration | ✅ passed | 684 | 0 | 0 | `a7ceca3d6a59-dirty` |
+| End-to-end | ✅ passed | 30 | 0 | 0 | `a7ceca3d6a59-dirty` |
 
 ## Failures
 
-None.
+### Unit · frontend · `src/App.designs.test.tsx::the canvas socket > a workspace switch closes it and opens none for the new token`
+
+```text
+connectCanvas() has not been called
+```
+
+### Unit · frontend · `src/App.designs.test.tsx::the canvas socket > leaving for the list emits leave_document and closes it`
+
+```text
+connectCanvas() has not been called
+```
+
+### Unit · frontend · `src/App.designs.test.tsx::the canvas socket > opening a design opens one, with the session’s token`
+
+```text
+connectCanvas() has not been called
+```
+
+### Unit · frontend · `src/App.narrow.test.tsx::the drawer > creating a channel closes it and opens the channel`
+
+```text
+expected '/' to be '/c/0199a000-0000-7000-8000-00000000c0…' // Object.is equality
+```
+
+### Unit · frontend · `src/features/canvas/canvasSync.test.ts::sending local edits > starts a second window with the next edit: one at 60 ms is sent at 110`
+
+```text
+expected [] to deeply equal [ 'b' ]
+```
+
+### Unit · frontend · `src/features/canvas/canvasSync.test.ts::the handshake > sends the diff the server lacks`
+
+```text
+expected [] to deeply equal [ 'two' ]
+```
 
 ## Journeys
 
@@ -59,6 +93,15 @@ None.
 | Scenario | Result |
 |---|---|
 | Grace sees the name Alan chose on his message | ✅ passed |
+
+### Drawing together on a design
+
+2 of 2 passed.
+
+| Scenario | Result |
+|---|---|
+| Grace recolours the rectangle Ada draws, and Ada's reload keeps it | ✅ passed |
+| The ellipse Grace draws offline reaches Ada when she is back | ✅ passed |
 
 ### File attachments
 
@@ -156,13 +199,13 @@ None.
 |---|---|---|
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
-| canvas | ✅ 19 passed | ✅ 20 passed |
+| canvas | ✅ 37 passed | ✅ 51 passed |
 | messaging | ✅ 136 passed | ✅ 325 passed |
 | other | ✅ 943 passed | ✅ 54 passed |
-| shared | ✅ 94 passed | ✅ 26 passed |
-| testkit | ✅ 133 passed | ✅ 6 passed |
+| shared | ✅ 107 passed | ✅ 26 passed |
+| testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 707 passed | — |
+| frontend | ❌ 6 of 857 failed | — |
 
 ## Coverage
 
@@ -172,9 +215,8 @@ Unit tests only.
 |---|---|---|
 | asset | `██████░░░░` 66% | `█████░░░░░` 54% |
 | auth | `██████░░░░` 61% | `██░░░░░░░░` 23% |
-| canvas | `██████░░░░` 64% | `███░░░░░░░` 31% |
+| canvas | `██████░░░░` 60% | `██░░░░░░░░` 26% |
 | contracts | `██████████` 100% | — |
 | messaging | `█████░░░░░` 56% | `███░░░░░░░` 31% |
-| shared | `█████████░` 90% | `███████░░░` 75% |
+| shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 97% | `████████░░` 89% |

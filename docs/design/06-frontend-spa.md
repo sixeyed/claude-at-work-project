@@ -31,9 +31,9 @@ login flow (PKCE), and direct-to-Garage uploads.
 | Routing | React Router | |
 | Server state / data fetching | **TanStack Query** | 🟢 Decided 2026-08-15 (D24). Owns *all* server state — no channel or message list is copied into the client store. Query keys carry the workspace id, so a workspace switch cannot serve the previous workspace's cache. [ADR](../adr/260815-tanstack-query-and-zustand-for-spa-state.md) |
 | Client/UI state | **Zustand** | 🟢 Decided 2026-08-15 (D24). Client state only: active channel, connection status, per-channel drafts. |
-| Real-time | `socket.io-client` | Two connections: messaging (`/messaging`) + canvas (`/canvas`). |
+| Real-time | `socket.io-client` | Two connections: messaging (`/messaging`) + canvas (`/canvas`, path `/canvas/socket.io`, D50). |
 | CRDT | `yjs` + a Socket.IO provider (custom, see §5.3) | Canvas document state. |
-| Canvas rendering | `react-konva` / `pixi.js` / custom WebGL | Pick per perf needs (Open Decision). |
+| Canvas rendering | `konva` via `react-konva` | 🟢 D21 (2026-12-01). Only `CanvasStage.tsx` imports it. |
 | Auth | *(no library — hand-written)* | See below. |
 | Forms / validation | React Hook Form + Zod | Zod schemas mirror `collabhub-contracts` (Pydantic models). |
 | Styling | **Tailwind CSS v4** | 🟢 Decided 2026-08-15 (D26), via `@tailwindcss/vite`. No `tailwind.config.js` or PostCSS config — the theme is `@theme` tokens in `src/index.css`. **Light palette only** — there is no user-preferences feature to store a theme choice in (§9), so following the OS setting would mean maintaining two schemes for a setting nobody can override. Components use tokens (`text-ink-muted`), never literal colours; that is what keeps adding a dark palette cheap later. [ADR](../adr/260815-tailwind-v4-for-spa-styling.md) |
@@ -81,7 +81,8 @@ are `App.tsx` and `main.tsx` at the root of `/src`, which is small enough not to
 need a folder of its own. `/features/presence`, `/features/assets` and `/lib/yjs` are the
 eventual shape and do not exist yet. **Updated 2026-11-30:** `/features/canvas` exists as of
 issue gh-12 — the Designs page (`/d`) and an open design (`/d/:documentId`) with its
-in-place rename; the canvas itself (Yjs, toolbar, layers) is not built.
+in-place rename. **Updated 2026-12-01 (gh-16):** the canvas itself is built there (§5.3) —
+shapes, provider, editor, layers; cursors and presence are not.
 `/features/threads` exists as of 2026-10-02 (§5.2, *Threads*).
 
 ### Layout below 768px — added 2026-11-23 (register D48)
@@ -197,7 +198,9 @@ still needs an aggregate endpoint.
 
 ### 5.1 Connection management
 Two long-lived Socket.IO connections — namespaces `/messaging` and `/canvas` — created lazily,
-with automatic reconnect (Socket.IO's built-in exponential backoff). On reconnect, re-join the
+with automatic reconnect (Socket.IO's built-in exponential backoff). **As built:** Messaging's
+lives in `ChatLayout`; the canvas socket is opened by the open design and closed on leaving
+it (§5.3). On reconnect, re-join the
 rooms/documents the user was in and re-sync. A single shared "connection state" surfaces
 offline/reconnecting UI.
 
@@ -482,6 +485,30 @@ Over `GET /api/v1/search/messages` (doc 02, D8c), unchanged.
 - The renderer subscribes to the `Y.Doc` and redraws on change; all editing mutates the
   `Y.Doc`, never local-only state.
 
+**As built (gh-16).** `features/canvas/`:
+- **The document** is `doc.getMap('shapes')`: shape id (UUID v7) → a `Y.Map` of `type`
+  (`rect`/`ellipse`/`text`), `x`, `y`, `width`, `height`, `rotation`, `fill`, `stroke`, `text?`,
+  `z`. `shapes.ts` is the only code that reads or writes it: fields are set on the shape's
+  existing map (never replaced, so a move concurrent with a delete ends deleted), one
+  `transact` per operation, an unknown type is left alone and counted for `z`. Text is a plain
+  string, last commit wins. D24: no shape in React state or Zustand.
+- **The provider** (`canvasSync.ts`): every local update goes into `pending`; the first into an
+  empty one opens a 50 ms window and the merged updates are sent **if joined**. The server emits
+  `sync_step1` before the join ack, so an edit between the diff and the ack is kept and sent by
+  the ack. A disconnect clears `pending` (the next handshake's diff covers it). The handshake
+  sends a diff unless it has no structs *and* an empty delete set — not "vectors equal", which
+  would lose an offline delete — so a doc holding any delete appends one extra row per
+  handshake, harmlessly. **Nothing over `MAX_UPDATE_BYTES` is sent**: such a window or diff is
+  dropped and treated as the server's 413, so engine.io never closes the socket on it.
+- **A refusal** (413) discards the `Y.Doc`, makes a fresh one, rejoins on the same socket and
+  shows "That change was too large and was undone" until dismissed.
+- **The canvas socket's lifetime** (`useCanvasDoc`, plan decision 17): opened by the open design,
+  keyed on the access token, closed on leaving `/d/:id`; a token rotation keeps the same doc.
+  This is "created lazily" of §5.1, and is why Messaging's lives in `ChatLayout` and this does not.
+- **Konva** is imported only by `CanvasStage.tsx`; Vitest stubs it. Keys are heard on `document`,
+  as Konva's container takes no focus. The layers panel lists the frontmost shape first.
+  Pan and zoom (25%–400%) are the viewer's own and are never sent.
+
 ---
 
 ## 6. Assets (direct upload)
@@ -578,8 +605,8 @@ Over `GET /api/v1/search/messages` (doc 02, D8c), unchanged.
   palette is still light-only.
 - **React Native vs. PWA** for mobile — separate codebase vs. shared (the architecture lists
   both). Affects how much of `/lib` is platform-agnostic.
-- **Canvas renderer:** Konva (DOM/2D, simpler) vs. PixiJS/WebGL (perf) vs. custom. Driven by
-  expected document complexity.
+- ~~**Canvas renderer:** Konva vs. PixiJS/WebGL vs. custom.~~ — 🟢 **Decided 2026-12-01
+  (register D21):** Konva via `react-konva`.
 - ~~**Styling:** Tailwind vs. CSS Modules.~~ — 🟢 **Decided 2026-08-15 (register D26).**
   Tailwind CSS v4. See §2 and the
   [ADR](../adr/260815-tailwind-v4-for-spa-styling.md).

@@ -6,19 +6,23 @@ module globals. Like Asset, Canvas verifies tokens against Auth's published JWKS
 (Conventions §5.1); tests pass a `StaticKeySource`.
 
 What exists is the REST half of docs/design/03-canvas-service.md §3.1 that
-designs need to be created, listed, opened and renamed (`routers/documents.py`).
-The Socket.IO `/canvas` namespace is not implemented, and neither storage
-strategy from that doc's Open Decisions (D10) has been chosen — nothing here
-commits to one.
+designs need to be created, listed, opened and renamed (`routers/documents.py`),
+and the Socket.IO `/canvas` namespace that relays Yjs updates between everyone
+with a design open (`realtime.py`). `create_app` still returns a plain `FastAPI`
+— the integration tests that need no socket drive it over `httpx.ASGITransport`,
+and `python -m canvas.openapi` builds the document from it — and
+`build_asgi_app` wraps it for the server that actually listens.
 """
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import redis.asyncio as aioredis
+import socketio
 from fastapi import FastAPI
 
 from canvas.db import build_engine, build_sessions
+from canvas.realtime import SOCKETIO_PATH, RealtimeContext, build_server
 from canvas.routers import documents as document_routes
 from canvas.settings import Settings
 from shared import (
@@ -83,6 +87,32 @@ def create_app(settings: Settings, *, key_source: KeySource | None = None) -> Fa
     return app
 
 
-def app_factory() -> FastAPI:
-    """Uvicorn entry point: `uvicorn canvas.main:app_factory --factory`."""
-    return create_app(Settings())
+def build_asgi_app(settings: Settings, *, key_source: KeySource | None = None):
+    """The app the server actually runs: Socket.IO wrapping FastAPI.
+
+    **Constructed with `other_asgi_app` and nothing else, deliberately.**
+    `socketio.ASGIApp` handles the `lifespan` scope itself and only delegates it
+    down when it was given neither `on_startup` nor `on_shutdown`. Adding either
+    would silently stop `create_app`'s lifespan running, leaking a connection pool
+    and a Redis client per process with no error anywhere. Anything the socket layer
+    needs at startup belongs in the FastAPI lifespan underneath.
+
+    Engine.io is served at `/canvas/socket.io`, because Messaging owns `/socket.io`
+    on the one origin. Everything that is not that path falls through to FastAPI, so
+    `/health/live` and the REST routes answer as before.
+    """
+    app = create_app(settings, key_source=key_source)
+    context = RealtimeContext(
+        settings=settings, sessions=app.state.sessions, security=app.state.security
+    )
+    sio = build_server(context)
+    return socketio.ASGIApp(sio, other_asgi_app=app, socketio_path=SOCKETIO_PATH)
+
+
+def asgi_factory():
+    """Uvicorn entry point: `uvicorn canvas.main:asgi_factory --factory`.
+
+    One factory, not one live and one dead — `app_factory` is gone rather than left
+    beside this, so nothing can start a process with no socket server in it.
+    """
+    return build_asgi_app(Settings())

@@ -10,7 +10,16 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Identity,
+    Integer,
+    LargeBinary,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import TIMESTAMP, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -51,6 +60,42 @@ class Document(Base):
     )
     deleted_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+
+
+class DocumentState(Base):
+    """A design's folded Yjs state: the snapshot, with the log replayed on top of it."""
+
+    __tablename__ = "document_state"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id"), primary_key=True
+    )
+    yjs_state: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    state_vector: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    snapshot_at: Mapped[datetime] = mapped_column(
+        Timestamp, nullable=False, server_default=func.now()
+    )
+    #: How many log rows have been folded into `yjs_state`, ever.
+    update_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+
+
+class DocumentUpdate(Base):
+    """One acknowledged Yjs update, kept until a fold takes it into `DocumentState`.
+
+    `seq` is one identity for every design (migration 0002); the primary key is
+    `(document_id, seq)` as doc 03 §4 has it.
+    """
+
+    __tablename__ = "document_updates"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id"), primary_key=True
+    )
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    update: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        Timestamp, nullable=False, server_default=func.now()
+    )
 
 
 class DocumentMember(Base):

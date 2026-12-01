@@ -104,6 +104,11 @@ services:
     environment:
       AUTH_ISSUER: http://localhost:${BDD_AUTH_PORT:-8011}
       CORS_ALLOWED_ORIGINS: '["http://localhost:${BDD_FRONTEND_PORT:-5183}"]'
+      # Short heartbeat, as Messaging's, so "Grace's network drops" sees the
+      # disconnect in seconds rather than the default ~45s — Playwright's offline
+      # mode does not close an open WebSocket, only a missed ping does.
+      CANVAS_SOCKET_PING_INTERVAL_SECONDS: "2"
+      CANVAS_SOCKET_PING_TIMEOUT_SECONDS: "2"
     ports: !override
       - "${BDD_CANVAS_PORT:-8013}:8000"
 

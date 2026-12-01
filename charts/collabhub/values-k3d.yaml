@@ -36,7 +36,8 @@ components:
       LOG_LEVEL: debug
 
   canvas:
-    replicaCount: 1
+    # Two, so real-time delivery crosses pods through the R2 backplane.
+    replicaCount: 2
     env:
       APP_ENV: local
       LOG_LEVEL: debug

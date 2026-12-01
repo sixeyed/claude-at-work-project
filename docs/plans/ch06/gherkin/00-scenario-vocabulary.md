@@ -743,3 +743,22 @@ integration and Vitest. Reused verbatim: `Ada is signed in`. New:
 - `When Grace opens "{name}" from her Designs page`
 
 The last `Then` is Grace's own fetch in her own window, so a design only Ada's cache held fails it.
+
+## 38. 🟢 Drawing together — new phrases, and four moved (issue gh-16)
+
+`canvas.feature` has two scenarios: Grace recolours the rectangle Ada draws and Ada's reload keeps
+it; and the ellipse Grace draws offline reaches Ada when she is back. Shape rules, the limit and
+the folds are proven below the browser. Reused verbatim: `Ada is signed in`. **Moved, wording
+unchanged, to `steps/conftest.py`** (a step is not reachable from a sibling module):
+`Grace's network drops` / `comes back`, `Ada creates a new design`, `Ada renames the design to
+"{name}"`, and `{Ada|Grace} opens "{name}" from her Designs page` (generalised from Grace alone;
+`designs.feature` still binds it). New:
+
+- `Then {Ada|Grace}'s canvas is connected` — the status element names the URL's design as joined
+- `Then Grace's canvas is offline` — status `disconnected` **and** the banner
+- `When {Ada|Grace} draws a rectangle` / `an ellipse`
+- `Then {Ada|Grace}'s layers panel lists "{label}" without reloading`
+- `When Grace fills "{label}" with "{hex}"`
+- `Then Ada's layers panel shows "{label}" filled with "{hex}"` (optionally ` without reloading`)
+
+"Without reloading" holds because no step between the arrangement and the check navigates.
