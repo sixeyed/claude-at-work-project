@@ -1,9 +1,13 @@
 # Green — gh-19, round 1
 
-Every GREEN task and the record are built. Messaging (unit 206, integration 747), the journey (33 of
-33), typecheck, lint, build and both convention checks are green; Vitest is **1056 of 1057** — the
-one failure is a test no correct build can pass, sent back to the test pair
-(`reviews/code-writer-sendback-3.md`). Status: `send_back`.
+Every GREEN task and the record are built and everything is green. Messaging (unit 206, integration
+747), the journey (33 of 33), typecheck, lint, build and both convention checks pass; Vitest is
+**1057 of 1057** after the test pair fixed the one test sent back (`reviews/code-writer-sendback-3.md`).
+
+## Rerun after the send-back (round 2)
+Only a test file changed. `npm --prefix src/frontend test`: 86 files, **1057 passed**. Typecheck clean.
+`scripts/test.sh lint unit`: passed. Integration and e2e were not rerun: nothing they build from
+changed; their last results (747, 33) stand in `docs/test-report.md`.
 
 ## Baseline
 Not taken before building: the runner gave no chance, and the red report records the Vitest suite

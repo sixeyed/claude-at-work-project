@@ -1,23 +1,23 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `d0bf79d24b81-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `0162f5c3e7ac`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `d0bf79d24b81-dirty` |
-| Unit | ❌ failed | 2695 | 1 | 0 | `d0bf79d24b81-dirty` |
-| Integration | ✅ passed | 747 | 0 | 0 | `d0bf79d24b81-dirty` |
-| End-to-end | ✅ passed | 33 | 0 | 0 | `d0bf79d24b81-dirty` |
+| Lint | ✅ passed | | | | `0162f5c3e7ac` |
+| Unit | ✅ passed | 2696 | 0 | 0 | `0162f5c3e7ac` |
+| Integration | ✅ passed | 747 | 0 | 0 | ⚠️ `d0bf79d24b81-dirty` |
+| End-to-end | ✅ passed | 33 | 0 | 0 | ⚠️ `d0bf79d24b81-dirty` |
+
+> ⚠️ Integration was recorded at another revision.
+
+> ⚠️ End-to-end was recorded at another revision.
 
 ## Failures
 
-### Unit · frontend · `src/features/channels/MessageList.jump.test.tsx::MessageList — opening a message link > does not pull to the bottom when a message arrives during the highlight`
-
-```text
-expected "vi.fn()" to be called 1 times, but got 0 times
-```
+None.
 
 ## Journeys
 
@@ -192,7 +192,7 @@ expected "vi.fn()" to be called 1 times, but got 0 times
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ❌ 1 of 1057 failed | — |
+| frontend | ✅ 1057 passed | — |
 
 ## Coverage
 
@@ -207,3 +207,4 @@ Unit tests only.
 | messaging | `█████░░░░░` 57% | `███░░░░░░░` 38% |
 | shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
+| frontend | `█████████░` 94% | `████████░░` 88% |
