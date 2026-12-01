@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `a7ceca3d6a59-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `0506efbe5642`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `a7ceca3d6a59-dirty` |
-| Unit | ❌ failed | 2385 | 6 | 0 | `a7ceca3d6a59-dirty` |
-| Integration | ✅ passed | 684 | 0 | 0 | `a7ceca3d6a59-dirty` |
-| End-to-end | ✅ passed | 30 | 0 | 0 | `a7ceca3d6a59-dirty` |
+| Lint | ✅ passed | | | | `0506efbe5642` |
+| Unit | ❌ failed | 2386 | 5 | 0 | `0506efbe5642` |
+| Integration | ✅ passed | 684 | 0 | 0 | `0506efbe5642` |
+| End-to-end | ✅ passed | 30 | 0 | 0 | `0506efbe5642` |
 
 ## Failures
 
@@ -29,12 +29,6 @@ connectCanvas() has not been called
 
 ```text
 connectCanvas() has not been called
-```
-
-### Unit · frontend · `src/App.narrow.test.tsx::the drawer > creating a channel closes it and opens the channel`
-
-```text
-expected '/' to be '/c/0199a000-0000-7000-8000-00000000c0…' // Object.is equality
 ```
 
 ### Unit · frontend · `src/features/canvas/canvasSync.test.ts::sending local edits > starts a second window with the next edit: one at 60 ms is sent at 110`
@@ -205,7 +199,7 @@ expected [] to deeply equal [ 'two' ]
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ❌ 6 of 857 failed | — |
+| frontend | ❌ 5 of 857 failed | — |
 
 ## Coverage
 

@@ -565,7 +565,11 @@ op.create_table("document_updates",
 
 ## Found while building
 
-*Filled in by the code-writer. Empty until then.*
+- **Versions resolved:** `pycrdt>=0.12,<0.13`, `python-socketio>=5.16` (`canvas/pyproject.toml`, `uv.lock`); `yjs ^13.6.33`, `konva ^9.3.22`, `react-konva ^19.3.2` (`package.json`).
+- **`pycrdt` and `yjs` calls** the test-writer left unrun all work as written: `test_crdt.py`, `test_sync.py` and `test_snapshots.py` pass against them, and the journey's reload (a browser's updates folded by `pycrdt`, served back) passes — yjs↔pycrdt v1 interop is proven there.
+- **`is_update`** catches `BaseException` (waived with a reason): the Rust core can report malformed input as a panic that is not an `Exception`. Pinned by `test_garbage_is_not_an_update`.
+- **Two tests can't pass against any correct build** (sent back to the test-writer, `reviews/code-writer-sendback-3.md`): `canvasSync.test.ts` applies a *diff* alone onto an empty `Y.Doc` and expects its keys, but Yjs parks a struct whose predecessor clock is missing as pending, so the doc stays empty (2 tests); `App.designs.test.tsx` reads `sockets` from a module re-imported after `vi.resetModules()`, while the mocked `connectCanvas` stays bound to the first instance (3 tests; the first passes alone).
+- Departures from the plan: none in the code.
 
 ## Not in this plan
 
