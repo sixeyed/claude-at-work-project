@@ -584,8 +584,31 @@ for `remote-cursor`.
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Filled in by the code-writer, round 1.
+
+- **Re-render split (Task 7's guidance, taken).** `RemoteCursors` and `PresenceBar` each read the
+  store (`usePeers`) and call `useWorkspaceMembers` themselves; the editor reads only
+  `useSelections` (`features/presence/usePresence.ts`, new, not in the file map), a slice that is
+  the same array until the peer set or a `selectedAt` changes, so a cursor-only event reconciles
+  neither the stage nor the layers panel. `selectionsByShape` takes `Selecting` (a `Pick` of
+  `Peer`), which every `Peer` satisfies. Pinned by: `DesignEditor.presence.test.tsx` (names, outlines,
+  chips). The re-render saving itself has no test.
+- **Chip names are not memoised** in `DesignEditor` (a directory landing changes a name with no
+  selection changing); outlines are. Pinned by: `name a peer who joined after the directory loaded`
+  covers the cursor; the chip half has no test.
+- **`AWARENESS_TIMEOUT_MS` lives in `presence.ts`** and is re-exported by `awarenessClient.ts`, so
+  `presenceStore.ts` need not import the client (which imports it).
+- **`disconnect` on the client** clears the store and calls `setJoined(false)`, so a later
+  `setJoined(true)` after a reconnect starts a fresh interval. Pinned by `awarenessClient.test.ts`
+  (`beats again after a disconnect`).
+- **Canvas `_register_presence(server)`** takes no `context` (it needs none); `awareness_update`
+  is there, `peer_joined`/`peer_left` are in the join/leave/disconnect handlers.
+- **Bug found by the first e2e run — a test fault, sent back.** `tests/bdd/pages/chat_page.py`
+  defines `_chip` twice (selection chip at `:304`, reaction chip at `:657`); the later one
+  shadows the first, so `has_selection_chip` and `lacks_presence_of` look for a reaction chip.
+  The journey fails at `Then Ada's layers panel shows Grace's initials on "Rectangle"` although
+  the chip is in the DOM. With the helper renamed (proven in a throwaway, in-memory patch) the
+  whole journey passes. See `reviews/code-writer-sendback-3.md`.
 
 ## Not in this plan
 

@@ -109,5 +109,5 @@ export function useCanvasDoc(accessToken: string, documentId: string, enabled: b
 
   const dismissNotice = useCallback(() => setNotice(null), [])
 
-  return { doc, status, joinedDocumentId, notice, dismissNotice }
+  return { doc, socket, status, joinedDocumentId, notice, dismissNotice }
 }

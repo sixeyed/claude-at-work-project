@@ -82,7 +82,8 @@ need a folder of its own. `/features/presence`, `/features/assets` and `/lib/yjs
 eventual shape and do not exist yet. **Updated 2026-11-30:** `/features/canvas` exists as of
 issue gh-12 — the Designs page (`/d`) and an open design (`/d/:documentId`) with its
 in-place rename. **Updated 2026-12-01 (gh-16):** the canvas itself is built there (§5.3) —
-shapes, provider, editor, layers; cursors and presence are not.
+shapes, provider, editor, layers. **Updated 2026-12-01 (gh-17):** `/features/presence` exists —
+cursors, selections and who is here (§5.3).
 `/features/threads` exists as of 2026-10-02 (§5.2, *Threads*).
 
 ### Layout below 768px — added 2026-11-23 (register D48)
@@ -478,8 +479,7 @@ Over `GET /api/v1/search/messages` (doc 02, D8c), unchanged.
     feeding the server's state into the local `Y.Doc`.
   - Local Yjs `update` events → emit `sync_update(documentId, update)`.
   - Incoming `update` → `Y.applyUpdate(doc, update)`.
-  - Yjs **awareness** (cursor, selection, user color) → `awareness_update`; incoming awareness
-    renders remote cursors; `peer_left` clears them.
+  - **Presence** is not Yjs awareness (register D51) — see *Presence (gh-17)* below.
 - Initial load may also use REST `GET /documents/{id}/snapshot` to seed before the handshake
   on slow connections.
 - The renderer subscribes to the `Y.Doc` and redraws on change; all editing mutates the
@@ -508,6 +508,34 @@ Over `GET /api/v1/search/messages` (doc 02, D8c), unchanged.
 - **Konva** is imported only by `CanvasStage.tsx`; Vitest stubs it. Keys are heard on `document`,
   as Konva's container takes no focus. The layers panel lists the frontmost shape first.
   Pan and zoom (25%–400%) are the viewer's own and are never sent.
+
+**Presence (gh-17; register D51).** `features/presence/`:
+- **Wire.** `awareness_update(documentId, {cursor, selection})`, JSON, never with an ack; the
+  server stamps `userId` and `connectionId`. `peer_joined` makes everyone re-send their state at
+  once (so an idle peer shows without waiting), `peer_left` removes a connection. Presence keys
+  on the **connection**; the header on the person.
+- **Where it lives.** `PresenceStore`, a small external store read through
+  `useSyncExternalStore` — not TanStack Query (nothing to fetch; the server holds none) and not
+  Zustand (D24). `DesignView` creates one per open design; the header and the editor read it.
+  `AwarenessClient` binds it to the design's socket. **Incoming events are never gated on the
+  join ack** (`peer_joined` goes out before it, and peers' answers land first); only *sending*
+  waits for it.
+- **Timings.** Pointer: at most one send per 50 ms, leading and trailing; `null` (pointer
+  left) at once, dropping a trailing point. Selection: at once. Heartbeat: a fixed 15 s from the
+  ack. A peer silent for 30 s is dropped — a client rule, mirroring
+  `CANVAS_AWARENESS_TIMEOUT_SECONDS`. On the socket's own `disconnect` every peer is cleared.
+- **The pointer** is heard on the editor's DOM wrapper (`onPointerMove`/`onPointerLeave`, so
+  touch too), not through Konva, which sends no stage events while a shape is dragged.
+- **Drawing.** Cursors are a DOM layer over the stage placed with the editor's own `View`; a
+  selection outlines the shape in Konva (`remoteOutlines`, under the `Transformer`, not
+  listening) and puts an initials chip beside the layers row. Names come from the directory
+  (`useWorkspaceMembers`), never from a payload. When two people have a shape selected, the
+  outline is the colour of whoever's selection **changed** last — a heartbeat repeating one does
+  not swap it.
+- **Colour** is `PRESENCE_COLOURS[fnv1a32(userId) % 12]`, none of them in the fill palette.
+  **Initials** are the first character of the first and last word of the name. **The header**
+  shows you first ("{name} (you)"), then others in the order they arrived, at most five people
+  and then "+N".
 
 ---
 

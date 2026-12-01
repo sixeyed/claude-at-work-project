@@ -762,3 +762,24 @@ unchanged, to `steps/conftest.py`** (a step is not reachable from a sibling modu
 - `Then Ada's layers panel shows "{label}" filled with "{hex}"` (optionally ` without reloading`)
 
 "Without reloading" holds because no step between the arrangement and the check navigates.
+
+## 39. 🟢 Seeing each other in a design — six phrases, one journey (issue gh-17)
+
+`presence.feature` has a single scenario: Grace opens the design Ada has open, points at the canvas
+and selects a layer, and Ada sees her cursor, her initials on the layer and her avatar in the
+header; Grace goes back to her Designs page and Ada sees her gone. The payload rule, the throttle,
+the timeout, the header's order and cut-off and the colours are proven in unit, integration and
+Vitest. Reused verbatim: `Ada is signed in`, `Ada creates a new design`, `Ada renames the design to
+"{name}"`, `Ada draws a rectangle`, `{Ada|Grace}'s canvas is connected`, `Grace opens "{name}" from
+her Designs page`. New:
+
+- `When Grace points at the canvas`
+- `Then Ada sees Grace's cursor on the canvas` — a `remote-cursor` named from the directory
+- `When Grace selects "{label}" in her layers panel`
+- `Then Ada's layers panel shows Grace's initials on "{label}"`
+- `And Ada sees Grace in the design's header`
+- `When Grace goes back to her Designs page`
+- `Then Ada no longer sees Grace in the design` — no avatar and no chip, held until `peer_left`
+
+Grace's browser lives for the whole run, so she leaves by navigation (`leave_document`); the
+disconnect path is proven in Canvas's integration tests.

@@ -1,19 +1,26 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `3d376bd2958c-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `4ccd64f3c975-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `3d376bd2958c-dirty` |
-| Unit | ✅ passed | 2391 | 0 | 0 | `3d376bd2958c-dirty` |
-| Integration | ✅ passed | 685 | 0 | 0 | `3d376bd2958c-dirty` |
-| End-to-end | ✅ passed | 30 | 0 | 0 | `3d376bd2958c-dirty` |
+| Lint | ✅ passed | | | | `4ccd64f3c975-dirty` |
+| Unit | ✅ passed | 2521 | 0 | 0 | `4ccd64f3c975-dirty` |
+| Integration | ✅ passed | 703 | 0 | 0 | `4ccd64f3c975-dirty` |
+| End-to-end | ❌ failed | 30 | 1 | 0 | `4ccd64f3c975-dirty` |
 
 ## Failures
 
-None.
+### End-to-end · Seeing each other in a design · Ada sees where Grace points and what she selects, and sees her go
+
+```text
+AssertionError: no chip for 'grace' on 'Rectangle'
+assert False
+ +  where False = has_selection_chip('Rectangle', 'grace')
+ +    where has_selection_chip = <bdd.pages.chat_page.ChatPage object at 0x727258038aa0>.has_selection_chip
+```
 
 ## Journeys
 
@@ -141,6 +148,14 @@ None.
 |---|---|
 | Ada finds a message and opens it in its channel | ✅ passed |
 
+### Seeing each other in a design
+
+0 of 1 passed, 1 failed.
+
+| Scenario | Result |
+|---|---|
+| Ada sees where Grace points and what she selects, and sees her go | ❌ failed |
+
 ### Sessions
 
 3 of 3 passed.
@@ -165,13 +180,13 @@ None.
 |---|---|---|
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
-| canvas | ✅ 37 passed | ✅ 52 passed |
+| canvas | ✅ 69 passed | ✅ 70 passed |
 | messaging | ✅ 136 passed | ✅ 325 passed |
 | other | ✅ 943 passed | ✅ 54 passed |
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 857 passed | — |
+| frontend | ✅ 955 passed | — |
 
 ## Coverage
 
@@ -181,9 +196,9 @@ Unit tests only.
 |---|---|---|
 | asset | `██████░░░░` 66% | `█████░░░░░` 54% |
 | auth | `██████░░░░` 61% | `██░░░░░░░░` 23% |
-| canvas | `██████░░░░` 60% | `██░░░░░░░░` 26% |
+| canvas | `██████░░░░` 62% | `████░░░░░░` 40% |
 | contracts | `██████████` 100% | — |
 | messaging | `█████░░░░░` 56% | `███░░░░░░░` 31% |
 | shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 94% | `████████░░` 86% |
+| frontend | `█████████░` 94% | `████████░░` 87% |

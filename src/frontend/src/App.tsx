@@ -167,6 +167,7 @@ function DesignRoute() {
       key={documentId}
       accessToken={state.session.accessToken}
       workspaceId={state.session.activeWorkspaceId}
+      userId={state.session.profile.id}
     />
   )
 }

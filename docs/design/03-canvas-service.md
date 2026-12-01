@@ -94,8 +94,8 @@ protocol rather than the generic verb/past-tense convention.
 | `join_document` | documentId | Authorize, join rooms `doc:{id}` + `presence:{id}`. Server responds with `sync_step1` (its state vector). |
 | `sync_step1` | documentId, bytes | Client/server exchange of state vectors; server replies `sync_step2` with the diff it holds. |
 | `sync_update` | documentId, bytes | Broadcast a Yjs update to others in `doc:{id}` and buffer it for snapshotting. |
-| `awareness_update` | documentId, bytes | Cursor/selection/presence; fan out to `presence:{id}`; **not persisted**. |
-| `leave_document` | documentId | Leave rooms; emit awareness removal. |
+| `awareness_update` | documentId, `{cursor: {x, y} \| null, selection: string[]}` | Pointer and selection as JSON (register D51), not Yjs awareness; fan out to `presence:{id}`; **not persisted**; no ack. |
+| `leave_document` | documentId | Leave rooms; emit `peer_left` if the connection was present. |
 
 **Server → Client (events)**
 
@@ -104,8 +104,9 @@ protocol rather than the generic verb/past-tense convention.
 | `sync_step1` | `bytes` (state vector) | Sent on join so the client can compute its diff. |
 | `sync_step2` | `bytes` (update) | The server's buffered/persisted state as a Yjs update. |
 | `update` | `bytes` | A peer's `sync_update`, relayed. |
-| `awareness_update` | `bytes` | A peer's awareness, relayed. |
-| `peer_left` | `{ userId }` | For clearing remote cursors. |
+| `awareness_update` | `{ userId, connectionId, cursor, selection }` | A peer's state, relayed to `presence:{id}` skipping the sender. `userId` is the principal's and `connectionId` the socket's `sid`, both the server's — nothing in the sender's payload names either. |
+| `peer_joined` | `{ userId, connectionId }` | Sent to `presence:{id}` (skipping the joiner) once the rooms are entered, before the join's `sync_step1` and ack, on every authorized join. Peers answer by re-sending their state. |
+| `peer_left` | `{ userId, connectionId }` | Sent (skipping the leaver) on `leave_document` if the connection was in the room, and on `disconnect` for each design it was in: once per design. For clearing remote cursors. |
 
 **As built (gh-16; register D50).** engine.io is served at **`/canvas/socket.io`** (Messaging
 owns `/socket.io`), namespace `/canvas`, WebSocket only (D30), backplane
@@ -122,8 +123,11 @@ owns `/socket.io`), namespace `/canvas`, WebSocket only (D30), backplane
 
 A missing, foreign and malformed design id are the **same** 404, never a 403 (Conventions
 §5.4), and so is `sync_step1`/`sync_update` from a connection that has not joined the design —
-otherwise any socket could write to any id it guessed. `awareness_update` and `peer_left` are
-not built. The handshake is refused with a `connect_error` carrying the Problem detail when
+otherwise any socket could write to any id it guessed. `awareness_update` is the exception: it has
+no ack to carry a 404, so from a connection that has not joined, or with a payload of the wrong
+shape (not `{cursor, selection}`, a cursor that is not finite `x`/`y`, more than 100 ids, an id
+over 64 characters, a wrong number of arguments), it is **dropped, silently** — as doc 02 §3.2's
+`typing` is. Keys beyond those two are stripped, never relayed. The handshake is refused with a `connect_error` carrying the Problem detail when
 the token is missing or invalid.
 
 **Join sequence:** client `join_document` → server `sync_step1` → client `sync_step1`/`sync_step2`
@@ -188,8 +192,9 @@ CREATE TABLE document_updates (
 > separate derived artefact produced by the Worker — not a change to this column.
 
 ### 4.1 Redis usage
-- **R2:** Socket.IO backplane for relaying `update`/`awareness_update`; awareness is ephemeral
-  and lives only in R2/in-memory, never Postgres.
+- **R2:** Socket.IO backplane for relaying `update` and the presence events. Awareness lives in
+  **no store**: R2 carries it only as relayed events, no pod holds it, and it is never in Postgres
+  or R1 (register D51).
 - **R1:** configured but **not used** by the socket (gh-16): there is no hot-document cache.
   A join reads Postgres. A cache of the state vector is a later optimisation, not a rule.
 
@@ -222,7 +227,8 @@ As built (gh-16; D10, D11):
 
 ## 6. Configuration
 Common vars (Conventions §8). Plus `CANVAS_SNAPSHOT_EVERY_UPDATES` (200),
-`CANVAS_MAX_DOC_BYTES` (e.g. 25 MB), `CANVAS_AWARENESS_TIMEOUT_SECONDS` (30), and
+`CANVAS_MAX_DOC_BYTES` (e.g. 25 MB), `CANVAS_AWARENESS_TIMEOUT_SECONDS` (30; a **client** rule the
+SPA mirrors as a constant — Canvas keeps no presence to time out and reads it nowhere), and
 `CANVAS_SOCKET_PING_INTERVAL_SECONDS` (25) / `CANVAS_SOCKET_PING_TIMEOUT_SECONDS` (20) —
 python-socketio's defaults, shortened in the test stack so a dropped network is noticed in
 seconds. `CANVAS_SNAPSHOT_INTERVAL_SECONDS` was removed (gh-16): there is no timer.

@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     canvas_socket_ping_interval_seconds: int = 25
     canvas_socket_ping_timeout_seconds: int = 20
     canvas_max_doc_bytes: int = 26_214_400
+    # A client rule: the SPA mirrors this value (`awarenessClient.ts`, plan decision 17) and
+    # Canvas reads it nowhere — presence keeps no state to time out.
     canvas_awareness_timeout_seconds: int = 30
 
     otel_exporter_otlp_endpoint: str | None = None

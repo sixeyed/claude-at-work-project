@@ -20,6 +20,8 @@ export interface CanvasStageProps {
   draft: (Box & { type: 'rect' | 'ellipse' }) | null
   tool: Tool
   view: View
+  /** A shape someone else has selected, outlined in their colour: not yours, never sent. */
+  remoteOutlines: readonly { shapeId: string; colour: string }[]
   onSelect(id: string | null): void
   /** Every `dragmove`. */
   onMove(id: string, x: number, y: number): void

@@ -19,6 +19,13 @@ any socket could write to any design id it had guessed (Conventions §5.4). A mi
 foreign and malformed design id are one answer, never a 403.
 
 **The workspace is the token's `wsp`** and nothing from an event payload.
+
+**Presence is relayed and never stored.** `awareness_update` carries a pointer and a
+selection as JSON. The server stamps the handshake principal's `userId` and the socket's
+`sid` as `connectionId`, and relays to `presence:{id}` skipping the sender; a connection
+that has not joined, or a payload of the wrong shape, is dropped silently, with no ack
+(there is none to carry an error). `join_document` sends `peer_joined`, `leave_document`
+and `disconnect` send `peer_left`. No Postgres write, no R1 key (plan decisions 9 to 16).
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ import socketio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from canvas import crdt, documents, updates
+from canvas.presence import clean_awareness, peer, presence_rooms_of, relayed
 from canvas.rules import (
     MAX_UPDATE_BYTES,
     doc_room,
@@ -125,6 +133,7 @@ def build_server(context: RealtimeContext) -> socketio.AsyncServer:
     _register_handshake(server, context)
     _register_join_and_leave(server, context)
     _register_sync(server, context)
+    _register_presence(server)
     return server
 
 
@@ -150,7 +159,20 @@ def _register_handshake(server: socketio.AsyncServer, context: RealtimeContext) 
 
     @server.event(namespace=NAMESPACE)
     async def disconnect(sid: str, *_: Any) -> None:
-        # Rooms are released by Socket.IO itself.
+        # Rooms are released by Socket.IO itself, *after* this handler returns, and the
+        # session is still readable: so the connection's presence rooms are listed here
+        # (plan decision 14). A connection that joined no design reads nothing more.
+        rooms = presence_rooms_of(server.rooms(sid, namespace=NAMESPACE))
+        if rooms:
+            principal = await _principal(server, sid)
+            for room in rooms:
+                await server.emit(
+                    "peer_left",
+                    peer(principal.user_id, sid),
+                    room=room,
+                    skip_sid=sid,
+                    namespace=NAMESPACE,
+                )
         _log.info("socket disconnected")
 
 
@@ -178,6 +200,15 @@ def _register_join_and_leave(server: socketio.AsyncServer, context: RealtimeCont
 
         await server.enter_room(sid, doc_room(design_id), namespace=NAMESPACE)
         await server.enter_room(sid, presence_room(design_id), namespace=NAMESPACE)
+        # Before the fold and `sync_step1`; on every authorized join, a repeat included
+        # (plan decisions 16, 32). A repeat only prompts the others to send their state.
+        await server.emit(
+            "peer_joined",
+            peer(principal.user_id, sid),
+            room=presence_room(design_id),
+            skip_sid=sid,
+            namespace=NAMESPACE,
+        )
 
         async with context.sessions() as session:
             if await updates.log_size(session, design_id) > 0:
@@ -192,10 +223,53 @@ def _register_join_and_leave(server: socketio.AsyncServer, context: RealtimeCont
     @acked
     async def leave_document(sid: str, document_id: str) -> dict[str, Any]:
         """Leave both rooms. No authorization: leaving a room you should not be in is the
-        correct outcome, not something to refuse."""
+        correct outcome, not something to refuse.
+
+        `peer_left` goes out once per design: only if the connection was in the presence
+        room, so leaving twice, or leaving and then closing the tab, tells no one again.
+        """
+        was_present = isinstance(document_id, str) and presence_room(document_id) in server.rooms(
+            sid, namespace=NAMESPACE
+        )
         await server.leave_room(sid, doc_room(document_id), namespace=NAMESPACE)
         await server.leave_room(sid, presence_room(document_id), namespace=NAMESPACE)
+        if was_present:
+            principal = await _principal(server, sid)
+            await server.emit(
+                "peer_left",
+                peer(principal.user_id, sid),
+                room=presence_room(document_id),
+                skip_sid=sid,
+                namespace=NAMESPACE,
+            )
         return ok_ack()
+
+
+def _register_presence(server: socketio.AsyncServer) -> None:
+    @server.event(namespace=NAMESPACE)
+    async def awareness_update(sid: str, *args: Any) -> None:
+        """Relay a pointer and a selection to the others in the design.
+
+        Not `@acked`: there is no ack, and nothing is sent back for a drop. A connection
+        that has not joined, or a payload of the wrong shape, is dropped (plan decisions
+        6, 10). The ids are the server's: the principal's and this socket's `sid`.
+        """
+        if len(args) != 2 or not isinstance(args[0], str):
+            return
+        room = presence_room(args[0])
+        if room not in server.rooms(sid, namespace=NAMESPACE):
+            return
+        state = clean_awareness(args[1])
+        if state is None:
+            return
+        principal = await _principal(server, sid)
+        await server.emit(
+            "awareness_update",
+            relayed(principal.user_id, sid, state),
+            room=room,
+            skip_sid=sid,
+            namespace=NAMESPACE,
+        )
 
 
 def _register_sync(server: socketio.AsyncServer, context: RealtimeContext) -> None:

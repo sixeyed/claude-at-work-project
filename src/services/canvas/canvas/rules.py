@@ -58,7 +58,7 @@ def doc_room(document_id: uuid.UUID | str) -> str:
 
 
 def presence_room(document_id: uuid.UUID | str) -> str:
-    """Where a design's presence will go; joined now so the rooms never change shape."""
+    """Where a design's presence goes: `awareness_update`, `peer_joined` and `peer_left`."""
     return f"presence:{document_id}"
 
 
