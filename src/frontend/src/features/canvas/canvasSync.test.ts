@@ -22,6 +22,15 @@ const JOINED = { ok: true, data: { role: 'editor' } }
 const TOO_LARGE = { ok: false, problem: { status: 413, detail: 'That change is too large.' } }
 
 const keysOf = (doc: Y.Doc) => [...doc.getMap('shapes').keys()].sort()
+/**
+ * The map keys a sent update carries structs for. Read from the bytes, not by applying them to
+ * an empty doc: Yjs parks a struct whose predecessor is missing, so a diff alone would show nothing.
+ */
+const keysIn = (update: Uint8Array) =>
+  Y.decodeUpdate(update)
+    .structs.filter((s): s is Y.Item => s instanceof Y.Item)
+    .map((s) => s.parentSub)
+    .sort()
 const edit = (doc: Y.Doc, key: string, value: unknown = 1) => doc.getMap('shapes').set(key, value)
 const asArrayBuffer = (bytes: Uint8Array) =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
@@ -176,7 +185,7 @@ describe('the handshake', () => {
     Y.applyUpdate(server, sent()[0])
     expect(keysOf(server)).toEqual(['one', 'two'])
     // Only what the server lacks: a build that sends the whole state would carry `one` too.
-    expect(keysOf(applyAll(sent()))).toEqual(['two'])
+    expect(keysIn(sent()[0])).toEqual(['two'])
   })
 
   it('sends nothing when there is nothing to send', async () => {
@@ -214,7 +223,7 @@ describe('the handshake', () => {
     Y.applyUpdate(server, sent()[0])
     expect(keysOf(server)).toEqual(['stays'])
     // The delete alone: a build that re-sends the whole state would carry `stays` as well.
-    expect(keysOf(applyAll(sent()))).toEqual([])
+    expect(Y.decodeUpdate(sent()[0]).structs).toHaveLength(0)
   })
 
   it('applies sync_step2 from an ArrayBuffer and from a Uint8Array', async () => {
@@ -295,7 +304,7 @@ describe('sending local edits', () => {
     await advance(1)
 
     expect(sent()).toHaveLength(2)
-    expect(keysOf(applyAll([sent()[1]]))).toEqual(['b'])
+    expect(keysIn(sent()[1])).toEqual(['b'])
   })
 
   it('holds an edit made between the diff and the ack, and sends it once when the ack lands', async () => {

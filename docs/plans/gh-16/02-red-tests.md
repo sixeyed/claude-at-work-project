@@ -92,4 +92,9 @@ Round 2, answering `reviews/test-reviewer-1.md`. Reran `test_sync.py` (all error
 1. **Fixed.** `canvasSync.test.ts`: "sends the diff the server lacks" also applies the sent bytes to an empty `Y.Doc` and expects only `['two']`; the offline-delete test expects `[]` there (a full-state resend would carry `stays`). Wrong build: the whole state sent.
 2. **Fixed.** New `test_the_handshake_sends_only_what_the_other_side_lacks`: log seeded with `a`; the client already holds `a` and adds `b`. It asserts the `sync_step1` vector equals the seed doc's state (not empty), the `sync_step2` bytes applied to an empty doc hold nothing, and the stored row holds only `b`. `YClient.handshake` now keeps `server_vector` and `received`. Wrong builds: an empty-vector `sync_step1`; a full-state `sync_step2`; the client's full state stored.
 3. **Fixed** (count in the table).
+Round 3, answering `reviews/code-writer-sendback-3.md` (code exists, so these now run against it). Reran `canvasSync.test.ts` and `App.designs.test.tsx`: 42 pass. Typecheck is clean.
+
+S1. **Fixed.** `canvasSync.test.ts` reads the sent bytes with `Y.decodeUpdate` instead of applying them to an empty doc (Yjs parks a struct whose predecessor is missing). A new `keysIn` helper returns the `parentSub` of each `Item`. "Sends the diff the server lacks" and the second-window test (`sent()[1]`) expect `['two']` and `['b']`. The offline delete expects zero structs. Wrong builds are unchanged: a whole-state send carries `one` / `stays`, so each still fails one.
+S2. **Fixed.** `App.designs.test.tsx` keeps the first `test/socket` instance (`sockets ??= await import(...)`), which is the one the mock is bound to, and calls `sockets.resetSockets()` in `afterEach`. The assertions are unchanged.
+
 4. **Left for the code pair**: `is_update` must handle a decode failure that is not an ordinary exception; the tests demand `False`.

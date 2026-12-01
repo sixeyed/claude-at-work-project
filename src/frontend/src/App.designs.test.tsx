@@ -109,10 +109,13 @@ beforeEach(async () => {
   canvasState.detailGets = []
   ;({ App } = await import('./App'))
   session = await import('./lib/auth/session')
-  sockets = await import('./test/socket')
+  // Keep the first instance: the mock factory in test/setup.ts is not re-run by resetModules, so
+  // the mocked `connectCanvas` stays bound to the `./socket` instance imported first.
+  sockets ??= await import('./test/socket')
 })
 
 afterEach(() => {
+  sockets.resetSockets()
   vi.unstubAllGlobals()
   window.sessionStorage.clear()
 })
