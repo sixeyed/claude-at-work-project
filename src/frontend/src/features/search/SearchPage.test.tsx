@@ -453,6 +453,23 @@ describe('SearchPage filters', () => {
     expect(second.queryByText(/#/)).not.toBeInTheDocument()
   })
 
+  // A hand-edited link, or a raw `+` in an offset that arrives as a space (doc 02 §3.1.6): the
+  // chip must not throw while rendering, and the server's 400 must reach the page.
+  it.each(['soon', '2026-11-01T00:00:00 01:00'])(
+    'renders the page, and the server’s 400, for an after the SPA did not write: %s',
+    async (after) => {
+      stubFilterLookups()
+      messaging.problem('get', SEARCH, 400, {
+        title: 'Bad Request',
+        detail: 'Use an ISO 8601 timestamp with an offset.',
+      })
+      renderPage({ route: `/search?q=x&after=${encodeURIComponent(after)}` })
+
+      expect(await screen.findByText('Use an ISO 8601 timestamp with an offset.')).toBeInTheDocument()
+      expect(searchRequests()[0].url.searchParams.get('after')).toBe(after)
+    },
+  )
+
   it('searches with filters and no words', async () => {
     stubFilterLookups()
     messaging.get(SEARCH, aMessagePage([hit('something grace said')]))

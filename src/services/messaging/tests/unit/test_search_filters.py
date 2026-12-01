@@ -158,6 +158,27 @@ def test_a_timestamp_without_an_offset_is_refused(field, raw):
     assert _refused(**{field: raw}) == (field, "Use an ISO 8601 timestamp with an offset.")
 
 
+@pytest.mark.parametrize("field", ["after", "before"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "0001-01-01T00:00:00+01:00",  # UTC conversion leaves year 0: OverflowError
+        "9999-12-31T23:59:59-01:00",  # ...and year 10000
+        "0100-01-01T00:00:00Z",  # %Y would not pad: "100-01-01T…" is no ES date
+    ],
+)
+def test_a_timestamp_outside_years_1000_to_9999_is_a_400_on_its_field(field, raw):
+    """Never a 500, never a malformed bound. The message is the code's; the field is pinned."""
+    assert _refused(**{field: raw})[0] == field
+
+
+@pytest.mark.parametrize("field", ["after", "before"])
+@pytest.mark.parametrize("raw", ["1000-01-01T00:00:00Z", "9999-12-31T23:59:59Z"])
+def test_the_first_and_last_accepted_years_still_pass(field, raw):
+    """Positive half: the edge of the range is accepted, so the refusal is not blanket."""
+    assert getattr(search.parse_filters(**{field: raw}), field) is not None
+
+
 def test_after_must_be_earlier_than_before():
     """Equal is refused, one microsecond apart passes, reversed is refused."""
     t = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)

@@ -313,6 +313,33 @@ describe('SearchBox resolving against a directory or list that is pending or sta
     await vi.waitFor(() => expect(location().search).toBe(`?q=standup&from=${GRACE}`))
   })
 
+  it('a second Enter during the wait adds one history entry, not two', async () => {
+    const gate = deferred<void>()
+    auth.membersBy((_workspace, call) => (call === 1 ? gate.promise.then(() => [GRACE_HOPPER]) : [GRACE_HOPPER]))
+    function Back() {
+      const navigate = useNavigate()
+      return <button onClick={() => navigate(-1)}>back</button>
+    }
+    const { user, location } = renderWithProviders(
+      <>
+        <Back />
+        <SearchBox accessToken="token" workspaceId={WORKSPACE_ID} />
+      </>,
+      { route: '/', path: '*' },
+    )
+
+    await user.type(box(), 'from:@"Grace Hopper" standup{Enter}')
+    await user.type(box(), '{Enter}') // joins the same wait: the box was not remounted
+    await vi.waitFor(() => expect(membersRequests()).toHaveLength(1))
+    gate.release()
+    await vi.waitFor(() => expect(location().search).toBe(`?q=standup&from=${GRACE}`))
+    await sleep(30)
+
+    // One entry was added, so one Back returns to where the search began.
+    await user.click(screen.getByRole('button', { name: 'back' }))
+    expect(location().pathname).toBe('/')
+  })
+
   it('refetches once for a name it does not know, and finds someone who joined since', async () => {
     auth.membersBy((_workspace, call) => (call === 1 ? [GRACE_HOPPER] : [GRACE_HOPPER, LINUS_TORVALDS]))
     const { user, location, queryClient } = renderWithProviders(

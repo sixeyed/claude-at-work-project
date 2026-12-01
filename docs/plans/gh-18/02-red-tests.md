@@ -130,6 +130,23 @@ is not assignable to … Props` in `SearchBox.test.tsx` (the new `accessToken` p
   clears after a filter-only submit; adopt a new workspace only once the URL has lost its filters; decide a
   refetch from `unresolvedWarnings` minus date warnings.
 
+## Round 3 — send-back from the code-reviewer (`reviews/code-reviewer-sendback-3.md`)
+Code exists, and these tests were run against it. Each new test fails today for the reason the send-back gives.
+
+| File · test | Observed red (against the built code) |
+|---|---|
+| `SearchPage.test.tsx` · `renders the page, and the server's 400, for an after the SPA did not write` ×2 (`soon`, `…00:00:00 01:00`) | `RangeError: Invalid time value` at `formatFilterDate searchSyntax.ts:89`, from `SearchFilterChips`; the test fails with `Unable to find … Use an ISO 8601 timestamp with an offset.` (empty body) |
+| `SearchBox.test.tsx` · `a second Enter during the wait adds one history entry, not two` | `expected '/search' to be '/'` (Back left one `/search` entry behind) |
+| `test_search_filters.py` · `test_a_timestamp_outside_years_1000_to_9999_is_a_400_on_its_field` ×6 (optional item) | `Failed: DID NOT RAISE FilterError` |
+| `test_search_filters.py` · `test_the_first_and_last_accepted_years_still_pass` ×4 | green by design: the positive half, so a blanket refusal of dates fails |
+
+Existing tests in the two Vitest files and in `test_search_filters.py` still pass (44 and 53). The Vitest `RangeError` is also reported as an unhandled error; that goes with the missing guard.
+
+- **Wrong builds named:** the first fails any build whose chip formatter throws on a non-date. It asserts the `after` param still goes out, so a fix that drops the bad value fails too. The second fails a build that records the destination only after a commit. The third fails a build that range-checks nothing; the fourth fails one that refuses years too widely.
+- **Assumed:** chip text for an unparseable date is not pinned (decision 23 covers valid dates only). The 400 message for an out-of-range year is not pinned, only the field.
+- **Plan's *What no test covers*** line on decision 29's second Enter no longer holds: the history count is proven through Back in MemoryRouter.
+- **For the code-writer:** `formatFilterDate` returns its input when `Number.isNaN(new Date(iso).getTime())`. In `SearchBox` `finish`, after `navigate(target)`, set `latest.current` to the destination at once. `_instant` refuses a UTC year outside 1000–9999 as a `FilterError` on the field.
+
 ## Review responses
 1. Fixed: `collects repeated filters once each` now uses `from:@"Ada Lovelace"` (exact match); `@Grace`
    twice unchanged. The file still fails at import, as planned.
