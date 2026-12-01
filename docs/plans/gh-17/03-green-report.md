@@ -1,6 +1,6 @@
 # Green — gh-17, round 1
 
-Canvas relays and announces presence, the SPA draws cursors, outlines, chips and the header, and the record is written. Every unit, Vitest and integration test is green. The one journey cannot pass: the test pair's page object defines `_chip` twice, so the new selection-chip check calls the reaction-chip helper. That is a **send-back** (`reviews/code-writer-sendback-3.md`). With the helper renamed in memory, the journey passed whole.
+Canvas relays and announces presence, the SPA draws cursors, outlines, chips and the header, and the record is written. Every unit, Vitest, integration and end-to-end test is green. Round 1 was sent back once (`reviews/code-writer-sendback-3.md`: `_chip` defined twice in the page object); the test pair renamed it to `_selection_chip`, and the whole e2e layer now passes.
 
 ## Baseline
 I did not run a separate baseline before building. The red report's *Observed red* was read, and the tree matched it: the Canvas unit file failed to load and the SPA files failed to import. Nothing contradicted it while building.
@@ -18,7 +18,8 @@ I did not run a separate baseline before building. The red report's *Observed re
 - `uv run pytest` Canvas unit + `test_presence.py` + `test_sync.py`: 108 passed.
 - `npm --prefix src/frontend test`: 81 files, 955 passed. `run typecheck`: clean. `run lint`: clean. `run build`: built.
 - `scripts/test.sh lint unit integration`: passed. Unit 2521, integration 703 (baseline 2391 and 685).
-- `scripts/test.sh e2e` (whole layer, last run): **30 passed, 1 failed**: `presence.feature` at `Then Ada's layers panel shows Grace's initials on "Rectangle"`: `AssertionError: no chip for 'grace' on 'Rectangle'`. The baseline was 30 end-to-end; the journey is the 31st.
+- **After the send-back: `scripts/test.sh e2e` (whole layer): passed, 31 passed, 0 failed.** Only a page object changed since the unit/lint/integration runs, so those were not rerun.
+- Earlier e2e run (before the send-back): **30 passed, 1 failed**: `presence.feature` at `Then Ada's layers panel shows Grace's initials on "Rectangle"`: `AssertionError: no chip for 'grace' on 'Rectangle'`. The baseline was 30 end-to-end; the journey is the 31st.
 - The failure was diagnosed with a throwaway console and DOM dump in `build/sketch/` (not part of the tree). The chip, the avatar and the status were all in Ada's DOM; no page error. A filtered run with the three renamed methods patched in memory: `1 passed`.
 - `python3 .claude/hooks/checks/conventions.py` on the four Canvas files: no findings. `.claude/hooks/security.sh`: clean (it printed two `mktemp` template warnings, then "Security pass clean").
 
@@ -43,6 +44,5 @@ I did not run a separate baseline before building. The red report's *Observed re
 - **Touch and `pointercancel`**: not handled; left for the acceptance-reviewer.
 
 ## Left for the human
-- Merge `docs/test-report.md` only after the send-back is done and the e2e layer is rerun whole.
 - The two-browser walkthrough (pan and zoom while watching, a dragged shape's cursor following, a closed tab, a late third joiner) is the acceptance-reviewer's, on the preview.
 - The assumed rows in the plan (9, 16, 17, 23–28, 31, 33) are read by the human at the end.

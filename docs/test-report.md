@@ -1,26 +1,25 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `4ccd64f3c975-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `5667b12e91e3`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `4ccd64f3c975-dirty` |
-| Unit | ✅ passed | 2521 | 0 | 0 | `4ccd64f3c975-dirty` |
-| Integration | ✅ passed | 703 | 0 | 0 | `4ccd64f3c975-dirty` |
-| End-to-end | ❌ failed | 30 | 1 | 0 | `4ccd64f3c975-dirty` |
+| Lint | ✅ passed | | | | ⚠️ `4ccd64f3c975-dirty` |
+| Unit | ✅ passed | 2521 | 0 | 0 | ⚠️ `4ccd64f3c975-dirty` |
+| Integration | ✅ passed | 703 | 0 | 0 | ⚠️ `4ccd64f3c975-dirty` |
+| End-to-end | ✅ passed | 31 | 0 | 0 | `5667b12e91e3` |
+
+> ⚠️ Lint was recorded at another revision.
+
+> ⚠️ Unit was recorded at another revision.
+
+> ⚠️ Integration was recorded at another revision.
 
 ## Failures
 
-### End-to-end · Seeing each other in a design · Ada sees where Grace points and what she selects, and sees her go
-
-```text
-AssertionError: no chip for 'grace' on 'Rectangle'
-assert False
- +  where False = has_selection_chip('Rectangle', 'grace')
- +    where has_selection_chip = <bdd.pages.chat_page.ChatPage object at 0x727258038aa0>.has_selection_chip
-```
+None.
 
 ## Journeys
 
@@ -150,11 +149,11 @@ assert False
 
 ### Seeing each other in a design
 
-0 of 1 passed, 1 failed.
+1 of 1 passed.
 
 | Scenario | Result |
 |---|---|
-| Ada sees where Grace points and what she selects, and sees her go | ❌ failed |
+| Ada sees where Grace points and what she selects, and sees her go | ✅ passed |
 
 ### Sessions
 
