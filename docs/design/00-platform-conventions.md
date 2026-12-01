@@ -323,7 +323,11 @@ Real-time backplane (R2)** so that any pod can serve any client.
   against their own rooms. Nothing visibly breaks while the room names happen not
   to collide — `channel:{id}` against `doc:{id}` — which is what makes it worth
   fixing before it becomes a cross-service leak. Messaging uses
-  `channel="messaging"`; Canvas needs the equivalent.
+  `channel="messaging"`; Canvas uses `channel="canvas"` (register D50, 2026-12-01).
+  **Canvas's engine.io is at `/canvas/socket.io`**, because Messaging owns `/socket.io`
+  on the one origin; the browser sets `path` as well as the `/canvas` namespace. The chart
+  routes that prefix and sets Canvas's `CORS_ALLOWED_ORIGINS` to `[origin]`, as it does
+  Messaging's, for the same Traefik `X-Forwarded-Proto` reason.
 - **CORS:** pass `cors_allowed_origins=socket_allowed_origins(settings.cors_allowed_origins)`
   from `shared`. An explicit list is used as-is; an empty one becomes an exact
   same-origin check that treats `ws`/`wss` as `http`/`https` — a WebSocket

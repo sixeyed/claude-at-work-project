@@ -22,6 +22,7 @@ steps still read `assert ada.has_tombstone()`. The plain readers
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -204,6 +205,74 @@ class ChatPage:
     def has_design_title(self, name: str) -> bool:
         """Whether the open design is titled `name`, waiting for it to be."""
         return _holds(lambda: expect(self.page.get_by_test_id("design-title")).to_have_text(name))
+
+    # --- canvas -----------------------------------------------------------
+
+    def _layer_row(self, label: str) -> Locator:
+        """The layers-panel row whose whole label is `label` ("Rectangle", not "Text: Rectangle")."""
+        return self.page.get_by_test_id("layer-row").filter(
+            has_text=re.compile(rf"^\s*{re.escape(label)}\s*$")
+        )
+
+    def wait_for_canvas_joined(self, timeout: int = 30_000) -> None:
+        """Wait until the server has acknowledged the join of the design in the address bar.
+
+        Not merely "the socket is up": the server enters its rooms before it acknowledges,
+        so drawing before this can send into a room nobody has joined. The SPA reports the
+        join once the ack lands, and clears it on a disconnect.
+        """
+        expect(self.page.get_by_test_id("canvas-status")).to_have_attribute(
+            "data-joined-document", self.current_channel_id(), timeout=timeout
+        )
+
+    def wait_for_canvas_disconnected(self, timeout: int = 60_000) -> None:
+        """Wait until the SPA reports that its canvas socket has gone down.
+
+        Generous for the reason `wait_for_disconnected` gives: a silently dead transport
+        is only noticed when the heartbeat goes missing (the test stack sets it to 2 s).
+        """
+        expect(self.page.get_by_test_id("canvas-status")).to_have_attribute(
+            "data-status", "disconnected", timeout=timeout
+        )
+
+    def has_canvas_offline_banner(self) -> bool:
+        return _holds(lambda: expect(self.page.get_by_test_id("canvas-offline")).to_be_visible())
+
+    def draw_shape(self, kind: str) -> None:
+        """Pick a tool and drag on the stage, then wait for the new row in the layers panel.
+
+        `kind` is `rect` or `ellipse`. Real mouse events, moved in steps so Konva sees a
+        drag and not a jump; the stage is not a page object's selector problem to solve
+        twice, so the offsets are from its own top-left corner.
+        """
+        rows = self.page.get_by_test_id("layer-row")
+        before = rows.count()
+        self._press(self.page.get_by_test_id(f"tool-{kind}"))
+        stage = self.page.get_by_test_id("canvas-stage")
+        expect(stage).to_be_visible()
+        box = stage.bounding_box()
+        assert box is not None, "the canvas stage has no box"
+        self.page.mouse.move(box["x"] + 100, box["y"] + 100)
+        self.page.mouse.down()
+        self.page.mouse.move(box["x"] + 260, box["y"] + 200, steps=10)
+        self.page.mouse.up()
+        expect(rows).to_have_count(before + 1)
+
+    def has_layer(self, label: str) -> bool:
+        return _holds(lambda: expect(self._layer_row(label).first).to_be_visible())
+
+    def fill_layer(self, label: str, hex_colour: str) -> None:
+        """Select a shape from its row, and pick a colour from the palette that appears."""
+        self._press(self._layer_row(label).first)
+        swatch = self.page.locator(f'[data-testid="fill-swatch"][data-fill="{hex_colour}"]')
+        self._press(swatch)
+
+    def has_layer_fill(self, label: str, hex_colour: str) -> bool:
+        return _holds(
+            lambda: expect(
+                self._layer_row(label).first.get_by_test_id("layer-swatch")
+            ).to_have_attribute("data-fill", hex_colour)
+        )
 
     # --- session ----------------------------------------------------------
 

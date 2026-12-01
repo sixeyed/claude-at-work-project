@@ -37,6 +37,7 @@ export const ASSET_URL: string = baseUrlFrom(import.meta.env.VITE_ASSET_URL, 'ht
 
 /**
  * Canvas's public routes: the designs — create, list, open and rename
- * (`/api/v1/documents`). Real-time editing is not built, so this is REST only.
+ * (`/api/v1/documents`) — and its Socket.IO namespace, `/canvas`, served at
+ * `/canvas/socket.io` (`lib/realtime/socket.ts`).
  */
 export const CANVAS_URL: string = baseUrlFrom(import.meta.env.VITE_CANVAS_URL, 'http://localhost:8003')

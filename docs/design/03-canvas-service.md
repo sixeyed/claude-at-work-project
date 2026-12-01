@@ -30,10 +30,11 @@ doc, opaque to the backend), thumbnails/exports (Asset + Worker), font/image blo
 - FastAPI REST (metadata + lifecycle) + a Socket.IO server on the `/canvas` namespace, on
   the R2 backplane. Both run on one Uvicorn process.
 - SQLAlchemy 2.0 (async) + asyncpg; Yjs state stored as `bytea` (see §4). Alembic migrations.
-- `redis-py` (`redis.asyncio`): R2 (relay backplane + awareness), R1 (active-doc cache).
-- The server treats Yjs updates as opaque `bytes`. It does **not** need a server-side Yjs
-  implementation for correctness; an optional server-side **`pycrdt`** (y-crdt Python binding)
-  may be used only to compute compacted snapshots (see Open Decisions).
+- `redis-py` (`redis.asyncio`): R2 (relay backplane + awareness). R1 is configured but unused (§4.1).
+- The server treats Yjs updates as opaque `bytes` on the wire. **`pycrdt`** (y-crdt Python
+  binding) is adopted (D11, gh-16) **for folding only**: `canvas.crdt` folds the log into a
+  snapshot, answers `sync_step1` with a diff, and checks a payload is an update. Nothing
+  indexes, exports or renders a design server-side.
 
 ---
 
@@ -106,6 +107,25 @@ protocol rather than the generic verb/past-tense convention.
 | `awareness_update` | `bytes` | A peer's awareness, relayed. |
 | `peer_left` | `{ userId }` | For clearing remote cursors. |
 
+**As built (gh-16; register D50).** engine.io is served at **`/canvas/socket.io`** (Messaging
+owns `/socket.io`), namespace `/canvas`, WebSocket only (D30), backplane
+`AsyncRedisManager(channel="canvas")`. Binary arguments are `bytes` in Python and
+`ArrayBuffer` in the browser. Every acknowledged event answers `{ok: true, data?}` or
+`{ok: false, problem}` (`shared.realtime`):
+
+| Event | Ack |
+|-------|-----|
+| `join_document(id)` | `{ok: true, data: {role: "owner"\|"editor"}}`, or 404 `"No such design."` |
+| `sync_step1(id, stateVector)` | `{ok: true}` after emitting `sync_step2(diff)` to this connection; 404; 400 for a vector that is not one |
+| `sync_update(id, update)` | `{ok: true}` after the append commits; 404; 413 `"That change is too large."`; 400 `"That is not a Yjs update."` |
+| `leave_document(id)` | `{ok: true}`; leaves both rooms |
+
+A missing, foreign and malformed design id are the **same** 404, never a 403 (Conventions
+§5.4), and so is `sync_step1`/`sync_update` from a connection that has not joined the design —
+otherwise any socket could write to any id it guessed. `awareness_update` and `peer_left` are
+not built. The handshake is refused with a `connect_error` carrying the Problem detail when
+the token is missing or invalid.
+
 **Join sequence:** client `join_document` → server `sync_step1` → client `sync_step1`/`sync_step2`
 exchange → steady state where `sync_update`/`update` flow both ways. New updates are relayed via
 the R2 backplane so any pod can serve any client.
@@ -148,7 +168,10 @@ CREATE TABLE document_state (
     update_seq    bigint NOT NULL DEFAULT 0  -- updates folded into this snapshot
 );
 
--- Optional append log (strategy b): durable between snapshots, replayed on recovery.
+-- The append log (D10): durable between snapshots, replayed on top of the snapshot.
+-- Built (gh-16): `seq` is `GENERATED ALWAYS AS IDENTITY` — one sequence for every design, so
+-- two pods never race for `max(seq)+1`. Yjs updates commute, so a gap or a commit out of
+-- `seq` order is harmless. Neither this table nor `document_state` has `deleted_at`.
 CREATE TABLE document_updates (
     document_id   uuid NOT NULL REFERENCES documents(id),
     seq           bigint NOT NULL,
@@ -167,31 +190,42 @@ CREATE TABLE document_updates (
 ### 4.1 Redis usage
 - **R2:** Socket.IO backplane for relaying `update`/`awareness_update`; awareness is ephemeral
   and lives only in R2/in-memory, never Postgres.
-- **R1:** cache of the active document's latest state vector + recent updates to serve fast
-  `sync_step1`/`sync_step2` without a Postgres round-trip while a doc is "hot".
+- **R1:** configured but **not used** by the socket (gh-16): there is no hot-document cache.
+  A join reads Postgres. A cache of the state vector is a later optimisation, not a rule.
 
 ---
 
 ## 5. Internal Design — Edit & Snapshot
-Mirrors the architecture's sequence diagram:
-1. Client A emits `sync_update(documentId, update)`.
-2. Server relays via R2 to room `doc:{id}`; other clients receive `update`.
-3. Server buffers the update (and, in strategy b, appends to `document_updates`).
-4. **Snapshot trigger** — whichever comes first: every N seconds (default 10) of activity, or
-   every M buffered updates (default 200), or on last-editor-leaves. Server folds buffered
-   updates into `document_state.yjs_state`, refreshes `state_vector`, bumps `update_seq`.
-5. On cold start / first joiner, load `yjs_state` (+ replay `document_updates` for strategy b)
-   to seed the relay.
+As built (gh-16; D10, D11):
+1. Client A emits `sync_update(documentId, update)`; the connection must have joined the design.
+2. Server checks size and that it decodes, **appends to `document_updates` and commits**, then
+   relays via R2 to room `doc:{id}` (skipping the sender), then folds if due, then acks.
+3. **Snapshot triggers** — only two: the log reaching `CANVAS_SNAPSHOT_EVERY_UPDATES` rows
+   (checked on each append, inline, after the relay and before the ack), and a join that finds
+   a log. There is no timer and no last-editor trigger: pods hold no document between events.
+4. A fold takes `SELECT … FROM documents WHERE id = … FOR NO KEY UPDATE` — an append's foreign
+   key check takes `FOR KEY SHARE`, which this does not block, so appends never wait for a fold
+   — folds the rows it read with `pycrdt` into `document_state` (`yjs_state`, `state_vector`,
+   `update_seq += n`), deletes exactly those `seq`s, and sets `documents.updated_at =
+   clock_timestamp()`, which is what moves a design up the Designs list. An update appended
+   during a fold stays for the next. A state read takes the log first and the snapshot second,
+   so a fold committing between the two reads loses nothing (a row seen in both applies twice,
+   which Yjs ignores). A fold that raises after the append committed gives the
+   sender a 500 ack for a stored update; the SPA acts only on 413.
+5. Join: authorize → enter `doc:`/`presence:` → fold if the log has rows → read state → emit
+   `sync_step1` to this connection → return the ack. The ack is the handler's return value, so
+   `sync_step1` reaches the client **before** it.
 
-Snapshotting requires applying Yjs updates server-side; either compute it with the `pycrdt`
-(y-crdt) binding, or store the latest full state the client sends on a debounce. (Open Decision.)
+`pycrdt` is used for folding, diffing and validating only; the server never reads a shape.
 
 ---
 
 ## 6. Configuration
-Common vars (Conventions §8). Plus `CANVAS_SNAPSHOT_INTERVAL_SECONDS` (10),
-`CANVAS_SNAPSHOT_EVERY_UPDATES` (200), `CANVAS_MAX_DOC_BYTES` (e.g. 25 MB),
-`CANVAS_AWARENESS_TIMEOUT_SECONDS` (30).
+Common vars (Conventions §8). Plus `CANVAS_SNAPSHOT_EVERY_UPDATES` (200),
+`CANVAS_MAX_DOC_BYTES` (e.g. 25 MB), `CANVAS_AWARENESS_TIMEOUT_SECONDS` (30), and
+`CANVAS_SOCKET_PING_INTERVAL_SECONDS` (25) / `CANVAS_SOCKET_PING_TIMEOUT_SECONDS` (20) —
+python-socketio's defaults, shortened in the test stack so a dropped network is noticed in
+seconds. `CANVAS_SNAPSHOT_INTERVAL_SECONDS` was removed (gh-16): there is no timer.
 
 ## 7. Cross-Cutting
 Auth on the Socket.IO connection per Conventions §6 (handshake `auth` payload). Errors, health,
@@ -200,16 +234,20 @@ observability per Conventions. Metrics: `canvas_updates_relayed_total`,
 
 ## 8. Non-Functional & Limits
 - Update relay p99 < 500 ms.
-- Max document size cap (`CANVAS_MAX_DOC_BYTES`) enforced on snapshot.
+- Max document size cap (`CANVAS_MAX_DOC_BYTES`) enforced on snapshot — not built yet (out of
+  scope for gh-16; no fold checks it).
 - Awareness is best-effort and lossy by design; updates are not.
-- No update is acknowledged to a peer until relayed; persistence is async to keep latency low,
-  but the append log (strategy b) prevents data loss between snapshots.
+- **Append, commit, relay, then ack** (built, gh-16): an update is acknowledged only after its
+  row has committed, so an ack means durable. Peers see it after the commit too, never before.
+- One update is at most `MAX_UPDATE_BYTES` = 1,048,576 bytes (one binary MiB; exactly that is
+  accepted). Over it the ack is `413` `"That change is too large."`; a payload that is not a
+  Yjs update is `400` `"That is not a Yjs update."`; neither is stored or relayed. engine.io
+  closes a socket on a frame over its limit before any handler runs, so Canvas sets
+  `max_http_buffer_size` to twice the update limit and the SPA never sends over the limit.
 
 ## 9. Open Decisions
-- **Storage strategy:** (a) snapshot-only with periodic client-driven full state, vs.
-  (b) snapshot + append log replayed on recovery (stronger durability). Recommend (b).
-- **Server-side Yjs:** use the `pycrdt` (y-crdt) binding to compute snapshots server-side, vs.
-  trust a debounced full-state push from a designated client. Affects correctness on crash.
+- ~~**Storage strategy**~~ — 🟢 **Decided 2026-12-01 (D10):** snapshot + append log.
+- ~~**Server-side Yjs**~~ — 🟢 **Decided 2026-12-01 (D11):** `pycrdt`, for folding only.
 - ~~**JSONB vs bytea** for `yjs_state`~~ — 🟢 **Decided 2026-07-27:** `bytea`, no derived
   JSONB. See §4.
 - Whether canvas content is indexed in Elasticsearch (the architecture lists "canvas content"

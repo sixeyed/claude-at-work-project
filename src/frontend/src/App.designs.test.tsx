@@ -70,6 +70,12 @@ function workspaceOf(request: Request): string {
   return (JSON.parse(atob(payload)) as { wsp: string }).wsp
 }
 
+/** The `wsp` claim of a token, as `tokenFor` makes it. */
+function workspaceOfToken(token: string): string {
+  const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+  return (JSON.parse(atob(payload)) as { wsp: string }).wsp
+}
+
 function deferred<T = void>() {
   let release!: (value: T) => void
   const promise = new Promise<T>((resolve) => {
@@ -78,8 +84,12 @@ function deferred<T = void>() {
   return { promise, release }
 }
 
+type SocketHelpers = typeof import('./test/socket')
+
 let App: AppModule['App']
 let session: SessionModule
+/** Imported after `App`, so it is the instance the mocked `connectCanvas` records into. */
+let sockets: SocketHelpers
 
 /** What Canvas currently holds, read by the stubs on every request. */
 const canvasState = {
@@ -99,9 +109,13 @@ beforeEach(async () => {
   canvasState.detailGets = []
   ;({ App } = await import('./App'))
   session = await import('./lib/auth/session')
+  // Keep the first instance: the mock factory in test/setup.ts is not re-run by resetModules, so
+  // the mocked `connectCanvas` stays bound to the `./socket` instance imported first.
+  sockets ??= await import('./test/socket')
 })
 
 afterEach(() => {
+  sockets.resetSockets()
   vi.unstubAllGlobals()
   window.sessionStorage.clear()
 })
@@ -287,6 +301,62 @@ describe('a workspace switch', () => {
 
     expect(await screen.findByRole('link', { name: /Away design/ })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Homepage/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('the canvas socket', () => {
+  /** An open design A, signed in at Home, with the canvas socket connected and joined. */
+  async function openDesign() {
+    aReturningUser()
+    canvasState.lists[WORKSPACE_ID] = [aDesign({ id: A, name: 'Homepage', ownerId: ADA })]
+    canvasState.lists[AWAY] = [aDesign({ id: AWAY_DESIGN, name: 'Away design', ownerId: ADA })]
+    canvasServes()
+    const view = renderWithProviders(<App />, { route: `/d/${A}` })
+    await screen.findByRole('heading', { name: 'Homepage' })
+    const socket = sockets.latestCanvasSocket()
+    socket.onEmit('join_document', () => ({ ok: true, data: { role: 'owner' } }))
+    socket.onEmit('sync_step1', () => ({ ok: true }))
+    await act(async () => {
+      socket.serverConnect()
+      await Promise.resolve()
+    })
+    return { ...view, socket }
+  }
+
+  it('opening a design opens one, with the session’s token', async () => {
+    const { socket } = await openDesign()
+
+    expect(sockets.openedCanvasSockets()).toHaveLength(1)
+    expect(workspaceOfToken(socket.accessToken)).toBe(WORKSPACE_ID)
+    expect(socket.closed).toBe(false)
+  })
+
+  it('leaving for the list emits leave_document and closes it', async () => {
+    const { user, socket, location } = await openDesign()
+
+    await user.click(designsLink())
+
+    expect(location().pathname).toBe('/d')
+    // The anchor: the list is showing, so the design view has gone.
+    expect(await screen.findByRole('link', { name: /Homepage/ })).toBeInTheDocument()
+    expect(socket.emitted.filter((e) => e.event === 'leave_document')).toEqual([
+      { event: 'leave_document', args: [A] },
+    ])
+    expect(socket.closed).toBe(true)
+    expect(sockets.openedCanvasSockets()).toHaveLength(1)
+  })
+
+  it('a workspace switch closes it and opens none for the new token', async () => {
+    const { socket, location } = await openDesign()
+
+    await act(() => session.changeWorkspace(AWAY))
+
+    await waitFor(() => expect(location().pathname).toBe('/d'))
+    // The anchor: Away's list is showing, so the old design's effects have all run.
+    expect(await screen.findByRole('link', { name: /Away design/ })).toBeInTheDocument()
+    await settle()
+    expect(socket.closed).toBe(true)
+    expect(sockets.openedCanvasSockets()).toHaveLength(1)
   })
 })
 

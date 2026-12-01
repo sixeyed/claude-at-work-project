@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime
 from typing import Any
 
@@ -83,6 +84,175 @@ def grace(tokens: Tokens) -> dict[str, str]:
 def other_workspace(tokens: Tokens) -> dict[str, str]:
     """Ada's own user id, in another workspace: only the workspace differs."""
     return tokens.header(workspace_id=tokens.OTHER_WORKSPACE)
+
+
+@pytest.fixture
+def hopper(tokens: Tokens) -> dict[str, str]:
+    """A third member of Ada's workspace — a peer on Ada's pod for anchoring a negative."""
+    return tokens.header(user_id=uuid.uuid4(), name="Hopper", email="hopper@collabhub.dev")
+
+
+@pytest.fixture
+def serve_canvas(
+    postgres_dsn: str, redis_server: RedisServer, tokens: Tokens, engine: AsyncEngine
+) -> Callable[..., AbstractAsyncContextManager[str]]:
+    """Serve `canvas.main.build_asgi_app` on a fresh uvicorn; yield its base URL.
+
+    A factory, so a test can run two at once on one R2 (two pods) or stop one and serve
+    another (a restart). `overrides` change `Settings`, e.g. `canvas_snapshot_every_updates`.
+    The module is imported inside, so a file fails on its own missing export at red.
+    """
+    from testkit.apps import serve
+
+    @asynccontextmanager
+    async def build(**overrides: Any) -> AsyncIterator[str]:
+        from canvas.main import build_asgi_app
+
+        settings = build_settings(postgres_dsn, redis_server, **overrides)
+        async with serve(build_asgi_app(settings, key_source=tokens.key_source())) as url:
+            yield url
+
+    return build
+
+
+@pytest.fixture
+async def canvas_url(
+    serve_canvas: Callable[..., AbstractAsyncContextManager[str]],
+) -> AsyncIterator[str]:
+    async with serve_canvas() as url:
+        yield url
+
+
+#: A Yjs update with nothing in it: what `get_update` gives for a doc the other side has.
+_EMPTY_UPDATE_LENGTH = 2
+
+
+class YClient:
+    """A `pycrdt` doc behind a Socket.IO client: a stand-in for the browser's provider.
+
+    `socketio.AsyncSimpleClient` queues what the server emits, so `next_event` reads them
+    in the order they arrived — which is how a test proves the order the server sends in.
+    Two-argument events go as a tuple, which python-socketio unpacks into two arguments.
+    """
+
+    def __init__(self, url: str, headers: dict[str, str]) -> None:
+        from pycrdt import Doc, Map
+
+        self.url = url
+        self.token = headers["Authorization"].removeprefix("Bearer ")
+        self.doc = Doc()
+        self.shapes = self.doc.get("shapes", type=Map)
+        self.client = None  # set by `connect`
+        self.server_vector = b""  # the `sync_step1` the server sent, kept by `handshake`
+        self.received = b""  # the `sync_step2` the server sent, kept by `handshake`
+
+    async def connect(self) -> YClient:
+        import socketio
+
+        self.client = socketio.AsyncSimpleClient()
+        await self.client.connect(
+            self.url,
+            namespace="/canvas",
+            socketio_path="canvas/socket.io",
+            auth={"token": self.token},
+            transports=["websocket"],
+        )
+        return self
+
+    async def close(self) -> None:
+        if self.client is not None and self.client.connected:
+            await self.client.disconnect()
+
+    async def join(self, design_id: str) -> dict[str, Any]:
+        return await self.client.call("join_document", design_id, timeout=10)
+
+    async def next_event(self, wait: float = 5) -> tuple[str, tuple[Any, ...]]:
+        event, *args = await self.client.receive(timeout=wait)
+        return event, tuple(args)
+
+    async def silent(self, wait: float = 1) -> None:
+        """Assert nothing arrives within `wait` seconds.
+
+        Only meaningful after an anchor — a positive event that proves the thing could
+        have arrived by now, such as a third client receiving the same relay.
+        """
+        import socketio
+
+        try:
+            event, args = await self.next_event(wait)
+        except socketio.exceptions.TimeoutError:
+            return
+        raise AssertionError(f"expected silence, received {event!r} {args!r}")
+
+    async def send(self, design_id: str, update: Any) -> dict[str, Any]:
+        return await self.client.call("sync_update", (design_id, update), timeout=10)
+
+    async def handshake(self, design_id: str) -> dict[str, Any]:
+        """Answer the server's `sync_step1`, send what it lacks, apply its `sync_step2`.
+
+        Returns the ack of the join already made: call `join` first.
+        """
+        from pycrdt import Doc
+
+        event, (server_vector,) = await self.next_event()
+        assert event == "sync_step1", event
+        server_vector = bytes(server_vector)
+        self.server_vector = server_vector
+        mine = self.doc.get_update(server_vector)
+        ack = await self.client.call("sync_step1", (design_id, self.doc.get_state()), timeout=10)
+        assert ack == {"ok": True}, ack
+        event, (diff,) = await self.next_event()
+        assert event == "sync_step2", event
+        self.received = bytes(diff)
+        self.doc.apply_update(self.received)
+        if mine != Doc().get_update() and len(mine) > _EMPTY_UPDATE_LENGTH:
+            sent = await self.send(design_id, mine)
+            assert sent == {"ok": True}, sent
+        return ack
+
+    def edit(self, key: str, value: Any) -> bytes:
+        """One write to `shapes`, as the update a client would send: the state vector
+        before, `get_update(before)` after."""
+        before = self.doc.get_state()
+        self.shapes[key] = value
+        return self.doc.get_update(before)
+
+    def held(self) -> dict[str, Any]:
+        return dict(self.shapes.items())
+
+
+@pytest.fixture
+def yclient() -> Callable[..., Any]:
+    """`await yclient(url, headers)` → a connected `YClient`, disconnected on teardown."""
+    made: list[YClient] = []
+
+    async def build(url: str, headers: dict[str, str]) -> YClient:
+        client = await YClient(url, headers).connect()
+        made.append(client)
+        return client
+
+    build.made = made  # type: ignore[attr-defined]
+    return build
+
+
+@pytest.fixture(autouse=True)
+async def _disconnect_yclients(yclient: Callable[..., Any]) -> AsyncIterator[None]:
+    yield
+    for client in yclient.made:  # type: ignore[attr-defined]
+        await client.close()
+
+
+@pytest.fixture
+def make_design() -> Callable[[str, dict[str, str]], Awaitable[str]]:
+    """Create a design over REST through the served app, as the caller; return its id."""
+
+    async def make(url: str, headers: dict[str, str]) -> str:
+        async with httpx.AsyncClient(base_url=url, headers=headers) as rest:
+            response = await rest.post("/api/v1/documents")
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    return make
 
 
 @pytest.fixture

@@ -11,8 +11,9 @@ class Settings(BaseSettings):
 
     postgres_dsn: str
 
-    # R1 caches the active document's state vector; R2 is the relay backplane.
-    # Canvas produces no jobs, so it has no R3 connection.
+    # R1 is configured but nothing is cached in it yet — there is no hot-document
+    # cache (doc 03 §4.1); R2 is the relay backplane. Canvas produces no jobs, so it
+    # has no R3 connection.
     redis_cache_url: str
     redis_realtime_url: str
 
@@ -25,8 +26,13 @@ class Settings(BaseSettings):
     # SPA is another origin and calls Canvas directly.
     cors_allowed_origins: list[str] = []
 
-    canvas_snapshot_interval_seconds: int = 10
+    # The log folds into `document_state` at this many rows, and when a join finds a
+    # log (plan decision 3). There is no timer.
     canvas_snapshot_every_updates: int = 200
+    # python-socketio's own defaults, made settable: the journey drops the network
+    # and needs the server to notice in seconds, not in 45.
+    canvas_socket_ping_interval_seconds: int = 25
+    canvas_socket_ping_timeout_seconds: int = 20
     canvas_max_doc_bytes: int = 26_214_400
     canvas_awareness_timeout_seconds: int = 30
 

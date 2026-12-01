@@ -13,6 +13,8 @@ dependencies = [
     "asyncpg>=0.30",
     "redis>=5.2",
     "alembic>=1.14",
+    "python-socketio>=5.16",
+    "pycrdt>=0.12,<0.13",
 ]
 
 [build-system]

@@ -44,9 +44,7 @@ import logging
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from functools import wraps
 from typing import Any
-from urllib.parse import parse_qs
 
 import socketio
 from fastapi import Request
@@ -60,10 +58,15 @@ from shared import (
     JobQueue,
     ProblemException,
     SecurityContext,
-    problem_body,
     socket_allowed_origins,
     verify_user_token,
 )
+
+# The ack envelope is shared with Canvas (`shared.realtime`); the private names stay
+# because `realtime_writes.py` and this module's handlers already use them.
+from shared.realtime import acked as _acked
+from shared.realtime import handshake_token as _token_from
+from shared.realtime import ok_ack as _ok
 
 _log = logging.getLogger("collabhub.messaging.realtime")
 
@@ -118,48 +121,6 @@ class RealtimeContext:
     #: The Asset client the REST routers use, so a socket send claims its
     #: attachments through the same token cache.
     assets: AssetClient
-
-
-# --- the ack envelope ------------------------------------------------------
-#
-# No design doc defines an error shape for a socket acknowledgement; Conventions
-# §4.2 stops at HTTP. This is it: deliberately the same Problem Details body a
-# REST call would have returned — less `instance` and `traceId`, see `_problem` —
-# under a key named for what it is.
-
-
-def _ok(data: Any = None) -> dict[str, Any]:
-    return {"ok": True} if data is None else {"ok": True, "data": data}
-
-
-def _problem(exc: ProblemException) -> dict[str, Any]:
-    # No `instance` and no `traceId`: a socket handler has no request path, and
-    # an invented trace id correlates with nothing.
-    return {"ok": False, "problem": problem_body(exc)}
-
-
-def _acked(handler):
-    """Turn a `ProblemException` into an error ack rather than a lost callback.
-
-    Socket.IO swallows an exception from a handler, and the client's callback is
-    simply never invoked — so a bug that would be a 500 over HTTP is a hung
-    spinner here. Anything unexpected becomes a generic 500-shaped ack and goes
-    to the log, exactly as `install_problem_handlers` does for HTTP.
-    """
-
-    @wraps(handler)
-    async def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        try:
-            return await handler(*args, **kwargs)
-        except ProblemException as exc:
-            return _problem(exc)
-        # BLE001: this wrapper is the last line before the socket, and its whole
-        # job is that nothing escapes it as an unhandled event error.
-        except Exception:  # noqa: BLE001
-            _log.exception("unhandled error in socket handler %s", handler.__name__)
-            return _problem(ProblemException(500))
-
-    return wrapper
 
 
 def build_server(context: RealtimeContext) -> socketio.AsyncServer:
@@ -270,22 +231,6 @@ def build_server(context: RealtimeContext) -> socketio.AsyncServer:
         return _ok()
 
     return server
-
-
-def _token_from(environ: dict[str, Any], auth: dict[str, Any] | None) -> str | None:
-    """The handshake token, from the `auth` payload or the query string.
-
-    Conventions §6 allows both. The `auth` payload is what the SPA sends; the
-    query-string fallback is for clients that cannot set it, and it is worth
-    remembering that a query string ends up in access logs — which is why it is
-    the fallback and not the primary.
-    """
-    if auth and auth.get("token"):
-        return str(auth["token"])
-
-    query = parse_qs(environ.get("QUERY_STRING", ""))
-    values = query.get("access_token")
-    return values[0] if values else None
 
 
 # --- the outbound half -----------------------------------------------------

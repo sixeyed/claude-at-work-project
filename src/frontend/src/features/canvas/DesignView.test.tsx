@@ -1,6 +1,6 @@
 /**
  * An open design (issue Req 5 and 8; plan Task 4): its title, owner, last update,
- * the empty canvas area, and what a failed load says.
+ * the canvas area (the editor, from gh-16), and what a failed load says.
  *
  * Renaming is in `DesignView.rename.test.tsx`. Queried by role, label and text.
  */
@@ -53,14 +53,17 @@ describe('an open design', () => {
     expect(screen.getByText('3 h ago')).toHaveAttribute('title', formatDateTime(threeHoursAgo, '24h'))
   })
 
-  it('shows an empty canvas area with no placeholder text', async () => {
+  it('the canvas area holds the editor: its tools and an empty layers panel', async () => {
     auth.members([aWorkspaceMember({ id: ADA, displayName: 'Ada Lovelace' })])
     canvas.get(DETAIL, aDesign({ id: ID, name: 'Homepage' }))
 
     renderView()
 
     await screen.findByRole('heading', { name: 'Homepage' })
-    expect(screen.getByRole('region', { name: 'Canvas' }).textContent).toBe('')
+    const region = within(screen.getByRole('region', { name: 'Canvas' }))
+    expect(region.getByRole('toolbar', { name: 'Tools' })).toBeInTheDocument()
+    const panel = region.getByRole('complementary', { name: 'Layers' })
+    expect(within(panel).queryAllByRole('button')).toEqual([])
   })
 
   it('names an owner who joined after the directory loaded', async () => {

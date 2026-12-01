@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `6857d520d620-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `3d376bd2958c-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `6857d520d620-dirty` |
-| Unit | ✅ passed | 2206 | 0 | 0 | `6857d520d620-dirty` |
-| Integration | ✅ passed | 653 | 0 | 0 | `6857d520d620-dirty` |
-| End-to-end | ✅ passed | 28 | 0 | 0 | `6857d520d620-dirty` |
+| Lint | ✅ passed | | | | `3d376bd2958c-dirty` |
+| Unit | ✅ passed | 2391 | 0 | 0 | `3d376bd2958c-dirty` |
+| Integration | ✅ passed | 685 | 0 | 0 | `3d376bd2958c-dirty` |
+| End-to-end | ✅ passed | 30 | 0 | 0 | `3d376bd2958c-dirty` |
 
 ## Failures
 
@@ -59,6 +59,15 @@ None.
 | Scenario | Result |
 |---|---|
 | Grace sees the name Alan chose on his message | ✅ passed |
+
+### Drawing together on a design
+
+2 of 2 passed.
+
+| Scenario | Result |
+|---|---|
+| Grace recolours the rectangle Ada draws, and Ada's reload keeps it | ✅ passed |
+| The ellipse Grace draws offline reaches Ada when she is back | ✅ passed |
 
 ### File attachments
 
@@ -156,13 +165,13 @@ None.
 |---|---|---|
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
-| canvas | ✅ 19 passed | ✅ 20 passed |
+| canvas | ✅ 37 passed | ✅ 52 passed |
 | messaging | ✅ 136 passed | ✅ 325 passed |
 | other | ✅ 943 passed | ✅ 54 passed |
-| shared | ✅ 94 passed | ✅ 26 passed |
-| testkit | ✅ 133 passed | ✅ 6 passed |
+| shared | ✅ 107 passed | ✅ 26 passed |
+| testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 707 passed | — |
+| frontend | ✅ 857 passed | — |
 
 ## Coverage
 
@@ -172,9 +181,9 @@ Unit tests only.
 |---|---|---|
 | asset | `██████░░░░` 66% | `█████░░░░░` 54% |
 | auth | `██████░░░░` 61% | `██░░░░░░░░` 23% |
-| canvas | `██████░░░░` 64% | `███░░░░░░░` 31% |
+| canvas | `██████░░░░` 60% | `██░░░░░░░░` 26% |
 | contracts | `██████████` 100% | — |
 | messaging | `█████░░░░░` 56% | `███░░░░░░░` 31% |
-| shared | `█████████░` 90% | `███████░░░` 75% |
+| shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 97% | `████████░░` 89% |
+| frontend | `█████████░` 94% | `████████░░` 86% |

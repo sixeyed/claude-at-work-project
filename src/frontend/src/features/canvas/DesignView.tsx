@@ -1,6 +1,6 @@
 /**
  * An open design: its title (renamable in place), who made it, when it last
- * changed, and an empty canvas area (issue Req 5, 8 and 9).
+ * changed, and the editor in the canvas area (issue Req 5, 8 and 9; gh-16).
  *
  * Any 404 is the one not-found message with a link back to Designs: a missing
  * design and another workspace's are the same answer, and the SPA does not read
@@ -20,6 +20,7 @@ import { ProblemBanner } from '../../components/ProblemBanner'
 import { ProblemError } from '../../lib/api/client'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { formatDateTime, useClock } from '../settings/clock'
+import { DesignEditor } from './DesignEditor'
 import { DesignTitle } from './DesignTitle'
 import { relativeTime } from './relativeTime'
 import { useDesign } from './useDesigns'
@@ -70,7 +71,9 @@ export function DesignView({ accessToken, workspaceId }: Props) {
           </span>
         </p>
       </header>
-      <div role="region" aria-label="Canvas" className="min-h-0 flex-1 rounded border border-border" />
+      <div role="region" aria-label="Canvas" className="min-h-0 flex-1">
+        <DesignEditor accessToken={accessToken} documentId={data.id} enabled={sameWorkspace} />
+      </div>
     </section>
   )
 }

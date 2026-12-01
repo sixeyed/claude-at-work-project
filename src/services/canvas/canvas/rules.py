@@ -37,6 +37,31 @@ def clean_name(raw: str) -> str:
     return name
 
 
+#: The largest Yjs update the socket accepts, in bytes: one binary megabyte. An update
+#: of exactly this is accepted. The SPA's `canvasSync.ts` repeats the number as a
+#: pre-check so it never sends what the socket would close on (plan decision 10).
+MAX_UPDATE_BYTES = 1_048_576
+
+
+def update_too_large(update: bytes) -> bool:
+    return len(update) > MAX_UPDATE_BYTES
+
+
+def should_fold(log_rows: int, every: int) -> bool:
+    """Whether a log of `log_rows` has reached the fold threshold."""
+    return log_rows >= every
+
+
+def doc_room(document_id: uuid.UUID | str) -> str:
+    """Where a design's updates are relayed (Conventions §6)."""
+    return f"doc:{document_id}"
+
+
+def presence_room(document_id: uuid.UUID | str) -> str:
+    """Where a design's presence will go; joined now so the rooms never change shape."""
+    return f"presence:{document_id}"
+
+
 def role_for(owner_id: uuid.UUID, user_id: uuid.UUID) -> Literal["owner", "editor"]:
     """The caller's role on a design (register D49).
 

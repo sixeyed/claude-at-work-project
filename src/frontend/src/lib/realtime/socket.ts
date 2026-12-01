@@ -20,13 +20,32 @@
 
 import { io, type Socket } from 'socket.io-client'
 
-import { MESSAGING_URL } from '../config'
+import { CANVAS_URL, MESSAGING_URL } from '../config'
 
 export function connect(accessToken: string): Socket {
   return io(`${MESSAGING_URL}/messaging`, {
     auth: { token: accessToken },
     // WebSocket only (register D30): the server refuses long-polling, so
     // offering it would only turn a blocked WebSocket into a confusing 400.
+    transports: ['websocket'],
+  })
+}
+
+/**
+ * The Socket.IO connection to the Canvas service (doc 03 §3.2).
+ *
+ * **Here the namespace *and* the path both matter**, and they are two different
+ * things. `/canvas` on the URL is the namespace the server registered its handlers
+ * under, as above. Messaging already owns `/socket.io` on the one origin the ingress
+ * serves, so Canvas's engine.io lives at `/canvas/socket.io` (register D50) and the
+ * client has to be told with `path` — the default would reach Messaging's server,
+ * which has no `/canvas` namespace and refuses it. Setting only one of the two is a
+ * handshake that fails with no mention of which.
+ */
+export function connectCanvas(accessToken: string): Socket {
+  return io(`${CANVAS_URL}/canvas`, {
+    path: '/canvas/socket.io',
+    auth: { token: accessToken },
     transports: ['websocket'],
   })
 }

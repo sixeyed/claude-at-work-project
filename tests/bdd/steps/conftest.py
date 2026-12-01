@@ -137,6 +137,42 @@ def grace_reloads(grace: ChatPage) -> None:
     grace.open()
 
 
+# Shared by `realtime.feature` and `canvas.feature`: a step is not reachable from a
+# sibling module, so these moved here from `test_realtime_steps.py`, unchanged.
+
+
+@when("Grace's network drops")
+def graces_network_drops(grace: ChatPage) -> None:
+    grace.go_offline()
+
+
+@when("Grace's network comes back")
+def graces_network_returns(grace: ChatPage) -> None:
+    grace.go_online()
+
+
+# Shared by `designs.feature` and `canvas.feature`, moved from `test_design_steps.py`.
+
+
+@when("Ada creates a new design")
+def ada_creates_a_design(ada: ChatPage) -> None:
+    ada.create_design()
+
+
+@when(parsers.parse('Ada renames the design to "{name}"'))
+def ada_renames_the_design(ada: ChatPage, name: str) -> None:
+    ada.rename_design(name)
+
+
+#: `parsers.re` so Ada and Grace share the phrase, and `[^"]*` cannot swallow a quote.
+#: Whoever it is loads the app fresh first, so everything read on the way is the server's.
+@when(parsers.re(r'(?P<who>Ada|Grace) opens "(?P<name>[^"]*)" from her Designs page'))
+def opens_from_her_designs(request, who: str, name: str) -> None:
+    person: ChatPage = request.getfixturevalue(who.lower())
+    person.open()
+    person.open_design_from_list(name)
+
+
 #: `parsers.re` rather than `parsers.parse`: `parse`'s `{body}` will happily
 #: swallow a closing quote, and `[^"]*` cannot cross one, so a later
 #: `Ada sends "…" in "…"` phrase cannot be matched by this step by accident.
