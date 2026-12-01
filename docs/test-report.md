@@ -1,19 +1,17 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `0162f5c3e7ac`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `93828020d358-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `0162f5c3e7ac` |
-| Unit | ✅ passed | 2696 | 0 | 0 | `0162f5c3e7ac` |
+| Lint | ✅ passed | | | | `93828020d358-dirty` |
+| Unit | ✅ passed | 2698 | 0 | 0 | `93828020d358-dirty` |
 | Integration | ✅ passed | 747 | 0 | 0 | ⚠️ `d0bf79d24b81-dirty` |
-| End-to-end | ✅ passed | 33 | 0 | 0 | ⚠️ `d0bf79d24b81-dirty` |
+| End-to-end | ✅ passed | 33 | 0 | 0 | `93828020d358-dirty` |
 
 > ⚠️ Integration was recorded at another revision.
-
-> ⚠️ End-to-end was recorded at another revision.
 
 ## Failures
 
@@ -192,7 +190,7 @@ None.
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 1057 passed | — |
+| frontend | ✅ 1059 passed | — |
 
 ## Coverage
 

@@ -180,6 +180,9 @@ export function MessageList({
     setWindowRequest((count) => count + 1)
   }, [])
   const returnToPresent = useCallback(() => {
+    // The fresh list that replaces this one opens at its newest message, whoever
+    // asked (Jump to latest, a send from a window, a link that found nothing).
+    wasAtBottom.current = true
     setAnchor(null)
     setReturning(true)
     setWindowRequest((count) => count + 1)
@@ -347,8 +350,6 @@ export function MessageList({
   }
 
   function onJumpToLatest() {
-    // The fresh list that replaces this one opens at its bottom.
-    wasAtBottom.current = true
     returnToPresent()
   }
 
