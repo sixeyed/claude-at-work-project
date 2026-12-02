@@ -1,0 +1,1 @@
+01 plan-writer: git grep -nIiE 'collabhub\.(dev|app|io|chat)' -- ':!docs/plans' ':!docs/adr' ':!docs/issues' ':!docs/project' ':!.claude'
