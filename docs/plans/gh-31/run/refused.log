@@ -1,0 +1,1 @@
+01 plan-writer: git ls-files src/frontend/src | grep -v "\.test\." | grep -E "\.(tsx|css)$"
