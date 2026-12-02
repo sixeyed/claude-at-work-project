@@ -4,3 +4,14 @@ Test approach is BDD with one journey: Ada picks Grace, Grace sees both counts c
 
 13 decisions are marked assumed: public-channel eligibility (no Auth check, D44), what the 20-limit counts, the token grammar, a mention an edit adds to an already-read message, the thread panel re-marking while open, the list's order, no cached Mentions list, `@Name` in the boxes, the picker's matching and candidates, where the entry sits, the list page's details, and lost access at edit time.
 02 plan-reviewer changes_requested [6.1m 57 turns $2.62 · opus · default]: Verdict: changes_requested. Findings: 1 major, 3 minor, no critical. The major one: three guard tests have a stated red they can't produce. As written, "an edit that changes no one tells no one", "a reply not mentioning me does not post" and "another workspace's keys are untouched" all pass before any code exists. Each needs its positive case in the same test, or a "passes at red" note. Otherwise the plan covers every requirement, rule interaction and path with named tests, and its repo claims held when I checked them.
+03 plan-writer done [0.7m 16 turns $0.63 · opus · default]: I changed the gh-29 mentions plan to answer all four round-1 findings. It is now 573 lines.
+
+1. **Three tests that couldn't fail before the code exists:** each now starts by checking the thing that should happen, so it fails until the code is written. The three:
+   - the edit that changes no one first waits for the send's `mentions_changed` event;
+   - the thread-panel test first waits for the "thread seen" request sent when the thread opens;
+   - the socket test checks that the current workspace's cached data is marked stale as well as that the other workspace's is left alone.
+2. **Escape in the edit box:** new test. With the list open, Escape closes the list and keeps the edit open.
+3. **Reload check that could pass too early:** the "no new mentions" step after the reload now waits until the count has come back from the server, so it can't pass on the first paint. The Mentions link carries `data-count` only once that answer arrives.
+4. **Doc 02's record:** it now includes the lost-access rule (Req 11) and who gets the live event (decision 21).
+
+The plan still recommends **BDD**: one journey, with everything else at lower layers, because this is a new capability users see. That is the journey across two browsers where Ada mentions Grace with the picker, Grace sees the counts live, follows the mention and both counts clear. It has **11 assumed decisions**; none changed this round.

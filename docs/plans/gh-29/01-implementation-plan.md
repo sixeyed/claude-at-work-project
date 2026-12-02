@@ -265,7 +265,7 @@ positive receive in the same client, as `test_dm_realtime.py:21-25` does.
 | `test_the_event_follows_the_commit` | on receipt, Grace's `GET /mentions/count` is already 1 |
 | `test_a_socket_send_mentions_like_rest` · `test_a_socket_edit_tells_who_was_added_and_removed` · `test_a_socket_delete_tells_who_was_removed` | the three socket writes go through `sync` |
 | `test_a_rest_edit_and_delete_tell_who_changed` | the REST twins |
-| `test_an_edit_that_changes_no_one_tells_no_one` | Grace, in the room, hears `message_edited` then nothing |
+| `test_an_edit_that_changes_no_one_tells_no_one` | Grace, in the room, first hears the send's `mentions_changed` (the positive — red: `TimeoutError` here), then Ada edits the text keeping Grace's token; Grace hears `message_edited` and then nothing for `QUIET` |
 | `test_a_socket_send_past_twenty_is_refused` · `…_edit_past_twenty_is_refused` | ack `ok: false`, `problem.status` 400, `problem.errors.body` — red: `ok` is `True` |
 | `test_reading_over_the_socket_tells_every_tab` | `mark_read` from tab 1 → both tabs hear it, count 0 |
 | `test_opening_a_thread_in_one_tab_tells_the_other` · `test_clicking_in_one_tab_tells_the_other` | *Paths*: second tab |
@@ -346,11 +346,11 @@ read by Vitest.
 | `DirectMessageList.test.tsx`: the same three for a DM | Req 6, DMs | same |
 | `channels/MessageComposer.mentions.test.tsx` (new): `@gr lists grace` · `Enter picks and does not send` (no `send_message` emitted, `@grace ` in the box) · `Tab picks` · `Escape closes then Enter sends` · `sends the token for a picked name` (emitted `body` is `<@{id}> hi`) | Req 1, 2 | `Failed to resolve import` of `MentionContext` — every test in the file needs its providers |
 | `threads/ThreadComposer.mentions.test.tsx` (new): `Enter picks and does not send` · `sends the token` | Req 1, thread box | same |
-| `channels/MessageItem.mentions.test.tsx` (new): `renders a token as @name` · `the edit box shows @name` · `Enter picks in the edit box and does not save` · `saving sends the token` · `an unknown token survives an edit` | Req 1, 2, 5 | same |
+| `channels/MessageItem.mentions.test.tsx` (new): `renders a token as @name` · `the edit box shows @name` · `Enter picks in the edit box and does not save` · `Escape in the edit box closes the list and keeps the edit open` (listbox gone, editor still open with its text, no edit sent; a second Escape then cancels, as today) · `saving sends the token` · `an unknown token survives an edit` | Req 1, 2, 5 | same |
 | `search/SearchPage.mentions.test.tsx` (new): `a result shows @name for a token` | Req 5, search | same |
-| `ThreadPanel.test.tsx`: `opening posts thread seen` · `a new reply mentioning me posts again` · `a reply not mentioning me does not` (asserted after that reply renders) | decision 16 | no `POST …/thread/seen` recorded |
+| `ThreadPanel.test.tsx`: `opening posts thread seen` · `a new reply mentioning me posts again` · `a reply not mentioning me does not` (first awaits the open-time `POST …/thread/seen` recorded exactly once — the positive — then a non-mentioning reply arrives and renders, and the count is still one) | decision 16 | no `POST …/thread/seen` recorded (each test's first wait) |
 | `ChannelView.thread.test.tsx`: `opening a thread from the URL marks its mentions seen` | *Paths* thread row, through the real parent | same |
-| `useChannelSocket.test.tsx`: `mentions_changed invalidates the channels, the list and the count` (literal keys `['channels', ws]`, `['mentions', ws]`, `['mentions-count', ws]`, read with `getQueryState(...).isInvalidated`) · `a reconnect invalidates the mention list and count` · `another workspace's keys are untouched` | Req 10, *Paths* reconnect | `isInvalidated` false |
+| `useChannelSocket.test.tsx`: `mentions_changed invalidates the channels, the list and the count` (literal keys `['channels', ws]`, `['mentions', ws]`, `['mentions-count', ws]`, read with `getQueryState(...).isInvalidated`) · `a reconnect invalidates the mention list and count` · `another workspace's keys are untouched` (seeds both workspaces' three keys; after `mentions_changed` the current workspace's three are invalidated — the positive — and the other's three are not) | Req 10, *Paths* reconnect | `isInvalidated` false for the current workspace's keys |
 | `useWorkspaceMembers.test.tsx`: `lookup names a member and is undefined for a stranger` · `lookup of a stranger refetches once` | `lookup` | `directory.lookup is not a function` |
 | `readCache.test.ts`: `a local read keeps the mention count` (unread → 0 **and** `mentionCount` 2 kept) | `readCache.ts` unchanged on purpose | **passes at red by design** |
 
@@ -397,9 +397,12 @@ Feature: Mentions
 - `ChatPage` gains `mention(person, channel, text)` (types `@` + the first two letters of
   `GRACE_NAME`, waits for the option named `GRACE_NAME`, presses Enter, types the text, sends and
   waits for the confirmed row), `mention_badge`/`lacks_mention_badge` (anchored on the channel item,
-  as `lacks_unread_badge` is), `mentions_total`/`lacks_new_mentions` (anchored on the link),
+  as `lacks_unread_badge` is), `mentions_total`/`lacks_new_mentions` (anchored on a **loaded** count: `mentions-link` carries
+  `data-count` only once `GET /mentions/count` has answered, `0` included, so the step waits for
+  `[data-count="0"]` and cannot pass on the first paint),
   `open_mentions`, `follow_mention(text)`, `has_seen_mention(text)`. New `data-testid`s: `mention-picker`,
-  `mention-option` (`data-user-name`), `channel-mention-badge` (`data-count`), `mentions-link`,
+  `mention-option` (`data-user-name`), `channel-mention-badge` (`data-count`), `mentions-link`
+  (`data-count` once loaded; Task 7's `MentionsLink` sets it),
   `mentions-count` (`data-count`), `mention-entry` (`data-new`). Selectors in the page object only.
 - `tests/bdd/conftest.py:68`: `message_mentions` first in `MESSAGING_TABLES`.
 - Red: the suite cannot run before the code-writer. `uv run pytest tests/bdd --collect-only -q`
@@ -483,6 +486,8 @@ op.create_index("ix_message_mentions_new", "message_mentions", ["user_id", "chan
   nameOf)`. A refused send restores the `@Name` text, as today.
 - [ ] `<MessageText>` inside `MessageItem`'s `message-body` paragraph, `SearchResult`'s paragraph
   and each Mentions entry.
+- [ ] `MentionsLink` sets `data-testid="mentions-link"` and, once the count query has data,
+  `data-count` (Task 4's anchor).
 - [ ] `MentionBadge` in `ChannelList` and `DirectMessageList`, hidden by the `readingChannelId` test
   the unread pill uses; `badgeText` for the number.
 - [ ] `useMentions.ts`: the list is `useInfiniteQuery` with `gcTime: 0`, `staleTime: 0`; the count
@@ -497,7 +502,9 @@ op.create_index("ix_message_mentions_new", "message_mentions", ["user_id", "chan
 ## Task 8: The record
 
 - [ ] Doc 02: the four routes in §3.1's table; a new §3.1.8 *Mentions* (token grammar, decisions 9–17,
-  31); `mentionCount` in §3.1.3's Channel DTO; `mentions_changed` in §3.2's server table;
+  21 and 31, and Req 11's rule: the list and the counts show only mentions in channels the reader
+  can see now, by `visible_ids` at read time, so a mention hidden by removal or archiving comes back
+  with access); `mentionCount` in §3.1.3's Channel DTO; `mentions_changed` in §3.2's server table;
   `message_mentions` in §4.
 - [ ] Doc 06 §5.2: the picker and its fold (*Corrections*), `@Name` in the boxes, rendering, the
   `@N` pill, the Mentions entry and page, the refetch on `mentions_changed` and on connect.
@@ -545,3 +552,22 @@ found, each with the test that now pins it down. Empty until then.*
   and `['mentions-count', ws]`.
 - **Known ripple:** `aChannel`, `test/api.ts`, `test_read_markers.py` and the BDD conftest are test
   files, so Tasks 1, 3 and 4 change them; no GREEN task writes a test.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** Each guard now carries its positive in the same test, and its red is that positive's:
+   `test_an_edit_that_changes_no_one_tells_no_one` first waits for the send's `mentions_changed`
+   (`TimeoutError` at red); `a reply not mentioning me does not` first waits for the open-time
+   `POST …/thread/seen` recorded once (none recorded at red); `another workspace's keys are
+   untouched` asserts the current workspace's three keys invalidated beside the other's
+   (`isInvalidated` false at red). Task 2 and Task 3 tables updated.
+2. **Fixed.** `MessageItem.mentions.test.tsx` gains `Escape in the edit box closes the list and keeps
+   the edit open` (no edit sent; a second Escape cancels as today). Red: the file's load failure, as
+   its siblings.
+3. **Fixed.** `mentions-link` carries `data-count` only once `GET /mentions/count` has answered, `0`
+   included; `lacks_new_mentions` waits for `data-count="0"` (Task 4), and Task 7 sets it on
+   `MentionsLink`.
+4. **Fixed.** Task 8's §3.1.8 now names Req 11's read-time visibility rule and its return with
+   access, and decision 21's recipients.
