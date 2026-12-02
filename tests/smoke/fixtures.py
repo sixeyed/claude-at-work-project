@@ -28,7 +28,7 @@ from bdd.pages.chat_page import ChatPage
 from bdd.pages.sign_in_page import SignInPage
 from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Page, Playwright
 
-ADA = "ada@collabhub.dev"
+ADA = "ada@collabhub.example"
 SHARED_WORKSPACE = os.environ.get("AUTH_DEMO_WORKSPACE_NAME", "CollabHub Demo")
 
 

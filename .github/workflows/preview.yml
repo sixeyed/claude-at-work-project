@@ -164,7 +164,7 @@ jobs:
 
           body="$MARKER
           **Preview up** at $origin — \`$BRANCH\` at \`$(git -C pr rev-parse --short HEAD)\`.
-          Sign in as \`ada@collabhub.dev\` or \`grace@collabhub.dev\` with the preview password,
+          Sign in as \`ada@collabhub.example\` or \`grace@collabhub.example\` with the preview password,
           which is in the delivery's Slack thread (\`collabhub\` where Slack isn't set up).
           It stays up until this PR is approved or closed, or for about six hours."
           id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
@@ -181,7 +181,7 @@ jobs:
           if [ -n "$password" ]; then
               uv run --quiet --frozen delivery notify \
                   --state "pr/docs/plans/$KEY/run/state.json" --broadcast \
-                  "Preview of PR #$PR ($KEY) up at $origin — sign in as ada@collabhub.dev with password \`$password\`"
+                  "Preview of PR #$PR ($KEY) up at $origin — sign in as ada@collabhub.example with password \`$password\`"
           fi
 
       - name: Hold for the review
