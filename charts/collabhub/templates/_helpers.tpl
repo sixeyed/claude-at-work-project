@@ -62,7 +62,7 @@ Usage: {{ include "collabhub.image" (dict "root" $ "component" $component) }}
 app.kubernetes.io/component is what keeps one component's Deployment from
 selecting another's pods — every component shares the name and instance labels.
 
-collabhub.io/pool does the same job one level down: both Worker pools are
+collabhub.example/pool does the same job one level down: both Worker pools are
 component "worker", and without it each pool's Deployment would select the
 other's pods. Omit `pool` from the dict to select every pool of a component,
 which is what a NetworkPolicy wants.
@@ -72,7 +72,7 @@ app.kubernetes.io/name: {{ include "collabhub.name" .root }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
 app.kubernetes.io/component: {{ .name }}
 {{- with .pool }}
-collabhub.io/pool: {{ . }}
+collabhub.example/pool: {{ . }}
 {{- end }}
 {{- end -}}
 

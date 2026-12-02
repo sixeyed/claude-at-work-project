@@ -37,9 +37,9 @@ DEX_PASSWORD = "collabhub"
 # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash — the hash of DEX_PASSWORD above, a test-only credential
 DEX_PASSWORD_HASH = "$2b$10$AjNda/ZYuDZgz2nQA9lAPOb3Y.uGW4xYCWXG8wTfnyb9KjviceU/S"
 
-ADA = "ada@collabhub.dev"
-GRACE = "grace@collabhub.dev"
-ALAN = "alan@collabhub.dev"
+ADA = "ada@collabhub.example"
+GRACE = "grace@collabhub.example"
+ALAN = "alan@collabhub.example"
 
 # Dex sends `name` as the username, so this is the display name a first sign-in
 # provisions the account with — and what its own workspace gets named after.

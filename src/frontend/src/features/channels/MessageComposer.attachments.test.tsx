@@ -267,7 +267,7 @@ describe('MessageComposer — attaching files', () => {
      * started still says T1, which is the bug.
      */
     async function signInAs(accessToken: string) {
-      auth.me({ id: ADA, email: 'ada@collabhub.dev', displayName: 'Ada Lovelace', avatarAsset: null })
+      auth.me({ id: ADA, email: 'ada@collabhub.example', displayName: 'Ada Lovelace', avatarAsset: null })
       auth.workspaces([{ id: WORKSPACE_ID, name: 'Home', role: 'owner' }])
       auth.refresh({ accessToken, tokenType: 'Bearer', expiresIn: 900 })
       auth.logout()

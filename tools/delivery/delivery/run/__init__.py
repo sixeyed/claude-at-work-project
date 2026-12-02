@@ -648,7 +648,7 @@ class Delivery:
             if self.password and preview.startswith("up at "):
                 origin = preview[len("up at ") :].split(" — ")[0]
                 self.tell(
-                    f"Preview of {self.branch} up at {origin} — sign in as ada@collabhub.dev"
+                    f"Preview of {self.branch} up at {origin} — sign in as ada@collabhub.example"
                     f" with password `{self.password}`"
                 )
             # The proof as it stood before this pass: an approval must leave its own.

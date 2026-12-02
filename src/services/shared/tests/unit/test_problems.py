@@ -61,7 +61,7 @@ async def test_domain_error_returns_a_problem_document(client: httpx.AsyncClient
     assert resp.status_code == 404
     assert resp.headers["content-type"] == "application/problem+json"
     assert resp.json() == {
-        "type": "https://collabhub.dev/problems/not-found",
+        "type": "https://collabhub.example/problems/not-found",
         "title": "The requested resource was not found.",
         "status": 404,
         "detail": "No channel with that id.",
@@ -94,7 +94,7 @@ async def test_validation_failures_report_the_offending_fields(client: httpx.Asy
     resp = await client.post("/validated", json={"count": "not-a-number"})
 
     assert resp.status_code == 400
-    assert resp.json()["type"] == "https://collabhub.dev/problems/validation-error"
+    assert resp.json()["type"] == "https://collabhub.example/problems/validation-error"
     assert set(resp.json()["errors"]) == {"name", "count"}
     assert resp.json()["errors"]["name"] == ["Field required"]
 
@@ -105,7 +105,7 @@ async def test_plain_http_exceptions_are_mapped_to_the_matching_problem_class(
     resp = await client.get("/http-error")
 
     assert resp.status_code == 403
-    assert resp.json()["type"] == "https://collabhub.dev/problems/forbidden"
+    assert resp.json()["type"] == "https://collabhub.example/problems/forbidden"
     assert resp.headers["content-type"] == "application/problem+json"
     # An HTTPException raised with no detail carries the bare status phrase,
     # "Forbidden", which says nothing the title does not.
@@ -143,7 +143,7 @@ async def test_unhandled_exceptions_never_leak_the_internal_message(
     resp = await client.get("/boom")
 
     assert resp.status_code == 500
-    assert resp.json()["type"] == "https://collabhub.dev/problems/internal"
+    assert resp.json()["type"] == "https://collabhub.example/problems/internal"
     assert "hunter2" not in resp.text
     assert "detail" not in resp.json()
 
@@ -177,7 +177,7 @@ async def test_problem_exceptions_carry_their_response_headers(
 def test_problem_body_carries_the_stable_type_and_the_detail() -> None:
     body = problem_body(ProblemException.not_found("No such channel."))
 
-    assert body["type"] == "https://collabhub.dev/problems/not-found"
+    assert body["type"] == "https://collabhub.example/problems/not-found"
     assert body["status"] == 404
     assert body["detail"] == "No such channel."
 
@@ -218,4 +218,4 @@ async def test_the_http_envelope_is_unchanged_by_the_extraction() -> None:
     body = response.json()
     assert body["instance"] == "/domain-error"
     assert body["traceId"] == "4bf92f3577b34da6a3ce929d0e0e4736"
-    assert body["type"].startswith("https://collabhub.dev/problems/")
+    assert body["type"].startswith("https://collabhub.example/problems/")

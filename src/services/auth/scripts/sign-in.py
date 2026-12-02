@@ -8,7 +8,7 @@ token obtained the real way, rather than a shortcut that only exists for
 convenience and then becomes something people depend on.
 
     ./scripts/sign-in.py                       # ada, as JSON
-    ./scripts/sign-in.py grace@collabhub.dev   # someone else
+    ./scripts/sign-in.py grace@collabhub.example   # someone else
     ./scripts/sign-in.py --access-token        # just the token, for $(…)
     ./scripts/sign-in.py --refresh-cookie      # the cookie, for api.http
 
@@ -38,7 +38,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 
 DEFAULT_AUTH = os.environ.get("AUTH_URL", "http://localhost:8001")
-DEFAULT_EMAIL = "ada@collabhub.dev"
+DEFAULT_EMAIL = "ada@collabhub.example"
 DEFAULT_PASSWORD = os.environ.get("DEX_PASSWORD", "collabhub")
 
 FORM_ACTION = re.compile(r'<form[^>]+action="([^"]+)"', re.IGNORECASE)

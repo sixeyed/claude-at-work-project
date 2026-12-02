@@ -94,7 +94,7 @@ class Tokens:
         user_id: uuid.UUID = ADA,
         workspace_id: uuid.UUID = WORKSPACE,
         name: str = "Ada Lovelace",
-        email: str = "ada@collabhub.dev",
+        email: str = "ada@collabhub.example",
         roles: Iterable[str] = ("member",),
         lifetime: timedelta = LIFETIME,
         kid: str | None = None,

@@ -430,7 +430,7 @@ async def test_an_unusable_idp_name_still_signs_in(sessions) -> None:
     """A name Req 1 would refuse is repaired, not a failed sign-in."""
     async with sessions.begin() as session:
         user = await provision_user(
-            session, email="zed@collabhub.dev", display_name=ZWSP, demo_workspace_name=None
+            session, email="zed@collabhub.example", display_name=ZWSP, demo_workspace_name=None
         )
         stored = user.display_name
 

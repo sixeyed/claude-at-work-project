@@ -47,12 +47,12 @@ cp .env.example .env          # from the repo root, if you have not already
 docker compose up -d postgres redis-cache dex auth
 ```
 
-Sign in as `ada@`, `grace@` or `alan@collabhub.dev`, password `collabhub`. Either through
+Sign in as `ada@`, `grace@` or `alan@collabhub.example`, password `collabhub`. Either through
 the SPA at <http://localhost:5173>, or from a terminal:
 
 ```bash
 ./scripts/sign-in.py                       # access token + refresh cookie, as JSON
-./scripts/sign-in.py grace@collabhub.dev
+./scripts/sign-in.py grace@collabhub.example
 curl -H "Authorization: Bearer $(./scripts/sign-in.py --access-token)" \
      http://localhost:8001/api/v1/users/me
 ```

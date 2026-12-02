@@ -75,7 +75,7 @@ async def test_upload_url_refuses_svg_with_the_field(client, ada, engine):
     assert response.status_code == 400
     assert response.headers["content-type"] == PROBLEM
     problem = response.json()
-    assert problem["type"] == "https://collabhub.dev/problems/validation-error"
+    assert problem["type"] == "https://collabhub.example/problems/validation-error"
     assert problem["errors"]["contentType"] == [
         "Only images (PNG, JPEG, GIF, WebP) and PDFs can be attached."
     ]

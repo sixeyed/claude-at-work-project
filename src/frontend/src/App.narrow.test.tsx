@@ -51,7 +51,7 @@ const THREAD = '/api/v1/messages/{message_id}/thread' as const
 
 const PROFILE: Profile = {
   id: ADA,
-  email: 'ada@collabhub.dev',
+  email: 'ada@collabhub.example',
   displayName: 'Ada Lovelace',
   avatarAsset: null,
 }

@@ -41,7 +41,7 @@ const NOT_FOUND = "This design doesn't exist, or you can't see it"
 
 const PROFILE: Profile = {
   id: ADA,
-  email: 'ada@collabhub.dev',
+  email: 'ada@collabhub.example',
   displayName: 'Ada Lovelace',
   avatarAsset: null,
 }

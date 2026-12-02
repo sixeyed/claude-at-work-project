@@ -148,7 +148,7 @@ the OTel collector, all five services and the SPA:
 docker compose up --build
 ```
 
-Then open <http://localhost:5173> and **sign in as `ada@collabhub.dev` with the password
+Then open <http://localhost:5173> and **sign in as `ada@collabhub.example` with the password
 `collabhub`** (or `grace@`, or `alan@`). Health checks are on `:8001` Auth, `:8002`
 Messaging, `:8003` Canvas, `:8004` Asset, `:8005` Worker.
 
@@ -275,9 +275,14 @@ scripts/test.sh && scripts/build.sh --push && scripts/deploy.sh
 ```
 
 Then open `APP_ORIGIN` — `http://localhost:8080` by default — and sign in as
-`ada@collabhub.dev` / `collabhub`, as above. Everything is on that one origin: the SPA and
+`ada@collabhub.example` / `collabhub`, as above. Everything is on that one origin: the SPA and
 every public API routed by `charts/collabhub`'s Ingress, and Dex by the dependency chart's,
 both behind the Traefik Ingress k3s ships with.
+
+A cluster deployed before the move to `collabhub.example` is recreated, not upgraded: the Worker
+Deployments' selector key changed (a selector is immutable) and Dex would keep serving the old
+accounts. An existing Compose database keeps the old `.dev` address stored for her account —
+nothing rewrites it; `docker compose down -v` starts fresh.
 
 | | |
 |---|---|
@@ -390,7 +395,7 @@ scripts/deploy.sh preview down   # stops the tunnels, uninstalls, deletes the na
 - Do not run two `up` at once (both upgrade KEDA), nor `up` while `down` runs.
 - `feature/a_b` and `feature/a-b` share one preview, because they share a slug.
 - **Accepted risk:** anyone with a preview URL can sign in as the demo users
-  (`ada@collabhub.dev`). The sign-in page no longer shows the credentials; the URL is the secret.
+  (`ada@collabhub.example`). The sign-in page no longer shows the credentials; the URL is the secret.
 - A `~/.cloudflared/config.yml` written for a named tunnel is not meant for these quick tunnels.
 
 ### Deploying to the lab

@@ -78,7 +78,7 @@ def ada(tokens: Tokens) -> dict[str, str]:
 
 @pytest.fixture
 def grace(tokens: Tokens) -> dict[str, str]:
-    return tokens.header(user_id=tokens.GRACE, name="Grace Hopper", email="grace@collabhub.dev")
+    return tokens.header(user_id=tokens.GRACE, name="Grace Hopper", email="grace@collabhub.example")
 
 
 @pytest.fixture
@@ -90,7 +90,7 @@ def other_workspace(tokens: Tokens) -> dict[str, str]:
 @pytest.fixture
 def hopper(tokens: Tokens) -> dict[str, str]:
     """A third member of Ada's workspace — a peer on Ada's pod for anchoring a negative."""
-    return tokens.header(user_id=uuid.uuid4(), name="Hopper", email="hopper@collabhub.dev")
+    return tokens.header(user_id=uuid.uuid4(), name="Hopper", email="hopper@collabhub.example")
 
 
 @pytest.fixture

@@ -18,7 +18,7 @@ const RETURN_KEY = 'collabhub.returnTo'
 
 const PROFILE: Profile = {
   id: 'user-ada',
-  email: 'ada@collabhub.dev',
+  email: 'ada@collabhub.example',
   displayName: 'Ada Lovelace',
   avatarAsset: null,
 }

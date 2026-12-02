@@ -63,7 +63,7 @@ def id_token(**overrides: Any) -> str:
         "iss": PUBLIC,
         "aud": CLIENT_ID,
         "sub": "CgVhZGFtEgVsb2NhbA",
-        "email": "ada@collabhub.dev",
+        "email": "ada@collabhub.example",
         "email_verified": True,
         "name": "ada",
         "nonce": "the-nonce",
@@ -245,7 +245,7 @@ async def test_a_good_id_token_becomes_an_identity() -> None:
     identity = await exchange_with(id_token())
 
     assert identity.subject == "CgVhZGFtEgVsb2NhbA"
-    assert identity.email == "ada@collabhub.dev"
+    assert identity.email == "ada@collabhub.example"
     assert identity.email_verified is True
     assert identity.display_name == "ada"
     assert identity.provider_key == "oidc:dex"
@@ -283,7 +283,7 @@ async def test_a_token_signed_by_the_wrong_key_is_refused() -> None:
             "iss": PUBLIC,
             "aud": CLIENT_ID,
             "sub": "x",
-            "email": "ada@collabhub.dev",
+            "email": "ada@collabhub.example",
             "nonce": "the-nonce",
             "exp": int(time.time()) + 300,
         },

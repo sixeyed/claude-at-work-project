@@ -26,7 +26,7 @@ const WORKSPACE = '0199a000-0000-7000-8000-0000000000a1'
 
 const PROFILE: Profile = {
   id: USER,
-  email: 'ada@collabhub.dev',
+  email: 'ada@collabhub.example',
   displayName: 'Ada Lovelace',
   avatarAsset: null,
 }

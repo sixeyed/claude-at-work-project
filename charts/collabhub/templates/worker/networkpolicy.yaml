@@ -1,7 +1,7 @@
 {{- $component := .Values.components.worker }}
 {{- if and $component.enabled .Values.networkPolicy.enabled }}
 {{- $ctx := dict "root" $ "name" "worker" }}
-# Worker — one policy for every pool: the selector carries no collabhub.io/pool.
+# Worker — one policy for every pool: the selector carries no collabhub.example/pool.
 # Nothing may reach it; its port answers kubelet probes only, which come from
 # the node. Reaches R3, Elasticsearch, the object store, Auth for service
 # tokens, and the internal endpoints of Messaging, Canvas and Asset.

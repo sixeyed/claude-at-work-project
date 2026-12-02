@@ -49,10 +49,10 @@ from playwright.sync_api import Browser, BrowserContext
 from bdd.pages.chat_page import ChatPage
 from bdd.pages.sign_in_page import SignInPage
 
-ADA = "ada@collabhub.dev"
-GRACE = "grace@collabhub.dev"
+ADA = "ada@collabhub.example"
+GRACE = "grace@collabhub.example"
 #: Used by `display_names.feature` alone, so that renaming him needs no undoing.
-ALAN = "alan@collabhub.dev"
+ALAN = "alan@collabhub.example"
 
 #: The workspace both users work in. Each account also owns a personal one, and
 #: two people in two personal workspaces cannot see each other's channels —
