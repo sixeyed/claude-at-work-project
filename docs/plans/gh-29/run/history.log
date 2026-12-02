@@ -15,3 +15,4 @@ Test approach is BDD with one journey: Ada picks Grace, Grace sees both counts c
 4. **Doc 02's record:** it now includes the lost-access rule (Req 11) and who gets the live event (decision 21).
 
 The plan still recommends **BDD**: one journey, with everything else at lower layers, because this is a new capability users see. That is the journey across two browsers where Ada mentions Grace with the picker, Grace sees the counts live, follows the mention and both counts clear. It has **11 assumed decisions**; none changed this round.
+04 plan-reviewer approved [0.5m 7 turns $0.51 · opus · default]: Approved in round 2 with no new findings (0 critical, 0 major, 0 minor). The round-1 major (three guard tests that would pass at red) is fixed: each guard now proves its positive first, so it fails at red for a real reason. All three minors are fixed too. The assumed decisions and notes for the code pair go forward under Left for later stages.
