@@ -27,6 +27,12 @@ a forward-only marker in `channel_reads` (`read_state.py`); every `Channel` the
 API returns carries `lastReadId` and `unreadCount`. Gated on visibility, like
 reading, and receipts go only to the reader's own sessions. See spec §3.1.7.
 
+**Mentions.** A `<@userId>` token in a body is a mention; `mentions.sync` keeps
+`message_mentions` in step on every create, edit and delete (REST and socket).
+`GET /api/v1/mentions`, `GET /api/v1/mentions/count`, `POST /api/v1/mentions/{id}/seen`
+and `POST /api/v1/messages/{id}/thread/seen`; `Channel` carries `mentionCount`; the
+person's own room hears `mentions_changed`. See spec §3.1.8.
+
 **Search.** `GET /api/v1/search/messages?q=` — newest-first matches in channels
 the caller can see. Every message write enqueues a `jobs:index` job after its
 broadcast (`indexing.py`); the Worker writes the `messages` Elasticsearch index;

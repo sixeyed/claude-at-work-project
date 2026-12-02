@@ -531,8 +531,28 @@ op.create_index("ix_message_mentions_new", "message_mentions", ["user_id", "chan
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Filled in by the code-writer (round 1):
+
+- **`mentions_changed` is published before `message_received`** on a send (REST and socket). Plan
+  said only "after commit". `test_an_edit_that_changes_no_one_tells_no_one` reads Grace's events with
+  a helper that discards everything before `mentions_changed`, so the room's copy must come second.
+  Pinned by that test.
+- **`seen_one` returns `(channel_id, changed) | None`**, not `bool | None`: the event needs the
+  channel id. No test imports it.
+- **`SendVariables.restoreText`** (optional) carries the `@Name` text so a refused send restores it
+  rather than the token (`MessageComposer.mentions.test.tsx`).
+- **`mentionKeys` live in `mentions/mentionKeys.ts`**, re-exported from `useMentions.ts`, to avoid
+  an import cycle with `useChannels.ts` (the refresh effect names the count key).
+- **`useChannelMembers` gained a fourth `enabled` parameter** for the picker.
+- **`GET /mentions/count` declares no error response**, so `mentionCount` tests `data` not `error`
+  (a `never` type otherwise). No test.
+- **The OpenAPI document was edited with the same text the module prints** (a `>` redirect is
+  refused here); its line count matches a fresh `python -m messaging.openapi` run (2224).
+- **Known limit:** a token for a member who joined after the directory loaded reads `@unknown` until
+  the directory refetches; `lookup` hands the id to the tracker at the next `ChatLayout` commit, not
+  at the child's own render. No test.
+- Test-reviewer note 2 (REST read publishes `mentions_changed`): built; only the socket twin is tested.
+- No bug found by the first e2e run: all 34 scenarios passed.
 
 ## Not in this issue
 

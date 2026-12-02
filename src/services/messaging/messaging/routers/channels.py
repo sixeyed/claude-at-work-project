@@ -29,10 +29,11 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
+import socketio
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from messaging import channels, dms
+from messaging import channels, dms, mentions, realtime
 from messaging.db import session as db_session
 from messaging.models import ADMIN, CREATABLE_KINDS
 from messaging.schemas import (
@@ -91,6 +92,7 @@ def _as_channel(visible: channels.VisibleChannel) -> ChannelResponse:
         version=channel.version,
         last_read_id=visible.last_read_id,
         unread_count=visible.unread_count,
+        mention_count=visible.mention_count,
         my_role=visible.my_role,
         dm_partner_id=visible.dm_partner_id,
     )
@@ -289,6 +291,7 @@ async def archive_channel(
     channel_id: uuid.UUID,
     principal: UserPrincipal = Depends(require_user),
     session: AsyncSession = Depends(db_session),
+    sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> ChannelResponse:
     """Archive a channel — the soft delete from spec §4. Channel admins only.
 
@@ -306,10 +309,16 @@ async def archive_channel(
     visible = await _visible_or_404(session, principal, channel_id, with_read_state=True)
     _admin_or_403(visible)
 
+    # Read before the commit: whoever holds a mention here has a pill or a list row
+    # that is about to disappear, and is told once it has (decision 21).
+    holders = await mentions.holders(session, channel_id=channel_id)
     await channels.archive(session, channel_id=channel_id)
     await session.refresh(visible.channel)
     response = _as_channel(visible)
     await session.commit()
+    await realtime.publish_mentions_changed(
+        sio, workspace_id=principal.workspace_id, channel_id=channel_id, user_ids=holders
+    )
     return response
 
 
@@ -352,6 +361,7 @@ async def add_member(
     body: AddChannelMemberRequest,
     principal: UserPrincipal = Depends(require_user),
     session: AsyncSession = Depends(db_session),
+    sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> ChannelMemberResponse:
     """Add someone to a channel. Channel admins only, including adding yourself.
 
@@ -370,6 +380,10 @@ async def add_member(
 
     response = ChannelMemberResponse.model_validate(member, from_attributes=True)
     await session.commit()
+    # Their mentions here come back with access: tell their open pages (decision 21).
+    await realtime.publish_mentions_changed(
+        sio, workspace_id=principal.workspace_id, channel_id=channel_id, user_ids=[body.user_id]
+    )
     return response
 
 
@@ -379,6 +393,7 @@ async def remove_member(
     user_id: uuid.UUID,
     principal: UserPrincipal = Depends(require_user),
     session: AsyncSession = Depends(db_session),
+    sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> None:
     """Remove someone from a channel. Channel admins only.
 
@@ -400,3 +415,7 @@ async def remove_member(
         raise ProblemException.not_found("That user is not in this channel.")
 
     await session.commit()
+    # Their mentions here are hidden from now on: their open list refetches at once.
+    await realtime.publish_mentions_changed(
+        sio, workspace_id=principal.workspace_id, channel_id=channel_id, user_ids=[user_id]
+    )

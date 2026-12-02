@@ -13,10 +13,14 @@
  * would say "this text is wrong" about text that is fine.
  */
 
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useContext, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { ProblemError } from '../../lib/api/client'
 import type { Message } from '../../lib/api/messaging'
+import { MentionDirectoryContext } from '../mentions/MentionContext'
+import { MentionPicker } from '../mentions/MentionPicker'
+import { decodeMentions, encodeMentions } from '../mentions/mentionTokens'
+import { useMentionPicker } from '../mentions/useMentionPicker'
 
 interface Props {
   message: Message
@@ -27,7 +31,12 @@ interface Props {
 }
 
 export function MessageEditor({ message, error, pending, onSave, onCancel }: Props) {
-  const [body, setBody] = useState(message.body)
+  const { people, nameOf } = useContext(MentionDirectoryContext)
+  // Seeded with `@Name`, not the raw token; a token the directory cannot name stays raw, so
+  // it survives the save. `encodeMentions` turns the names back into tokens on save.
+  const [body, setBody] = useState(() => decodeMentions(message.body, nameOf))
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const mentions = useMentionPicker({ value: body, onChange: setBody, textarea })
 
   const problem = error instanceof ProblemError ? error : undefined
   const bodyError = problem?.fieldError('body')
@@ -35,10 +44,13 @@ export function MessageEditor({ message, error, pending, onSave, onCancel }: Pro
 
   function submit(event?: FormEvent) {
     event?.preventDefault()
-    onSave(body)
+    onSave(encodeMentions(body, people))
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // The picker's keys first. Escape with the list open closes the list and keeps the edit;
+    // a second Escape, with no list, cancels as it always did.
+    if (mentions.onKeyDown(event)) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       submit()
@@ -48,16 +60,25 @@ export function MessageEditor({ message, error, pending, onSave, onCancel }: Pro
 
   return (
     <form onSubmit={submit} data-testid="message-editor" className="flex flex-col gap-1">
-      <textarea
-        data-testid="message-editor-input"
-        value={body}
-        onChange={(event) => setBody(event.target.value)}
-        onKeyDown={onKeyDown}
-        rows={2}
-        aria-label="Edit message"
-        autoFocus
-        className="w-full resize-none rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
-      />
+      <div className="relative">
+        <MentionPicker picker={mentions} />
+        <textarea
+          ref={textarea}
+          data-testid="message-editor-input"
+          value={body}
+          onChange={(event) => {
+            setBody(event.target.value)
+            mentions.onCaret()
+          }}
+          onKeyDown={onKeyDown}
+          onKeyUp={mentions.onCaret}
+          onClick={mentions.onCaret}
+          rows={2}
+          aria-label="Edit message"
+          autoFocus
+          className="w-full resize-none rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
+        />
+      </div>
       <div className="flex items-center gap-2">
         <button
           type="submit"

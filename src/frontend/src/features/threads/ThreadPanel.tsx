@@ -29,6 +29,7 @@ import type { Message } from '../../lib/api/messaging'
 import { MessageItem } from '../channels/MessageItem'
 import { LOAD_THRESHOLD, STICK_THRESHOLD } from '../channels/MessageList'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
+import { useMarkThreadSeen } from '../mentions/useMentions'
 import { ThreadComposer } from './ThreadComposer'
 import { useThreadJump } from './useThreadJump'
 import { useThread, useThreadActions } from './useThread'
@@ -85,6 +86,9 @@ export function ThreadPanel({
 
   const root = thread.data?.root
   const replies = thread.data?.replies ?? NO_REPLIES
+  // Opening a thread is what sees a mention in its replies; again for one that arrives
+  // while it is open (gh-29, decision 16).
+  useMarkThreadSeen(accessToken, workspaceId, rootId, replies, userId)
   const foreign = root !== undefined && root.channelId !== channelId
   const unavailable = foreign || (thread.isError && root === undefined)
   const showing = root !== undefined && !foreign

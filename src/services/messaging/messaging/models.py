@@ -237,6 +237,44 @@ class MessageAttachment(Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
+class MessageMention(Base):
+    """One person mentioned in one message, and whether they have seen it.
+
+    Keyed on the message and the person; `mentions.sync` is the only writer. `seen_at`
+    is the mention's own "new" state (decision 6). `thread_root_id` is `NULL` on a
+    top-level message, which is what lets a read marker clear only those. `user_id`
+    carries no foreign key (Auth's row, Conventions §2); `message_id` cascades, so a
+    retention job that hard-deletes a message cannot strand its mentions. No
+    `deleted_at`: a removed mention is a real delete. See `0008_message_mentions`.
+    """
+
+    __tablename__ = "message_mentions"
+    __table_args__ = (
+        # The list: one person's mentions, newest message first.
+        Index("ix_message_mentions_user", "user_id", text("message_id DESC")),
+        # The counts: only what is still new, per person and channel.
+        Index(
+            "ix_message_mentions_new",
+            "user_id",
+            "channel_id",
+            postgresql_where=text("seen_at IS NULL"),
+        ),
+    )
+
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("channels.id"), nullable=False
+    )
+    thread_root_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        Timestamp, nullable=False, server_default=func.now()
+    )
+    seen_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+
 class Reaction(Base):
     """One person's one emoji on one message.
 

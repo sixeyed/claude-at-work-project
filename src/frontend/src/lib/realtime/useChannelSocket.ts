@@ -67,6 +67,7 @@ import type { Message } from '../api/messaging'
 import { applyReadReceipt, type ReadReceiptEvent } from '../../features/channels/readCache'
 import { directoryTracker } from '../../features/channels/directoryRefresh'
 import { channelKeys } from '../../features/channels/useChannels'
+import { mentionKeys } from '../../features/mentions/mentionKeys'
 import { directoryKeys } from '../../features/channels/useWorkspaceMembers'
 import {
   applyReaction,
@@ -125,6 +126,9 @@ export function useChannelSocket(
       // Counts change while no one is listening; a connection is the moment to
       // ask again, whichever channel is open.
       void queryClient.invalidateQueries({ queryKey: channelKeys.list(workspaceId) })
+      // So do mentions: made, removed or seen while nobody listened (gh-29).
+      void queryClient.invalidateQueries({ queryKey: mentionKeys.list(workspaceId) })
+      void queryClient.invalidateQueries({ queryKey: mentionKeys.count(workspaceId) })
       // Messages missed while down may be from members who joined meanwhile.
       // This is a fetch for another reason even when it joins the tracker's own
       // (it clears the departed set), and `cancelRefetch: false` joins a fetch in
@@ -250,6 +254,14 @@ export function useChannelSocket(
           void queryClient.invalidateQueries({ queryKey: key })
         })
       }
+    })
+    // A mention of this user was made, removed or seen — here or in another tab — or access
+    // to the channel changed (gh-29 Req 10). A signal, not a count: a count read after one
+    // commit can arrive after a later one's, and a refetch is right in any order.
+    live.on('mentions_changed', () => {
+      void queryClient.invalidateQueries({ queryKey: channelKeys.list(workspaceId) })
+      void queryClient.invalidateQueries({ queryKey: mentionKeys.list(workspaceId) })
+      void queryClient.invalidateQueries({ queryKey: mentionKeys.count(workspaceId) })
     })
     // The user's own marker moved elsewhere (another tab): clear the count here.
     live.on('read_receipt_updated', (event: ReadReceiptEvent) =>

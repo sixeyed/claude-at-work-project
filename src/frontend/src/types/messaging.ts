@@ -233,6 +233,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mentions
+         * @description The caller's mentions, newest message first, cursor-paginated.
+         *
+         *     Seen ones are listed too, with `isNew: false` — "new" is a state of the mention,
+         *     not a filter. `body` is the message's current text.
+         */
+        get: operations["list_mentions_api_v1_mentions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mentions/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count New Mentions
+         * @description How many of the caller's mentions are new, across every channel they can see.
+         *
+         *     The sidebar's list is only its first page of channels, so a sum of their pills
+         *     would not be the total.
+         */
+        get: operations["count_new_mentions_api_v1_mentions_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mentions/{message_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Mention Seen
+         * @description The caller followed a mention: that one is seen.
+         *
+         *     Idempotent — 204 for a mention already seen, so two tabs and a double click all
+         *     succeed. Every tab of the caller is told after the commit, only if it changed.
+         */
+        post: operations["mark_mention_seen_api_v1_mentions__message_id__seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/messages/{message_id}": {
         parameters: {
             query?: never;
@@ -379,6 +448,31 @@ export interface paths {
         get: operations["get_thread_api_v1_messages__message_id__thread_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/{message_id}/thread/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Thread Seen
+         * @description The caller opened a thread: their mentions in its replies are seen.
+         *
+         *     A POST, never a GET with a side effect: a refetch of the thread would mark it
+         *     seen. 204 whether or not anything was new, so two tabs and a retry all succeed.
+         *     A reply's id is "No such thread.", as `get_thread` answers it; an unseen channel
+         *     is the usual "No such channel.".
+         */
+        post: operations["mark_thread_seen_api_v1_messages__message_id__thread_seen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -589,6 +683,8 @@ export interface components {
             kind: string;
             /** Lastreadid */
             lastReadId: string | null;
+            /** Mentioncount */
+            mentionCount: number;
             /** Myrole */
             myRole?: string | null;
             /** Name */
@@ -682,6 +778,62 @@ export interface components {
              * Format: uuid
              */
             messageId: string;
+        };
+        /**
+         * MentionCountResponse
+         * @description How many of the caller's mentions are new, across every channel they can see.
+         */
+        MentionCountResponse: {
+            /** Newcount */
+            newCount: number;
+        };
+        /**
+         * MentionListResponse
+         * @description The list envelope from Conventions §4.1. Newest message first.
+         */
+        MentionListResponse: {
+            /** Items */
+            items: components["schemas"]["MentionResponse"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
+        };
+        /**
+         * MentionResponse
+         * @description One mention of the caller: the message it is in, and whether it is still new.
+         *
+         *     `body` is the message's current text — `<@id>` tokens included, which the SPA
+         *     renders as names — so an edit shows here. `authorId` is a bare id, as on
+         *     `MessageResponse`. `isNew` is the mention's own state, not a read marker's.
+         */
+        MentionResponse: {
+            /**
+             * Authorid
+             * Format: uuid
+             */
+            authorId: string;
+            /** Body */
+            body: string;
+            /**
+             * Channelid
+             * Format: uuid
+             */
+            channelId: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Editedat */
+            editedAt: string | null;
+            /** Isnew */
+            isNew: boolean;
+            /**
+             * Messageid
+             * Format: uuid
+             */
+            messageId: string;
+            /** Threadrootid */
+            threadRootId: string | null;
         };
         /**
          * MessageListResponse
@@ -1299,6 +1451,87 @@ export interface operations {
             };
         };
     };
+    list_mentions_api_v1_mentions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MentionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    count_new_mentions_api_v1_mentions_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MentionCountResponse"];
+                };
+            };
+        };
+    };
+    mark_mention_seen_api_v1_mentions__message_id__seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_message_api_v1_messages__message_id__get: {
         parameters: {
             query?: never;
@@ -1517,6 +1750,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ThreadResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_thread_seen_api_v1_messages__message_id__thread_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

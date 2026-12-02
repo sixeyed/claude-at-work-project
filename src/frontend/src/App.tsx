@@ -13,6 +13,7 @@ import { DesignsPage } from './features/canvas/DesignsPage'
 import { DesignView } from './features/canvas/DesignView'
 import { ChannelView } from './features/channels/ChannelView'
 import { ChatLayout } from './features/channels/ChatLayout'
+import { MentionsPage } from './features/mentions/MentionsPage'
 import { SearchPage } from './features/search/SearchPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import * as session from './lib/auth/session'
@@ -146,6 +147,17 @@ function SearchRoute() {
   )
 }
 
+function MentionsRoute() {
+  const state = useSession()
+  if (state.status !== 'signedIn') return null
+  return (
+    <MentionsPage
+      accessToken={state.session.accessToken}
+      workspaceId={state.session.activeWorkspaceId}
+    />
+  )
+}
+
 function DesignsRoute() {
   const state = useSession()
   if (state.status !== 'signedIn') return null
@@ -206,6 +218,14 @@ export function App() {
         element={
           <Protected>
             <SearchRoute />
+          </Protected>
+        }
+      />
+      <Route
+        path="/mentions"
+        element={
+          <Protected>
+            <MentionsRoute />
           </Protected>
         }
       />

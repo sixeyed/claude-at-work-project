@@ -796,3 +796,20 @@ sent "{body}" in "{name}"`, `Grace has sent "{body}" in "{channel}"`, `Ada searc
 - `Then Ada sees the search filter "{label}"` — a `search-filter` chip with that `data-filter-label`
 - `Then Ada does not see "{body}" in the search results` — asked after the positive `Then`, so
   the absence is the filters at work and not index lag (Grace's last message is sent last)
+
+## 41. 🟢 Mentions — new phrases, one journey (issue gh-29)
+
+`mentions.feature` has one scenario: Ada mentions Grace with the `@` picker, Grace sees `@1` on the
+channel and 1 new mention in her Mentions without reloading, follows it to the highlighted message,
+and after a reload and a different channel both are back to zero and the list shows it as seen. The
+rules under it are proven in Vitest and against Messaging. Reused verbatim: `Ada is signed in`, `Ada
+has created a public channel named`, `Grace is looking at the "{name}" channel`, `Grace reloads
+CollabHub`, `Grace opens the "{name}" channel`. `Ada sees "{body}" highlighted` is generalised to
+`(Ada|Grace)`, wording unchanged. New:
+
+- `When Ada mentions Grace in "{channel}" with "{text}"`
+- `Then Grace sees {n} mention(s) on "{channel}" without reloading` / `Then Grace sees no mentions on "{channel}"`
+- `Then Grace sees {n} new mention(s) in her Mentions without reloading` / `Then Grace sees no new mentions in her Mentions`
+- `When Grace opens her Mentions` · `When Grace follows the mention "{text}"` · `Then Grace's Mentions list "{text}" as seen`
+- the last `Then`s follow a reload and a different channel, so they show what the server holds (after the
+  click Grace is in `general`, where the pill is hidden by design)

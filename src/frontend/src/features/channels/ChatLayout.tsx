@@ -33,9 +33,12 @@ import { SearchBox } from '../search/SearchBox'
 import { ClockContext } from '../settings/clock'
 import { usePreferences } from '../settings/usePreferences'
 import { cancelAll } from '../attachments/uploads'
+import { MentionDirectoryContext } from '../mentions/MentionContext'
+import { MentionsLink } from '../mentions/MentionsLink'
 import { ChannelList } from './ChannelList'
 import { CreateChannelDialog } from './CreateChannelDialog'
 import { DirectMessageList } from './DirectMessageList'
+import { useWorkspaceMembers } from './useWorkspaceMembers'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 interface Props {
@@ -169,6 +172,19 @@ export function ChatLayout({ current, children }: Props) {
   // choice re-renders cached messages without refetching them (register D28).
   const preferences = usePreferences(current.accessToken, current.profile.id)
 
+  // Names for every mention token on screen, from the one workspace directory (doc 02
+  // §3.2.4), so a rename shows in every message at once. A new object each render on
+  // purpose: `lookup` hands the ids it could not name to the directory's tracker from this
+  // render's commit, so a stale closure would never ask for the member who just joined.
+  const directory = useWorkspaceMembers(current.accessToken, current.activeWorkspaceId)
+  const mentionDirectory = {
+    people: directory.members.map((member) => ({
+      id: member.user.id,
+      name: member.user.displayName,
+    })),
+    nameOf: directory.lookup,
+  }
+
   const socket = useChannelSocket(
     current.accessToken,
     current.activeWorkspaceId,
@@ -181,6 +197,7 @@ export function ChatLayout({ current, children }: Props) {
   return (
     <SocketProvider socket={socket}>
       <ClockContext.Provider value={preferences.data?.clock}>
+      <MentionDirectoryContext.Provider value={mentionDirectory}>
       <div
         className={
           narrow
@@ -256,6 +273,11 @@ export function ChatLayout({ current, children }: Props) {
           <WorkspaceSwitcher current={current} onNavigate={closeDrawer} />
 
           <nav className="flex-1 overflow-y-auto">
+            <MentionsLink
+              accessToken={current.accessToken}
+              workspaceId={current.activeWorkspaceId}
+              onNavigate={closeDrawer}
+            />
             <ChannelList
               accessToken={current.accessToken}
               workspaceId={current.activeWorkspaceId}
@@ -325,6 +347,7 @@ export function ChatLayout({ current, children }: Props) {
           {children}
         </main>
       </div>
+      </MentionDirectoryContext.Provider>
       </ClockContext.Provider>
     </SocketProvider>
   )

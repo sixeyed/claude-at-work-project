@@ -59,7 +59,7 @@ spec:
           {{- end }}
           {{- if $components.messaging.enabled }}
           {{- $messaging := include "collabhub.componentFullname" (dict "root" $ "name" "messaging") }}
-          {{- range list "/api/v1/channels" "/api/v1/messages" "/api/v1/search" "/socket.io" }}
+          {{- range list "/api/v1/channels" "/api/v1/messages" "/api/v1/mentions" "/api/v1/search" "/socket.io" }}
           - path: {{ . }}
             pathType: Prefix
             backend:

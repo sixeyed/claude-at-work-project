@@ -21,6 +21,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 
 import { useChatStore } from '../../stores/chat'
 import { channelLabel, sortedDms } from './directMessages'
+import { MentionBadge } from './MentionBadge'
 import { UnreadBadge } from './UnreadBadge'
 import { useChannels, useOpenDirectMessage } from './useChannels'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
@@ -113,6 +114,7 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
         {dms.map((dm) => {
           const label = channelLabel(dm, directory.nameFor)
           const unread = dm.unreadCount > 0 && dm.id !== readingChannelId
+          const mentioned = dm.mentionCount > 0 && dm.id !== readingChannelId
           return (
             <li key={dm.id}>
               <NavLink
@@ -128,7 +130,12 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
                 }
               >
                 <span className={unread ? 'font-semibold' : undefined}>{label}</span>
-                {unread && <UnreadBadge count={dm.unreadCount} />}
+                {(unread || mentioned) && (
+                  <span className="flex items-center gap-1">
+                    {mentioned && <MentionBadge count={dm.mentionCount} />}
+                    {unread && <UnreadBadge count={dm.unreadCount} />}
+                  </span>
+                )}
               </NavLink>
             </li>
           )

@@ -340,6 +340,34 @@ async def publish_channel_added(
         )
 
 
+async def publish_mentions_changed(
+    sio: socketio.AsyncServer | None,
+    *,
+    workspace_id: uuid.UUID,
+    channel_id: uuid.UUID,
+    user_ids: Iterable[uuid.UUID],
+) -> None:
+    """Tell people their mentions in a channel changed: `{channelId}`.
+
+    **A signal, never a count.** A count read after one commit can arrive after a
+    later one's, so a payload with a number could leave a pill wrong; the SPA
+    refetches, and a refetch is right in any order. **To each person's own room**,
+    all their tabs, and never the channel's — who is mentioned is nobody else's
+    business. Call it after the commit. Nobody is skipped: the tab that acted
+    refetches too.
+    """
+    if sio is None:
+        return
+
+    for user_id in user_ids:
+        await sio.emit(
+            "mentions_changed",
+            {"channelId": str(channel_id)},
+            room=reader_room(workspace_id, user_id),
+            namespace=NAMESPACE,
+        )
+
+
 async def publish_reaction_changed(
     sio: socketio.AsyncServer | None,
     *,

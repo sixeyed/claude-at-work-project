@@ -60,6 +60,10 @@ to claim a send's files before the message exists and to mint download URLs.
 | POST | `/messages/{id}/reactions` | see §3.1.1 | Add a reaction `{ "emoji": "thumbsup" }` — a shortcode from the server's allowlist, not a character. Idempotent. Returns **200 with the updated `Message`**. See §3.1.5. |
 | DELETE | `/messages/{id}/reactions/{emoji}` | see §3.1.1 | Remove your own reaction. Idempotent — removing one that was never there is also a 200 with the `Message`. |
 | POST | `/channels/{id}/read` | see §3.1.7 | Mark read up to `{ "messageId": "..." }`. 204; the marker only moves forward. |
+| GET | `/mentions?limit=&cursor=` | caller's own — see §3.1.8 | The caller's mentions in channels they can see **now**, newest message first (`MentionListResponse`, gh-29, D54). |
+| GET | `/mentions/count` | caller's own — §3.1.8 | `{ newCount }`: how many are new, across every channel they can see. |
+| POST | `/mentions/{messageId}/seen` | caller's own — §3.1.8 | Mark one mention seen (a click). 204, idempotent; not theirs or not visible → 404 "No such mention." |
+| POST | `/messages/{id}/thread/seen` | see §3.1.1 | The caller opened a thread: their mentions in its replies are seen. 204; a reply's id → 404 "No such thread."; invisible → 404 "No such channel." |
 | GET | `/search/messages?q=&from=&in=&after=&before=` | any workspace member — see §3.1.6 | Thin proxy to Elasticsearch (D8c). Newest first, only channels the caller can see. |
 
 **Internal** (`/api/v1/internal/`, service token only — Conventions §5.5; never reachable
@@ -237,7 +241,7 @@ people opening at once get one channel. Both people are `member`; nobody is
   "kind": "public|private|dm", "createdBy": "uuid",
   "createdAt": "...", "updatedAt": "...", "archivedAt": "...|null",
   "version": 0,
-  "lastReadId": "uuid|null", "unreadCount": 0,
+  "lastReadId": "uuid|null", "unreadCount": 0, "mentionCount": 0,
   "dmPartnerId": "uuid|null",
   "myRole": "admin|member|null"
 }
@@ -250,6 +254,10 @@ direct message, computed per caller from the pair key, `null` on any other kind.
 state (§3.1.7). Both are always present and neither is optional in the OpenAPI
 document, so the generated type does not make every sidebar render null-check a
 count the server always sends. A channel just created reports `null` and `0`.
+
+`mentionCount` — **added 2026-12 (gh-29, D54)** — is the number of the caller's
+mentions in that channel that are still new (§3.1.8), replies included. Required,
+like `unreadCount`, and built by the same read paths (`_with_read_state`).
 
 There is deliberately no `workspaceId`: a channel is always in the workspace
 named by the caller's `wsp` claim, and echoing it invites a client to start
@@ -627,6 +635,49 @@ told.
 - **Sending a message does not move your own marker.** It does not need to: your
   own messages are never in your count.
 
+#### 3.1.8 Mentions — added 2026-12 (gh-29, register D54, D18)
+
+Typing `@` picks a person; the person mentioned sees a live `@N` on the channel and a
+workspace-wide **Mentions** list, each mention *new* until it is seen. In-app only in v1 — D18 is
+settled that way and there is no push or email, no `jobs:notify` producer and no Worker handler.
+See the [ADR](../adr/261202-mentions-are-id-tokens-in-the-body.md).
+
+- **A mention is text.** `<@` + a hyphenated UUID, hex in either case, + `>` in the body; anything
+  else is text, and the server reads nothing else. The SPA shows `@Name` in every box and converts
+  on send. A repeat of one person counts once; **at most 20 different people** per message or edit
+  (the author's and ineligible people's tokens count — a rule about the text, judged before any
+  lookup): `400 validation-error`, `detail` and `errors.body` = "A message can mention at most 20
+  people.", nothing saved, on REST and the socket alike.
+- **One writer: `mentions.sync`.** `message_mentions` has a row per (message, person) with its own
+  `seen_at`. REST send/edit/delete and socket send/edit/delete all call `sync` after the row change,
+  in the same transaction: removed people lose their row, added people get a new unseen one, kept
+  people's rows are untouched (so an edit keeping a token keeps its state, and a removed-then-re-added
+  mention is new again). A tombstone mentions nobody.
+- **Who gets a row.** Never the author. In a **public** channel, every token's id: Messaging cannot
+  tell a workspace member from anyone else without Auth (D44, D25), so it does not try — a row for a
+  stranger is inert, because every read is scoped by the reader's `wsp` claim and visibility. In a
+  **private channel or DM**, only a `channel_members` row at the moment of the send or edit; an edit
+  re-checks, so a person who cannot see the channel at the edit loses the row, and it does not come
+  back with access (decision 31).
+- **Seen — and nothing else.** (1) Every successful mark-read (REST or socket, moved or not) sees the
+  reader's **top-level** mentions in that channel at or behind their stored marker; a reply's mention
+  is *not* seen by it. A mention an edit adds behind the marker stays new until the next mark-read in
+  that channel or a click. (2) `POST /messages/{rootId}/thread/seen` sees the caller's mentions in
+  that root's replies; the panel sends it on open and again whenever a loaded reply mentioning the
+  reader appears or changes while it is open. (3) `POST /mentions/{messageId}/seen`. A history or
+  thread `GET` marks nothing.
+- **Read at read time.** The list, the count and `mentionCount` filter by `channels.visible_ids`'s
+  query, so a mention in a channel the reader has lost — removed, or archived — is hidden at once and
+  comes back, with its state, when access does. Nothing is deleted on removal.
+- **The list** is newest message first, keyset on `message_id` (UUID v7, one key), `{items,
+  nextCursor}`; `body` and `editedAt` are the message's current ones. A plain `require_user` on every
+  route: none is in Conventions §5.2's fail-closed set.
+- **`mentions_changed {channelId}`** goes to `user:{workspaceId}:{userId}` — all tabs, never the
+  channel's room — after commit, to: everyone a write added or removed (an edit that changes no one
+  tells no one); the reader on a seen action; the person added to or removed from a channel; every
+  holder of a row when a channel is archived. A signal, not a count: a count read after one commit can
+  arrive after a later one's, and a refetch is right in any order.
+
 ### 3.2 Socket.IO namespace — `/messaging`
 
 Real-time runs on the Socket.IO `/messaging` namespace (Conventions §6). Client→server
@@ -660,6 +711,7 @@ the chart sets no session affinity. See Conventions §6.
 | `reaction_changed` | `{ messageId, channelId, emoji, count, userId, reacted }` — **corrected 2026-09-16.** The **authoritative count**, not a delta: the person who clicked applies their own change up to three times (optimistically, from the response, from their own echo), so a delta would treble it. `userId` and `reacted` describe that one person; every other client ignores them. Deliberately **not** a `Message` — `reactions[].reacted` is per-caller and a room emit sends one payload to everybody |
 | `read_receipt_updated` | `{ channelId, userId, messageId }` — to room `user:{workspaceId}:{userId}` only, never the channel's |
 | `user_typing` | `{ channelId, userId }` — see §3.2.4 |
+| `mentions_changed` | `{ channelId }` — **added 2026-12 (gh-29).** A mention of this person was made, removed or seen, or their access to the channel changed. To room `user:{workspaceId}:{userId}` only (all their tabs), after commit. A signal: the SPA refetches its channel list, Mentions list and total — §3.1.8 |
 | `channel_added` | `{ channelId }` — **added 2026-10-05.** A direct message has its first top-level message and is about to be listed. To room `user:{workspaceId}:{userId}` of **both** members only (all their tabs), never the channel's room, after `message_received` and after commit. At least once: two simultaneous first sends may both emit. The SPA refetches its channel list |
 
 Rooms and naming follow Conventions §6. Presence (online/away) is published to R2 and
@@ -1017,6 +1069,24 @@ not bring the words back. Two exceptions to one Conventions §3 rule in one
 service is worth stating plainly: the rule is "filter the soft-delete column
 unless this document says otherwise", and both places it says otherwise are
 here.
+
+```sql
+-- Mentions (gh-29, D54): a row per (message, person), written only by `mentions.sync`. `seen_at`
+-- is the mention's own "new" state. `user_id` has no foreign key (Auth's row); `message_id`
+-- cascades; `thread_root_id` is NULL on a top-level message. No `deleted_at`: a removed mention
+-- is a real delete.
+CREATE TABLE message_mentions (
+    message_id     uuid NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    user_id        uuid NOT NULL,
+    channel_id     uuid NOT NULL REFERENCES channels(id),
+    thread_root_id uuid,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    seen_at        timestamptz,
+    PRIMARY KEY (message_id, user_id)
+);
+CREATE INDEX ix_message_mentions_user ON message_mentions (user_id, message_id DESC);
+CREATE INDEX ix_message_mentions_new ON message_mentions (user_id, channel_id) WHERE seen_at IS NULL;
+```
 
 Threading is single-level: a reply sets `thread_root_id` to the top-level message; replies to
 replies still point at the root. Read state is a per-person, per-channel pointer in
