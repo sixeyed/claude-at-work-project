@@ -730,3 +730,36 @@ def test_a_run_that_never_starts_sets_no_label(repo, labelled, person, capsys):
     assert code == 1
     assert "diverged" in capsys.readouterr().err
     assert len(label_edits(labelled)) == before
+
+
+def test_an_issues_attachments_reach_the_worktree_and_never_the_branch(repo, gh, gh_issue):
+    asset = "https://github.com/user-attachments/assets/0b1c2d3e"
+    body = f"## Summary\n\nRestyle the shell.\n\n![chat]({asset})\n"
+    gh.answers["issue view"] = gh_issue(number=3, title="Pop", body=body)
+    fetched: list[str] = []
+
+    def fetch(url: str, max_bytes: int) -> tuple[bytes, str]:
+        fetched.append(url)
+        return b"\x89PNG", "image/png"
+
+    code = deliver(
+        "gh-3",
+        restart=False,
+        config=BackendConfig(kind="github", url=URL),
+        backend=GitHubBackend(URL, run=gh),
+        root=repo,
+        env={"DELIVER_RETRY_WAIT": "0"},
+        agent=FakeAgent(),
+        which=lambda cmd: f"/usr/bin/{cmd}",
+        runs=lambda args: True,
+        fetch=fetch,
+    )
+
+    worktree = repo.parent / "caw-gh-3"
+    copy = (worktree / "docs" / "plans" / "gh-3" / "00-issue.md").read_text()
+    assert code == 2
+    assert fetched == [asset]
+    assert copy.startswith(f"# Pop\n\n{body}")
+    assert f"| {asset} | `build/issue-attachments/0b1c2d3e.png` |" in copy
+    assert (worktree / "build" / "issue-attachments" / "0b1c2d3e.png").read_bytes() == b"\x89PNG"
+    assert not any(path.startswith("build/") for path in committed(worktree))
