@@ -19,6 +19,18 @@ describe('ProblemBanner', () => {
     expect(banner).not.toHaveClass('bg-danger-surface')
   })
 
+  it('leads with a warning icon, so colour is never the only sign (Req 9)', () => {
+    render(<ProblemBanner error={new ProblemError(409, 'A channel with that name already exists.', 'Conflict', {})} />)
+
+    const banner = screen.getByRole('alert')
+    const icon = banner.querySelector('svg')
+    expect(icon).not.toBeNull()
+    // Decorative: the text is the message, the icon only the second cue.
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+    // And it comes first, before the text.
+    expect(banner.firstElementChild).toBe(icon)
+  })
+
   it('says nothing when there is no error', () => {
     // Beside the test above, which finds the alert for the same component given an error.
     const { container } = render(<ProblemBanner error={null} />)

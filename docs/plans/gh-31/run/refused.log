@@ -5,3 +5,4 @@
 06 test-reviewer: cd /tmp && timeout 40 npm view @fontsource-variable/dm-sans dist.tarball version 2>&1 | tail -3
 06 test-reviewer: cd /home/runner/work/claude-at-work-project/caw-gh-31 && .claude/delivery/sketch.sh clean 2>&1 | tail -2; git status --short
 06 test-reviewer: /home/runner/work/claude-at-work-project/caw-gh-31/.claude/delivery/sketch.sh clean
+07 test-writer: printf '%s\n' '' '## Review responses' '1. Fixed: `MessageList.days` · `the message column takes the gutter variable` asserts every message `article` has itse …

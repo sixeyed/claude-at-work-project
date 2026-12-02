@@ -64,6 +64,9 @@ for the whole file, right because every test in it needs the module.
 | · pressed is lime, never an outline | | 3 | d.29 | the **tools'** `aria-pressed:bg-you` is missing first (the plan said the swatch's `ring-2`; the swatch assertions come after and still bind) | ≈ plan-reviewer's note, as predicted |
 | `SettingsPage.test.tsx` · offers no theme | | 3 | Req 2 × D28 | **passes** — positive half: `Automatic` and `12-hour` radios are there | ✔ green by design |
 
+| `MessageList.days.test.tsx` · the message column takes the gutter variable (round 2) | Vitest | 3 | Req 12 | `expected null not to be null` — no row or wrapper carries `px-(--gutter)` | ✔ |
+| `ProblemBanner.test.tsx` · leads with a warning icon (round 2) | Vitest | 2 | Req 9 | `expected null not to be null` — no `svg` in the alert | ✔ |
+
 ## Types
 `npm --prefix src/frontend run typecheck`: 13 errors, all from a module a test imports that GREEN
 creates: `./Avatar`, `./Button`, `./CountPill`, `./IconButton`, `./icons`, `./Popover`, `./TextField`,
@@ -127,3 +130,13 @@ None written, none changed (plan decision 8). The e2e suite is Task 9's, unchang
   stylesheet must contain no `@media`.
 - A `new Date(…)` fixture in `dayDivider.test.ts` runs in the machine's zone; `dayKey` is tested by assigning
   `process.env.TZ` (probed: the worker honours it) and restoring it.
+- **Gutter** (round 2): each message `article` must be, or sit inside, an element with `px-(--gutter)` (row or list wrapper), and the article must not keep `px-6`.
+- **ProblemBanner**: the first child of the alert is the decorative `svg` with `aria-hidden="true"`.
+
+## Review responses
+1. Fixed: `MessageList.days` · `the message column takes the gutter variable` asserts every message `article` has itself or an ancestor with `px-(--gutter)` and lacks `px-6`. Fails a build that defines `--gutter` but leaves `px-6`. Red: `expected null not to be null`.
+2. Left for a later stage (the code-reviewer reads `LayersPanel`/`RemoteCursors` for `textOn`; the scan already bans `text-white`).
+3. Fixed: `ProblemBanner` · `leads with a warning icon` asserts an `aria-hidden` svg as the alert's first child. Fails an outline-only banner. Red: `expected null not to be null`.
+4. Accepted by the reviewer; no change.
+
+Reran both files: 5 failed (3 earlier, plus these 2 new), 1 passed by design. Overall: 40 running new tests fail, 6 pass by design, 60 load failures.

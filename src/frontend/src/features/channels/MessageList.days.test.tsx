@@ -85,6 +85,18 @@ describe('MessageList — day dividers', () => {
     expect(m4).toBeInTheDocument()
   })
 
+  it('the message column takes the gutter variable, not a fixed 24px (Req 12)', async () => {
+    renderList(history())
+    await screen.findByText('message 4')
+
+    for (const article of articles()) {
+      // The gutter is on the row or on a wrapper around the rows inside the list (plan: `px-(--gutter)`).
+      expect(article.closest('[class*="px-(--gutter)"]')).not.toBeNull()
+      // And the fixed padding it replaces is gone from the row.
+      expect(article).not.toHaveClass('px-6')
+    }
+  })
+
   it('the New messages divider is still one, after the day’s', async () => {
     // Read up to message 2: the first unread one is today's first.
     renderList(history(), messageIdAt(2))
