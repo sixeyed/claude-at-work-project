@@ -11,8 +11,9 @@ origin — built from a small set of shared components, light only.
 
 **Architecture:** Pop's values go into the existing `@theme` names in `src/frontend/src/index.css`,
 with new names only for what Pop adds. Offsets, the channel heading size and the message gutter
-are CSS custom properties that one `data-narrow` attribute, set by the shell from `useNarrow()`,
-shrinks — so narrow is still decided in JavaScript. One global `:focus-visible` rule draws the
+are CSS custom properties that one `data-narrow` attribute on `<html>`, set by `App` from
+`useNarrow()` in an effect, shrinks — so narrow is still decided in JavaScript, and portalled
+surfaces (the message menu) are under it too. One global `:focus-visible` rule draws the
 ring. Six shared components in `src/components/` replace the hand-built buttons, pills, avatars,
 fields and popovers. Fonts are two Fontsource variable packages that Vite bundles into
 `/assets/`. A unit test reads `index.css` and every `.tsx` source and holds the rules that no
@@ -53,8 +54,8 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 10 | `danger-surface` | Removed from `@theme` | Req 9 forbids a soft error fill, so nothing would use it, and `index.css` defines only used tokens. Alternative: keep it unused |
 | 11 | Weight 600 — **assumed** | `--font-weight-semibold: 700` in `@theme` | Pop has no 600 (weights 400/500/700, 500/700/800), and `ChannelList.test.tsx:114` / `DirectMessageList.test.tsx:143` assert `font-semibold` for unread rows — this keeps them passing by keeping the behaviour (*Where the rules meet*, Req 4). Alternative: `font-bold` everywhere and those assertions changed in RED; costs two test edits and a sweep of ~40 `font-semibold` uses |
 | 12 | Font packages — **assumed** | `@fontsource-variable/bricolage-grotesque` and `@fontsource-variable/dm-sans`, their `opsz.css` (wght + opsz axes), imported in `main.tsx`; stacks `'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif` and `'DM Sans Variable', 'DM Sans', system-ui, sans-serif` | Fontsource registers the family with a ` Variable` suffix; listing the plain name second keeps acceptance check 1's "computes to Bricolage Grotesque" true by substring and lets an installed static copy match. If either package's `opsz.css` is missing or lacks `font-display: swap`, Task 4 uses the static `@fontsource/*` packages for the listed weights and records it. Alternative: our own `@font-face` naming the plain family over files copied into `public/` — more to maintain |
-| 13 | The focus ring | One rule, `:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px }` in `@layer base`; components never set their own | One place makes Req 7 true for every focusable element, including ones a later slice adds. Only the two composers suppress it on the textarea, and draw it on their box instead (`pop-components.md`: "focus inside: the focus ring on the composer"). Alternative: a `focus-visible:` utility on every control — forgettable |
-| 14 | Phone rules | The shell's root `<div>` and the sign-in `<main>` carry `data-narrow` when `useNarrow()` says so; `index.css` shrinks `--pop*` to 3px, `--heading-xl` to 1.5rem and `--gutter` to 1rem under `[data-narrow]`; shadows and `heading-xl` are `@theme inline` so the variables resolve on the element | Narrow is still decided by `useNarrow` (doc 06 §3, D48) — CSS only reads the attribute JS set, so CSS and JS cannot disagree at 767/768. `@theme inline` is needed because a theme variable on `:root` would inherit an already-substituted 4px. Alternative: `useNarrow()` in every component that draws a shadow |
+| 13 | The focus ring | One rule, `:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px }` in `@layer base`; components never set an `outline-*` utility of their own, except the composer box below | One place makes Req 7 true for every focusable element, including ones a later slice adds. Base-layer rules lose to utilities, so any `outline-*` utility on a focusable element would override the ring — hence the scan forbids them. Only the two composers suppress it on the textarea (`focus-visible:outline-none`) and draw it on their box with the full ring, all three classes: `has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-offset-2` (`outline-3` is solid: `--tw-outline-style` is registered with initial `solid`, `node_modules/tailwindcss/dist/lib.js:12`) — `pop-components.md`: "focus inside: the focus ring on the composer". Alternative: a `focus-visible:` utility on every control — forgettable |
+| 14 | Phone rules | `App` sets `data-narrow=""` on `document.documentElement` from `useNarrow()` in an effect, and removes it when wide and on unmount; `index.css` shrinks `--pop*` to 3px, `--heading-xl` to 1.5rem and `--gutter` to 1rem under `:root[data-narrow]`; shadows and `heading-xl` are `@theme inline` so the variables resolve on the element | `<html>` is the one element every surface sits under, the portalled message menu (`MessageActions.tsx:251`, `createPortal` into `document.body`) and sign-in included — an attribute on the shell's root would miss the menu. Narrow is still decided by `useNarrow` (doc 06 §3, D48) — CSS only reads the attribute JS set, so CSS and JS cannot disagree at 767/768. `:root[data-narrow]` outranks `:root` by specificity, not by source order. `@theme inline` is needed because a theme variable on `:root` would inherit an already-substituted 4px. The first paint before the effect runs is wide (4px) for one frame on a phone. Alternatives: a portal target inside the shell — every later portal must remember it; `useNarrow()` in every component that draws a shadow |
 | 15 | Avatar colour | `avatarTone(userId) = fnv1a32(userId) % 3 + 1` → `bg-avatar-{n}`; `fnv1a32` moves to `lib/hash.ts`, and `presence.colourFor` calls it unchanged | The same id gives the same colour on every device (Req 11), and one hash serves both, so they never drift. `presence.test.ts` proves presence colours are unchanged (Req 10) |
 | 16 | Where avatars go — **assumed** | Message rows (the thread panel's too) 44px; `@` picker rows 28px; the signed-in user in the sidebar 24px. Not DM rows | `pop-components.md` names those three sizes. A group DM has several partners, so a DM row has no single avatar. Adding one later is a prop and a test |
 | 17 | Every mention chip is lime — **assumed** | Lime for every `@Name` chip, whoever it names; the reader's own mention is set apart by the message's violet shadow | `pop-components.md` says the chip is "the same for every reader", *Where the rules meet* says "the mention chip … [is] lime" without a condition, and acceptance check 4 asks for lime. Req 6's "the reader's mentions (chips …)" could be read as only chips naming the reader; the two more specific texts outweigh it. Changing it is one condition in `MessageText` and one test |
@@ -64,10 +65,13 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 21 | Text on presence colours — **assumed** | `textOn(hex)`: ink or white, whichever contrasts more; used by `PresenceBar`, `LayersPanel`'s chips and `RemoteCursors`' labels | Today they are `text-white`, which is 2.1:1 on `#f59f00`. One colour, `#0c8599`, reaches neither 4.5:1 (white 4.35, ink 4.31); Req 10 forbids changing it, so it stays short — the person's name is also the element's accessible name and tooltip. Alternative: draw presence as a coloured ring around ink-on-card initials — changes three existing `backgroundColor` assertions |
 | 22 | Destructive actions — **assumed** | `Button variant="danger"`: card, `text-danger`, `border-2 border-danger`, no shadow — Archive's confirm and Remove member | Pop has no danger button; this is Req 9's error look applied to an action. The text says what it does, so colour is not the only sign |
 | 23 | What Vitest asserts for a look | The token utility class (`bg-you`, `shadow-pop`, `min-h-11`) — behaviour stays by role and label | Vitest blanks every CSS import (`node_modules/vitest/dist/chunks/index.DzobfTyw.js:7993-8043`, `vitest:css-disable`), so jsdom computes no Tailwind style; the class is all a unit test can see. Inline styles (presence) are asserted with `toHaveStyle` |
-| 24 | Sidebar order and copy — **assumed** | Unchanged: search, workspace and user, Mentions, channels, DMs, Designs, create channel, sign out. Pop's wordmark is a lime "C" tile (`aria-hidden`) before the workspace name and before the top bar's "CollabHub"; no preferences icon button (your name already links to Settings); the thread link keeps "N replies · last reply HH:MM" | "Not in this issue: a new layout, navigation or information architecture". No new visible text, so no test's `getByText` gains a second match (the fixtures' workspace is named "CollabHub") |
+| 24 | Sidebar order and copy — **assumed** | Unchanged: search, workspace and user, Mentions, channels, DMs, Designs, create channel, sign out. Pop's wordmark is a lime "C" tile (`aria-hidden`) before the workspace name and before the top bar's "CollabHub"; no preferences icon button (your name already links to Settings); the thread link keeps "N replies · last reply HH:MM" | "Not in this issue: a new layout, navigation or information architecture". The only new visible text is what Pop's components show: `TextField`'s labels ("Search messages", "Channel name" on rename, the Settings field), the picker heading, day dividers and the `Tab` hint. Each label names an input that today carries the same `aria-label`, so its accessible name is unchanged; a grep of `src/frontend/src` and `tests/bdd` finds no `getByText`/`ByText(/…/)` query for any of them, so none gains a second match. The wordmark tile is `aria-hidden` and adds no text (the fixtures' workspace is named "CollabHub") |
 | 25 | `@` picker heading — **assumed** | `MentionPicker` takes `heading?: string`; the channel composer passes `` `Can see ${channelTitle}` ``; the thread composer has no channel title among its props and passes none | `pop-components.md`'s "Can see # channel". Threading the title into `ThreadComposer` is one prop if wanted |
 | 26 | The canvas's draft outline — **assumed** | `CanvasStage.tsx:30` `DRAFT_STROKE = '#2f5bd7'` unchanged | It is drawn on the canvas, which Req 10 keeps as content, and Konva never runs in jsdom; the scan allows hex only in that file |
 | 27 | The register | New **D55** (Pop), 🟢 once built; D26 notes the tokens; D28 notes no theme key | Record in the slice that makes it |
+| 28 | Jump to latest — **assumed** | A `plain` Button (card, ink outline, no shadow) | `pop-components.md`: "Violet is the one primary action on a screen"; Send is the chat screen's. Alternative: `primary` — a second violet button beside Send; one variant to change |
+| 29 | Pressed canvas controls — **assumed** | The pressed tool is lime: `aria-pressed:bg-you aria-pressed:text-you-ink`. The pressed swatch keeps its colour and gains the lime offset `aria-pressed:shadow-pop-sm`; no swatch or tool sets any `outline-*` | `pop-components.md`: "Lime means … your selection", and the menu's "selected: lime" is the nearest component. Neither uses an outline, so the global violet ring (decision 13) still shows on a focused pressed control — an `outline-ink` utility would beat the base-layer rule and make focus look like "pressed". Alternatives: violet (Pop never makes a state violet); an ink fill (loses the "yours" meaning); a few classes either way |
+| 30 | Sidebar rows at 40px | Each sidebar list (`ChannelList`, `DirectMessageList`) drops its `gap-0.5`; rows `min-h-10` | Pop allows 40px only "in a list with no gap" (Req 8). Alternative: 44px rows with the gap kept — a taller sidebar |
 
 Nothing here touches a 🔴 entry. The nearest is **D20** (React Native vs. PWA): the phone rules
 restyle the D48 responsive layout and add no manifest or service worker. D37/D38 (session) are
@@ -174,7 +178,7 @@ and this one).
 
 | Phase | Tasks | Who | Ends with |
 |---|---|---|---|
-| **RED** | 1–3 | test-writer | failing unit and Vitest tests, each failing for the reason given; one guard passing — **test-reviewer gate** |
+| **RED** | 1–3 | test-writer | failing unit and Vitest tests, each failing for the reason given; the guards marked "passes at red" passing — **test-reviewer gate** |
 | GREEN — foundation | 4–5 | code-writer | Tasks 1–2 pass |
 | GREEN — screens | 6–7 | code-writer | Task 3 passes, and every existing Vitest test still does |
 | Finish | 8–9 | code-writer | the record, then verification |
@@ -232,8 +236,8 @@ file imports a module GREEN creates — the same reason as its tests.
   --text-heading-xl: var(--heading-xl);
 }
 :root { --pop-sm: 3px; --pop: 4px; --pop-md: 5px; --pop-lg: 6px; --heading-xl: 2rem; --gutter: 1.5rem; }
-/* Set by the shell from useNarrow() — never a media query (doc 06 §3). */
-[data-narrow] { --pop: 3px; --pop-md: 3px; --pop-lg: 3px; --heading-xl: 1.5rem; --gutter: 1rem; }
+/* Set on <html> by App from useNarrow() — never a media query (doc 06 §3). */
+:root[data-narrow] { --pop: 3px; --pop-md: 3px; --pop-lg: 3px; --heading-xl: 1.5rem; --gutter: 1rem; }
 @layer base {
   :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 }
@@ -254,7 +258,7 @@ and `src/test/`; each scan test reports the offending `file:line`s.
 |---|---|---|
 | `every token has Pop's value` | Req 1: each `--color-*`, radius and font line above, by name | assertion: `--color-surface-sunken` is `#f6f7f9`, not `#fff7e8` |
 | `the tokens Pop adds exist, and danger-surface is gone` | Req 1, decision 10 | assertion: `--color-you` not found |
-| `shadows are hard offsets that the narrow variables shrink` | `pop*` values above, `:root` offsets, and `[data-narrow]` setting `--pop`, `--pop-md`, `--pop-lg` to 3px and `--heading-xl` to 1.5rem, `--gutter` to 1rem (Req 12) | assertion: no `@theme inline` block |
+| `shadows are hard offsets that the narrow variables shrink` | `pop*` values above, `:root` offsets, and `:root[data-narrow]` setting `--pop`, `--pop-md`, `--pop-lg` to 3px and `--heading-xl` to 1.5rem, `--gutter` to 1rem (Req 12) | assertion: no `@theme inline` block |
 | `the page is light only` | Req 2: `color-scheme: light` present **and** no `prefers-color-scheme`, no `dark` variant or `.dark` selector anywhere in `index.css` | assertion: `body` background is `var(--color-surface)` (the positive half fails, so the test is not passing on absence alone) |
 | `the focus ring is one global rule` | Req 7: a `:focus-visible` rule with `outline: 3px solid var(--color-accent)` and `outline-offset: 2px` | assertion: no `:focus-visible` rule |
 | `body text is DM Sans with a fallback, headings Bricolage` | Req 3: both stacks end `system-ui, sans-serif`; `body` uses `var(--font-sans)` | assertion: `--font-sans` not found |
@@ -263,7 +267,8 @@ and `src/test/`; each scan test reports the offending `file:line`s.
 | `no default Tailwind colour in any class` | the issue's assumption: `/(?:^|[\s"'\`:])(?:bg|text|border|ring|outline|fill|stroke|from|to|via|divide|decoration|caret|placeholder|shadow)-(?:black|white|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)\b/` | assertion: `UnreadBadge.tsx:11 text-white` and five more |
 | `no 1px border and no soft shadow` | Pop's rules: no bare `border`, `border-t/b/l/r/x/y` (any variant prefix); no `shadow`, `shadow-sm/md/lg/xl/2xl/inner` — only `border-2…` and `shadow-pop*`/`shadow-none`. This also catches `MessageList.tsx:401`'s `border-b border-line` (Correction 1) | assertion: `ChatLayout.tsx:211 border-b` … |
 | `no breakpoint variants` | Req 12: no `sm:`/`md:`/`lg:`/`xl:`/`2xl:` | **passes at red** — a guard; positive half: the same scan does find `aria-pressed:` variants in `Toolbar.tsx`, so the class reader works |
-| `no suppressed focus ring without a replacement` | Req 7: `focus:outline-none` nowhere; `focus-visible:outline-none` only in a file that also has `has-[:focus-visible]:outline-3` | assertion: `MessageActions.tsx:73` |
+| `no suppressed focus ring without a replacement` | Req 7 and decision 13: `focus:outline-none` nowhere; `focus-visible:outline-none` only in a file that also has all three of `has-[:focus-visible]:outline-3`, `has-[:focus-visible]:outline-accent`, `has-[:focus-visible]:outline-offset-2`; no other `outline-*` utility (any variant prefix but `has-[:focus-visible]:`) in any file but `CanvasStage.tsx` (its React key `` `outline-${shape.id}` `` at :238 is not a class), so nothing outranks the base ring | assertion: `MessageActions.tsx:73` |
+| `no class names a removed or unknown token` | decision 10, Correction 1: no `danger-surface` and no `border-line` in any class — a leftover renders nothing and no other test would see it | assertion: `CreateChannelDialog.tsx:99 bg-danger-surface` (also `MessageEditor.tsx:110`, `DesignEditor.tsx:236`, `ProblemBanner.tsx:32`, `MessageList.tsx:401,494`) |
 | `no glyph icons` | `☰`, `⋯`, `📎` appear in no `.tsx`, and no JSX text node is a lone `+` (`/>\s*\+\s*</`) | assertion: `ChatLayout.tsx:223 ☰` |
 | `hex colours only where the canvas draws` | Req 1 × Req 10: a `#rgb`/`#rrggbb` literal in a `.tsx` only in `CanvasStage.tsx` | **passes at red**; positive half: the scan finds `CanvasStage.tsx`'s `#2f5bd7` |
 
@@ -357,8 +362,8 @@ literal class, never `avatarTone`.
   `toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })`, with
   `year: 'numeric'` added when the year is not `now`'s.
 - `MentionPicker({ picker, heading?: string })`.
-- The shell's root `<div>` (the parent of `<main>`) carries `data-narrow=""` while narrow, and no
-  attribute while wide.
+- `document.documentElement` carries `data-narrow=""` while `useNarrow()` is true under a mounted
+  `App`, and no attribute while wide or once `App` unmounts (decision 14).
 
 | Test (file) | Proves | Expected red |
 |---|---|---|
@@ -367,26 +372,27 @@ literal class, never `avatarTone`.
 | `… keys by the local day, not the UTC one` | with `process.env.TZ = 'America/Los_Angeles'` (restored after), `2026-12-02T03:00:00Z` keys as `2026-12-01`. Node rereads `TZ` on assignment; if a probe shows the Vitest worker does not, the test-writer records it as a departure | same |
 | `MessageList.days.test.tsx`: `a separator before the first message of each day` | two messages yesterday, two today → separators named "Yesterday" then "Today", each before its day's first `article` (`compareDocumentPosition`); fake `Date` only (`toFake: ['Date']`) | assertion: no separator "Yesterday" |
 | `… the New messages divider is still one, after the day's` | with an unread marker on today's first message: one "New messages" separator, after "Today" | same |
-| `MessageItem.mentions.test.tsx`: `a message that mentions the reader is a violet-shadowed card` | body `<@me>` with `userId=me` → the `article` has `shadow-pop-accent border-2 border-ink rounded-xl bg-surface` | assertion: no `shadow-pop-accent` |
-| `… one that mentions someone else, or nobody, is not` | `<@other>` and plain text, same `userId` → no `shadow-pop-accent` — the fixture tells "has a mention" from "mentions me" | **passes at red** — the guard to the one above |
+| `MessageItem.mentions.test.tsx`: `only a message that mentions the reader is a violet-shadowed card` | one test, three renders with the same `userId=me`: body `<@me>` → the `article` has `shadow-pop-accent border-2 border-ink rounded-xl bg-surface` (the positive); `<@other>` and plain text → no `shadow-pop-accent`. The fixture tells "has a mention" from "mentions me"; a build that marks every message, or every message with a mention, fails | assertion: no `shadow-pop-accent` on the `<@me>` row |
 | `… shows the author's initials beside the name` | `authorName="Ada Lovelace"` → `AL` inside the `article`, `aria-hidden`; `message-author` text unchanged | assertion: no `AL` |
 | `MessageText.test.tsx`: `every mention is a lime chip` | `bg-you text-you-ink font-bold rounded-sm`, for the reader and for someone else | assertion: class is `bg-accent/15 …` |
 | `ChannelList.test.tsx`: `the mention pill is lime and the unread pill is paper` | by their existing labels (`'2 mentions'`, `'3 unread messages'`): `bg-you` / `bg-surface-sunken` | assertion: `bg-accent` / `bg-danger` |
 | `… the open channel is paper with the lime shadow` | the `aria-current="page"` link has `bg-surface-sunken text-ink shadow-pop-sm`; another read row has `text-muted-on-ink` | assertion: `bg-accent` |
-| `… rows are at least 40px` | every channel link `min-h-10` | assertion |
+| `… rows are at least 40px, in a list with no gap` | every channel link `min-h-10`; the `channel-list` `<ul>` (by its role `list`) has no `gap-` class (decision 30) | assertion: no `min-h-10` |
 | `DirectMessageList.test.tsx`: `pills and the open DM as in channels` · `New direct message is an icon button` | the same classes; `getByRole('button', { name: 'New direct message' })` is `size-11` with an `svg`, text not `+` | assertion |
 | `MentionsLink.test.tsx`: `the entry is violet and its total lime` | the link `bg-accent text-accent-ink` both when current and when not; the count (by label `'3 new mentions'`) `bg-you` | assertion: `text-ink` when not current |
 | `MentionsPage.test.tsx`: `a new mention's marker is lime` | the "New" marker `bg-you` | assertion: `bg-accent` |
 | `MessageComposer.mentions.test.tsx`: `the picker is a popover with a heading; the selected person is lime, with Tab` | the listbox (name unchanged) is, or sits in, an element with `shadow-pop-lg` (`closest('.shadow-pop-lg')`); text `Can see #general`; the `aria-selected` option `bg-you` and contains `Tab`; each option `min-h-11` with the person's initials | assertion: no `Can see #general` |
 | `MessageComposer.test.tsx`: `Send is the primary button and attach an icon button` | Send `bg-accent border-2 border-ink shadow-pop min-h-11`; "Choose files to attach" `size-11`, no `📎` text | assertion |
-| `… the ring is drawn on the composer's box` | the textarea is `focus-visible:outline-none`; its box `has-[:focus-visible]:outline-3 border-2 border-ink rounded-2xl shadow-pop-md bg-surface` | assertion |
+| `… the ring is drawn on the composer's box` | the textarea is `focus-visible:outline-none`; its box has the whole ring — `has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-offset-2` — and `border-2 border-ink rounded-2xl shadow-pop-md bg-surface`. A build with width only (an ink ring at offset 0, decision 13) fails | assertion |
 | `ReactionBar.test.tsx`: `my reaction is lime; every chip is a 44px target with a 32px pill` | `aria-pressed="true"` chip contains `bg-you`; the other `bg-surface-sunken`; buttons `min-h-11`, pills `h-8 rounded-full border-2 border-ink` | assertion |
 | `MessageItem.thread.test.tsx`: `the thread link is a violet pill` | the summary button `min-h-11`; its pill `bg-accent text-accent-ink rounded-full h-8`; text unchanged | assertion |
 | `ChannelHeader.test.tsx`: `the name is the display heading` | the `<h2>` `font-display font-extrabold text-heading-xl`; `textContent` still `# general` | assertion |
-| `App.narrow.test.tsx`: `the shell is marked narrow only while narrow` | at 375px `getByRole('main').parentElement` has `data-narrow`; after `setViewportWidth(1024)` it has none — and the reverse order, wide first then narrow | assertion: no attribute |
+| `App.narrow.test.tsx`: `the page is marked narrow only while narrow, the open ⋯ menu under it` | `renderApp('/c/GENERAL', 390)`; open the first "Message actions" menu with `fireEvent.click` (as the existing menu test does); `getByRole('menu').closest('[data-narrow]')` is `document.documentElement`; then `setViewportWidth(1024)` → `<html>` has no `data-narrow`. Drives the real portal through the real `App`, so an attribute on the shell's root fails it | assertion: `closest` is `null` at 390 |
+| `… and the reverse order, wide first; gone on unmount` | `renderApp('/c/GENERAL', 1024)`, the menu opened the same way: `<html>` has no attribute and the menu's `closest('[data-narrow]')` is `null`; `setViewportWidth(390)` → `<html>` has it; `unmount()` → it has none (a leftover would leak into the next test and the next page). Nothing here leans on the menu surviving a resize | assertion: no attribute at 390 |
 | `App.test.tsx`: `Sign in is the primary button on paper` | the Sign in button `bg-accent shadow-pop min-h-11`; the heading `font-display` | assertion |
 | `PresenceBar.test.tsx`: `initials are legible on their colour` | a person whose colour is amber gets `toHaveStyle({ color: '#121212' })`, one on blue `#ffffff`; backgrounds unchanged (the existing assertions at :118-121 stay) | assertion: `color` is not set inline |
 | `DesignEditor.test.tsx`: `every tool and swatch is a 44px target, and the swatches wrap` | the four tools `min-h-11`; the eight swatches `size-11`; the fill group `flex-wrap` | assertion |
+| `… pressed is lime, never an outline` | the tools carry `aria-pressed:bg-you aria-pressed:text-you-ink`, the swatches `aria-pressed:shadow-pop-sm`; no tool's or swatch's class contains `outline` or `ring-` (decision 29), and the pressed swatch's inline `backgroundColor` is unchanged | assertion: swatch class has `aria-pressed:ring-2` |
 | `SettingsPage.test.tsx`: `offers no theme` | the Clock group is there (positive) and no control is named `/theme|dark|appearance/i` | **passes at red** — Req 2 × D28's guard |
 
 ## Task 4: The tokens, the fonts and the pure functions (GREEN)
@@ -413,13 +419,13 @@ literal class, never `avatarTone`.
 Every hand-built button, field, pill and menu surface in these files becomes the shared one; each
 keeps its `data-testid`, accessible name and element. Following `pop-components.md` row by row:
 
-- [ ] **Shell** (`ChatLayout`): `data-narrow` on the root `<div>`; sidebar `bg-ink
+- [ ] **Shell** (`ChatLayout`): no `data-narrow` here (decision 14 puts it on `<html>`, Task 7); sidebar `bg-ink
   text-surface-sunken` (wide and drawer); backdrop `bg-ink/40`; ☰ and Close are `IconButton
   tone="ink"` with `MenuIcon`/`CloseIcon` (names "Open sidebar"/"Close sidebar" unchanged — Close
   loses its visible word); `<main>` paper; sign out a plain link styled for ink; the wordmark tile.
   Drawer focus, `inert`, Escape and Tab wrap untouched.
 - [ ] **Sidebar rows** (`ChannelList`, `DirectMessageList`, `MentionsLink`, `WorkspaceSwitcher`):
-  rows `min-h-10 rounded-md`; read `text-muted-on-ink`, unread paper and `font-semibold`; current
+  each list loses its `gap-0.5` (decision 30); rows `min-h-10 rounded-md`; read `text-muted-on-ink`, unread paper and `font-semibold`; current
   `bg-surface-sunken text-ink shadow-pop-sm`; section labels `text-xs font-bold uppercase
   tracking-[0.12em] text-muted-on-ink`; `UnreadBadge`/`MentionBadge` render `CountPill` (`unread`/
   `you`) with their testids and labels; Mentions always violet with a lime total; the user block
@@ -429,7 +435,7 @@ keeps its `data-testid`, accessible name and element. Following `pop-components.
   its confirm `danger`, rename field `TextField` (label "Channel name").
 - [ ] **List** (`MessageList`, `dayDivider.ts`): day separators (decision 20) — 2px ink rules
   either side of a card pill `border-2 border-ink rounded-full`; New messages keeps its role and
-  name, in Pop; `border-line` → `border-ink` at 2px; Jump to latest a `primary` Button; gutters
+  name, in Pop; `border-line` → `border-ink` at 2px; Jump to latest a `plain` Button (decision 28); gutters
   `px-(--gutter)`.
 - [ ] **Message** (`MessageItem`, `MessageText`, `ReactionBar`, `ThreadSummary`, `MessageActions`,
   `MessageEditor`): 44px `Avatar` then the existing column; name `font-bold`; hover `bg-surface
@@ -459,16 +465,21 @@ keeps its `data-testid`, accessible name and element. Following `pop-components.
   theme control.
 - [ ] Designs: `DesignsPage` (New design `primary`, rows cards with `border-2`), `DesignView`,
   `DesignTitle` (inline rename keeps its `aria-label`, field classes), `DesignEditor` (notices in
-  `ProblemBanner`'s look, the canvas frame `border-2`), `Toolbar` (`min-h-11`, pressed `bg-accent
-  text-accent-ink`), `FillPalette` (`size-11`, `flex flex-wrap`, pressed shown by
-  `outline-3 outline-offset-2 outline-ink`, the swatch colour untouched), `LayersPanel` (selected
+  `ProblemBanner`'s look, the canvas frame `border-2`), `Toolbar` (`min-h-11`, pressed
+  `aria-pressed:bg-you aria-pressed:text-you-ink`), `FillPalette` (`size-11 border-2 border-ink`,
+  `flex flex-wrap`, pressed `aria-pressed:shadow-pop-sm` in place of today's `ring-2`, the swatch
+  colour untouched; no `outline-*` — decision 29), `LayersPanel` (selected
   `bg-you`, chip text `textOn`), `TextEditor` (field classes).
 - [ ] `PresenceBar`, `RemoteCursors`: `style={{ backgroundColor: c, color: textOn(c) }}`, no
   `text-white`.
 - [ ] `App.tsx`: sign-in on paper — a card (`bg-surface border-2 border-ink rounded-xl
   shadow-pop-lg`) with the wordmark heading in `font-display`, Sign in `primary`, the error a
-  `ProblemBanner`-look alert keeping `data-testid="sign-in-error"` and its text; `data-narrow` from
-  `useNarrow()`; Loading, NotFound and "Pick a channel" in Pop's type.
+  `ProblemBanner`-look alert keeping `data-testid="sign-in-error"` and its text; Loading, NotFound
+  and "Pick a channel" in Pop's type.
+- [ ] `App` (the exported component, above `<Routes>`, so sign-in and the shell both get it):
+  `const narrow = useNarrow()` and an effect on `[narrow]` that calls
+  `document.documentElement.toggleAttribute('data-narrow', narrow)` and, in its cleanup, removes
+  the attribute (decision 14).
 - [ ] All of Tasks 1–3 pass, `npm --prefix src/frontend run typecheck` is clean. Leave uncommitted.
 
 ## Task 8: The record
@@ -482,7 +493,7 @@ keeps its `data-testid`, accessible name and element. Following `pop-components.
   says preferences now exist (D28) and still hold no theme.
 - [ ] Register: **D55** Pop, 🟢, Frontend table, built-against list (the components, `index.css`,
   `lib/hash.ts`, `lib/contrast.ts`, `dayDivider.ts`, `designSystem.test.ts`) and every **assumed**
-  row of this plan for a person to confirm (11, 12, 16, 17, 20, 21, 22, 24, 25, 26); D26 notes the
+  row of this plan for a person to confirm (11, 12, 16, 17, 20, 21, 22, 24, 25, 26, 28, 29); D26 notes the
   new tokens and doc 08; D28 notes no theme key.
 - [ ] ADR with the `adr-writer` skill: `docs/adr/261202-pop-design-system-and-self-hosted-fonts.md`
   — Pop over Ledger (navy and serif), self-hosted Fontsource over Google Fonts.
@@ -494,8 +505,9 @@ keeps its `data-testid`, accessible name and element. Following `pop-components.
 - [ ] `scripts/test.sh lint unit`, then `scripts/test.sh e2e` — the whole layer, once, unchanged
   features: green, Vitest at or above 1141 plus this plan's new tests, e2e 34 or more. No
   `integration`: no service's Python, SQL or stream changes.
-- [ ] `python3 .claude/hooks/checks/conventions.py` over `git diff --name-only HEAD`, and
-  `.claude/hooks/security.sh`.
+- [ ] Run `git diff --name-only HEAD` and `git ls-files --others --exclude-standard`, then
+  `python3 .claude/hooks/checks/conventions.py <each path they printed>` — the paths written out,
+  never a `$(…)` — and `.claude/hooks/security.sh`.
 - [ ] `npm --prefix src/frontend run build`: `dist/assets/` holds the `.woff2` files, and no built
   file contains `googleapis` or `gstatic`.
 - [ ] **First real run**, `docker compose up -d --build`, in a browser:
@@ -539,6 +551,33 @@ found, each with the test that now pins it down. Empty until then.*
   T9 build check, e2e; keyboard → focus rule and scan; 360px → toolbar wrap test, T9 run,
   acceptance 5; empty states → scan, acceptance 6; another device → hash vectors.
 - **Names:** `you`/`you-ink` everywhere, never `lime`; `pop-focus` only for a focused field;
-  `data-narrow` on the shell root and sign-in `<main>`.
+  `data-narrow` on `<html>` only, set by `App`.
 - **Known ripple:** no existing assertion is weakened; every existing test file that gains a test
   is listed in Task 3 for the test-writer, so no GREEN task writes a test.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** `data-narrow` moves to `<html>`, set by `App` from `useNarrow()` in an effect and
+   removed on unmount (decision 14, Architecture, Task 7). CSS reads `:root[data-narrow]`. Two
+   `App.narrow` tests replace the old one: the ⋯ menu, opened at 390px through the real `App`,
+   sits under `[data-narrow]`, and at 1024px it doesn't; the attribute follows both crossings and
+   is gone on unmount.
+2. **Fixed.** The composer box pins the whole ring (`outline-3`, `outline-accent`,
+   `outline-offset-2` under `has-[:focus-visible]:`). Solid style is checked in Tailwind's source
+   (decision 13). The scan now forbids every other `outline-*` utility, so nothing can outrank
+   the base ring. The pressed swatch drops the outline for a lime `aria-pressed:shadow-pop-sm`
+   (decision 29), with a new `DesignEditor` test.
+3. **Fixed.** New decision rows: Jump to latest is `plain` (28, assumed). Pressed tools are
+   lime, Pop's "your selection" (29, assumed). Task 6 and Task 7 follow them.
+4. **Fixed.** The guard and its positive are now one test, `only a message that mentions the
+   reader is a violet-shadowed card`.
+5. **Fixed.** A new scan test, `no class names a removed or unknown token`, covers
+   `danger-surface` and `border-line`, and its expected red lists the files.
+6. **Fixed.** Decision 24 now names the new visible text and says why no query collides
+   (grep of `src/frontend/src` and `tests/bdd`).
+7. **Fixed.** Decision 30: the sidebar lists drop `gap-0.5`. The `ChannelList` row test also
+   asserts the list has no gap.
+- *Left for later stages*, Task 9's `$(…)`: **fixed**. The paths are listed and then passed by
+  name.
