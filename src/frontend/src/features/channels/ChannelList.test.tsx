@@ -156,6 +156,59 @@ describe('ChannelList — unread counts', () => {
   })
 })
 
+describe('ChannelList — mention counts (gh-29 Req 6)', () => {
+  const renderList = (...channels: Channel[]) => {
+    messaging.get('/api/v1/channels', { items: channels, nextCursor: null })
+    return renderWithProviders(<ChannelList accessToken="token" workspaceId={WORKSPACE_ID} />)
+  }
+
+  it('shows @N beside the unread pill', async () => {
+    renderList(aChannel({ name: 'general', unreadCount: 3, mentionCount: 2 }))
+
+    const mentions = await screen.findByLabelText('2 mentions')
+
+    expect(mentions).toHaveTextContent('@2')
+    const link = screen.getByRole('link', { name: /^general/ })
+    // Beside it, in the same row: the unread pill is still there.
+    expect(within(link).getByLabelText('3 unread messages')).toBeInTheDocument()
+    expect(within(link).getByLabelText('2 mentions')).toBeInTheDocument()
+  })
+
+  it('labels one mention in the singular', async () => {
+    renderList(aChannel({ name: 'general', mentionCount: 1 }))
+
+    expect(await screen.findByLabelText('1 mention')).toHaveTextContent('@1')
+  })
+
+  it('shows @N with no unread', async () => {
+    renderList(aChannel({ name: 'general', unreadCount: 0, mentionCount: 1 }))
+
+    expect(await screen.findByLabelText('1 mention')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/unread message/)).not.toBeInTheDocument()
+  })
+
+  it('shows no @N for a channel with none', async () => {
+    renderList(
+      aChannel({ name: 'general', mentionCount: 2 }),
+      aChannel({ name: 'random', unreadCount: 1 }),
+    )
+    await screen.findByLabelText('2 mentions')
+
+    expect(within(screen.getByRole('link', { name: /^random/ })).queryByLabelText(/mention/)).toBeNull()
+  })
+
+  it('hides @N on the channel being read, and only that one', async () => {
+    const general = aChannel({ name: 'general', mentionCount: 2 })
+    const random = aChannel({ name: 'random', mentionCount: 1 })
+    useChatStore.setState({ readingChannelId: general.id })
+    renderList(general, random)
+
+    // The other channel's pill is the positive half: the list has rendered.
+    expect(await screen.findByLabelText('1 mention')).toBeInTheDocument()
+    expect(screen.queryByLabelText('2 mentions')).not.toBeInTheDocument()
+  })
+})
+
 describe('ChannelList — refreshing the counts', () => {
   const listGets = () =>
     requests().filter((r) => r.method === 'GET' && r.url.pathname === '/api/v1/channels').length

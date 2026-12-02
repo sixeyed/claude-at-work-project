@@ -76,6 +76,20 @@ describe('writeLocalRead', () => {
     }
   })
 
+  // Green by design (gh-29): `readCache.ts` is unchanged, because `read()` copies the whole
+  // channel. The wrong build it fails rebuilds the channel from the read fields alone and
+  // drops `mentionCount`, which only the server's `mentions_changed` may correct.
+  it('a local read keeps the mention count', () => {
+    const qc = createTestQueryClient()
+    seed(qc, [aChannel({ ...general(), unreadCount: 3, mentionCount: 2 })])
+
+    writeLocalRead(qc, WS, 'channel-general', m(5))
+
+    for (const channel of [inList(qc, 'channel-general'), inDetail(qc, 'channel-general')]) {
+      expect(channel).toMatchObject({ unreadCount: 0, mentionCount: 2 })
+    }
+  })
+
   it('never moves a marker back', () => {
     const qc = createTestQueryClient()
     const ahead = aChannel({ ...general(), lastReadId: m(9), unreadCount: 2 })

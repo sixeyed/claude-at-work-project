@@ -36,7 +36,25 @@ export { ASSET_URL, AUTH_URL, CANVAS_URL, MESSAGING_URL }
 /** Where the presigned PUT of the tests goes: Garage, as the browser reaches it. */
 export const GARAGE_URL = 'http://garage.test'
 
-export const server = setupServer()
+/**
+ * Two requests every chat-shell and thread render now makes (gh-29, decision 29): the
+ * Mentions total, and the thread's "I have opened this" post. Each answers and records, so
+ * an unstubbed call does not fail the ~30 suites that never mention either; a test's own
+ * `messaging.get('/api/v1/mentions/count', …)` is added with `server.use`, which wins.
+ * `server.resetHandlers()` goes back to these, not to nothing.
+ */
+const defaults = [
+  http.get(`${MESSAGING_URL}/api/v1/mentions/count`, async ({ request }) => {
+    await record(request)
+    return HttpResponse.json({ newCount: 0 })
+  }),
+  http.post(`${MESSAGING_URL}/api/v1/messages/:message_id/thread/seen`, async ({ request }) => {
+    await record(request)
+    return new HttpResponse(null, { status: 204 })
+  }),
+]
+
+export const server = setupServer(...defaults)
 
 type Method = 'get' | 'post' | 'patch' | 'delete'
 

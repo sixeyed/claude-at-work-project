@@ -150,6 +150,38 @@ def test_the_channel_dto_carries_the_read_state_it_was_read_with(
     assert body["myRole"] is None
 
 
+def test_the_channel_dto_carries_the_mention_count():
+    """Req 6: breaks if `_as_channel` drops the count or reads it from the wrong attribute."""
+    channel = Channel(
+        id=CHANNEL,
+        workspace_id=WORKSPACE,
+        name="general",
+        topic=None,
+        kind="public",
+        created_by=ADA,
+        created_at=AT,
+        updated_at=AT,
+        archived_at=None,
+        version=0,
+    )
+    visible = VisibleChannel(
+        channel=channel, my_role=None, last_read_id=None, unread_count=7, mention_count=3
+    )
+
+    body = _as_channel(visible).model_dump(mode="json", by_alias=True)
+
+    assert body["mentionCount"] == 3
+    assert body["unreadCount"] == 7
+
+
+def test_mention_count_is_required_in_the_schema(app):
+    """Required, as `unreadCount` is: a default would make the generated type `mentionCount?`."""
+    schema = app.openapi()["components"]["schemas"]["ChannelResponse"]
+
+    assert "mentionCount" in schema["required"]
+    assert schema["properties"]["mentionCount"]["type"] == "integer"
+
+
 # --- the socket ------------------------------------------------------------
 
 

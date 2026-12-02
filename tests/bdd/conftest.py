@@ -65,7 +65,9 @@ SHARED_WORKSPACE = os.environ.get("AUTH_DEMO_WORKSPACE_NAME", "CollabHub Demo")
 #: missed. `message_attachments` references `messages` and goes first for the
 #: same reason. (Messaging's integration conftest leaves it out and relies on
 #: `CASCADE`; here every name is spelled out.)
-MESSAGING_TABLES = "message_attachments, messages, channel_reads, channel_members, channels"
+MESSAGING_TABLES = (
+    "message_mentions, message_attachments, messages, channel_reads, channel_members, channels"
+)
 
 #: Asset's one table. Attachments are claimed in Asset and snapshotted in
 #: Messaging, so a scenario that starts with empty messaging tables and a full

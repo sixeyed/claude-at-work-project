@@ -294,10 +294,15 @@ def grace_has_sent_many(grace: ChatPage, filler: dict[str, int], count: int, cha
         grace.send_message_and_wait(f"filler message {filler['sent']:03d}")
 
 
-@then(parsers.re(r'Ada sees "(?P<body>[^"]*)" highlighted'))
-def ada_sees_highlighted(ada: ChatPage, body: str) -> None:
-    """Moved here, unchanged, from `test_search_steps.py`: a search result and a link both land on it."""
-    assert ada.has_highlighted(body)
+@then(parsers.re(r'(?P<who>Ada|Grace) sees "(?P<body>[^"]*)" highlighted'))
+def sees_highlighted(request: pytest.FixtureRequest, who: str, body: str) -> None:
+    """Moved here, unchanged, from `test_search_steps.py`: a search result and a link both land on it.
+
+    Generalised to Grace for `mentions.feature` (gh-29), wording unchanged: following a mention
+    lands on the message the way a link does.
+    """
+    person: ChatPage = request.getfixturevalue(who.lower())
+    assert person.has_highlighted(body)
 
 
 @when(parsers.parse('Ada reacts to "{body}" with "{emoji}"'))

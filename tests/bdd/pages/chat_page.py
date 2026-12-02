@@ -493,6 +493,83 @@ class ChatPage:
         """
         self.page.get_by_test_id("channel-list-loading").wait_for(state="detached", timeout=10_000)
 
+    # --- mentions ---------------------------------------------------------
+
+    def mention(self, person: str, channel: str, text: str) -> None:
+        """Open `channel`, pick `person` with the `@` picker, say `text`, and wait for the server.
+
+        Types `@` and the first two letters of the name, waits for the option **named**
+        for the person (a list that is still loading cannot be picked from), picks it
+        with Enter, then types the rest and sends. The confirmed row is the end: the
+        optimistic one is on screen before anything has left the browser.
+        """
+        self.open_channel(channel)
+        box = self.page.get_by_test_id("message-composer-input")
+        box.click()
+        box.press_sequentially("@" + person[:2])
+        option = self.page.locator(f"[data-testid='mention-option'][data-user-name='{person}']")
+        expect(option).to_be_visible()
+        box.press("Enter")
+        box.press_sequentially(text)
+        self.page.get_by_test_id("message-composer-send").click()
+        expect(self._confirmed(text).first).to_be_visible()
+        expect(self._pending(text)).to_have_count(0)
+
+    def has_mention_badge(self, name: str, count: int) -> bool:
+        """Whether a channel's `@N` pill shows `count`, waiting for it to — read from `data-count`."""
+        self._settle()
+        return _holds(
+            lambda: expect(self._mention_badge(name)).to_have_attribute("data-count", str(count))
+        )
+
+    def lacks_mention_badge(self, name: str) -> bool:
+        """Whether a channel shows no `@N` pill, once its item is on screen (the anchor)."""
+        self._settle()
+        if not _holds(lambda: expect(self._channel_item(name)).to_be_visible()):
+            return False
+        return _holds(lambda: expect(self._mention_badge(name)).to_have_count(0))
+
+    def _mention_badge(self, name: str) -> Locator:
+        return self._channel_item(name).get_by_test_id("channel-mention-badge")
+
+    def mentions_total(self, count: int) -> bool:
+        """Whether the Mentions entry's total is `count`, waiting for it to be."""
+        return _holds(
+            lambda: expect(self.page.get_by_test_id("mentions-count")).to_have_attribute(
+                "data-count", str(count)
+            )
+        )
+
+    def lacks_new_mentions(self) -> bool:
+        """Whether the Mentions entry shows no total — **after** the count has loaded.
+
+        `mentions-link` carries `data-count` only once `GET /mentions/count` has answered
+        (`0` included), so waiting for `"0"` cannot pass on the first paint, before anything
+        has been asked.
+        """
+        link = self.page.get_by_test_id("mentions-link")
+        if not _holds(lambda: expect(link).to_have_attribute("data-count", "0")):
+            return False
+        return _holds(lambda: expect(self.page.get_by_test_id("mentions-count")).to_have_count(0))
+
+    def open_mentions(self) -> None:
+        self._ensure_drawer_open()
+        self.page.get_by_test_id("mentions-link").click()
+        self.page.wait_for_url(re.compile(r"/mentions$"))
+
+    def follow_mention(self, text: str) -> None:
+        self._mention_entry(text).click()
+
+    def has_seen_mention(self, text: str) -> bool:
+        """Whether the list shows the mention, and not as new: `data-new` is `false`."""
+        entry = self._mention_entry(text)
+        if not _holds(lambda: expect(entry).to_be_visible()):
+            return False
+        return _holds(lambda: expect(entry).to_have_attribute("data-new", "false"))
+
+    def _mention_entry(self, text: str) -> Locator:
+        return self.page.get_by_test_id("mention-entry").filter(has_text=text).first
+
     # --- creating ---------------------------------------------------------
 
     def create_channel(self, name: str, kind: str = "public") -> None:

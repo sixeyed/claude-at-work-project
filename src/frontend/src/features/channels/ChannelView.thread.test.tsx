@@ -359,5 +359,23 @@ describe('ChannelView — the thread panel', () => {
       threadGetsBefore,
     )
   })
+
+  it('opening a thread from the URL marks its mentions seen', async () => {
+    renderShell(`/c/${GENERAL}?thread=${rootA.id}`)
+    const panel = await findThreadPanel()
+    await within(panel).findByText('reply to A')
+
+    await vi.waitFor(() =>
+      expect(
+        requests().filter(
+          (r) => r.method === 'POST' && r.url.pathname === `/api/v1/messages/${rootA.id}/thread/seen`,
+        ),
+      ).toHaveLength(1),
+    )
+    // Only the root that is open: the other root's thread was not opened.
+    expect(
+      requests().filter((r) => r.method === 'POST' && r.url.pathname.endsWith('/thread/seen')),
+    ).toHaveLength(1)
+  })
 })
 
