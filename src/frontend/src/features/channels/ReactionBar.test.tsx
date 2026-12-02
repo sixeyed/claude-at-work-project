@@ -51,6 +51,30 @@ describe('ReactionBar', () => {
     expect(screen.getByRole('button', { name: /eyes/i })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('my reaction is lime; every chip is a 44px target with a 32px pill (gh-31 decision 19)', () => {
+    render(
+      <ReactionBar
+        reactions={[
+          { emoji: 'heart', count: 1, reacted: true },
+          { emoji: 'eyes', count: 2, reacted: false },
+        ]}
+        onToggle={() => undefined}
+      />,
+    )
+
+    const mine = screen.getByRole('button', { name: /heart/i })
+    const theirs = screen.getByRole('button', { name: /eyes/i })
+    expect(mine).toHaveAttribute('aria-pressed', 'true')
+    expect(mine.querySelector('.bg-you')).not.toBeNull()
+    expect(mine.querySelector('.bg-surface-sunken')).toBeNull()
+    expect(theirs.querySelector('.bg-surface-sunken')).not.toBeNull()
+    expect(theirs.querySelector('.bg-you')).toBeNull()
+    for (const chip of [mine, theirs]) {
+      expect(chip).toHaveClass('min-h-11')
+      expect(chip.querySelector('.rounded-full')).toHaveClass('h-8', 'rounded-full', 'border-2', 'border-ink')
+    }
+  })
+
   it('toggles the emoji that was clicked', async () => {
     const onToggle = vi.fn()
     render(

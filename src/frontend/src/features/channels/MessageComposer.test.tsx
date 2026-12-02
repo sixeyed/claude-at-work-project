@@ -122,3 +122,37 @@ describe('MessageComposer', () => {
     expect(await screen.findByText('Grace Hopper is typing…')).toBeInTheDocument()
   })
 })
+
+describe('MessageComposer — in Pop (gh-31 Req 4, 7, 8, decision 13)', () => {
+  it('Send is the primary button and attach an icon button', () => {
+    renderComposer()
+
+    const send = screen.getByRole('button', { name: 'Send' })
+    expect(send).toHaveClass('bg-accent', 'border-2', 'border-ink', 'shadow-pop', 'min-h-11')
+    const attach = screen.getByRole('button', { name: 'Choose files to attach' })
+    expect(attach).toHaveClass('size-11')
+    expect(attach.textContent).toBe('')
+    expect(attach.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('draws the ring on the composer’s box, not on the textarea', () => {
+    const { input } = renderComposer()
+
+    // The textarea gives its own outline up…
+    expect(input).toHaveClass('focus-visible:outline-none')
+    // …and the box around it, the nearest ancestor that is the rounded card, draws the whole ring.
+    let box: HTMLElement | null = input.parentElement
+    while (box && !box.classList.contains('rounded-2xl')) box = box.parentElement
+    expect(box).not.toBeNull()
+    expect(box).toHaveClass(
+      'has-[:focus-visible]:outline-3',
+      'has-[:focus-visible]:outline-accent',
+      'has-[:focus-visible]:outline-offset-2',
+      'border-2',
+      'border-ink',
+      'rounded-2xl',
+      'shadow-pop-md',
+      'bg-surface',
+    )
+  })
+})

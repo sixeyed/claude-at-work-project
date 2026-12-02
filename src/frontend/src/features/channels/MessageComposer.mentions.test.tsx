@@ -63,7 +63,11 @@ describe('MessageComposer — mentions', () => {
     await user.type(input, '@gr')
 
     const list = await screen.findByRole('listbox', { name: 'People to mention' })
-    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(['Grace Hopper'])
+    // By accessible name, not `textContent`: Pop's row also holds the person's initials and the
+    // active row's `Tab` hint (gh-31 Task 6) — decoration the name leaves out.
+    const rows = within(list).getAllByRole('option')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveAccessibleName('Grace Hopper')
     expect(within(list).getByRole('option', { name: 'Grace Hopper' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -149,5 +153,65 @@ describe('MessageComposer — mentions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('no')
     expect(sends(socket)).toHaveLength(1)
     expect(input).toHaveValue('@Grace Hopper hi')
+  })
+})
+
+describe('MessageComposer — the picker in Pop (gh-31 Req 5, 6, 8, decision 25)', () => {
+  const trio = [
+    { id: ADA, name: 'Ada Lovelace' },
+    { id: '0199a000-0000-7000-8000-00000000a003', name: 'Alan Turing' },
+    { id: GRACE, name: 'Grace Hopper' },
+  ]
+
+  function renderTrio() {
+    auth.members(trio.map(({ id, name }) => aWorkspaceMember({ id, displayName: name })))
+    useChatStore.getState().setConnectionStatus('connected')
+    const view = renderWithProviders(
+      <MentionDirectoryContext.Provider
+        value={{ people: trio, nameOf: (id: string) => trio.find((p) => p.id === id)?.name }}
+      >
+        <MentionChannelContext.Provider
+          value={{ accessToken: 'token', workspaceId: WORKSPACE_ID, channelId: CHANNEL, kind: 'public' }}
+        >
+          <MessageComposer
+            accessToken="token"
+            workspaceId={WORKSPACE_ID}
+            channelId={CHANNEL}
+            channelTitle="#general"
+            userId={ADA}
+          />
+        </MentionChannelContext.Provider>
+      </MentionDirectoryContext.Provider>,
+      { socket: new FakeSocket('token') },
+    )
+    return { ...view, input: screen.getByRole('textbox', { name: 'Message #general' }) }
+  }
+
+  it('is a popover with a heading; the selected person is lime, with Tab; every row is a 44px target', async () => {
+    const { user, input } = renderTrio()
+
+    await user.type(input, '@a')
+
+    const list = await screen.findByRole('listbox', { name: 'People to mention' })
+    expect(list.closest('.shadow-pop-lg')).not.toBeNull()
+    expect(screen.getByText('Can see #general')).toBeInTheDocument()
+    const options = within(list).getAllByRole('option')
+    // Two rows at least, so "the selected one" is told from "the others".
+    expect(options.length).toBeGreaterThanOrEqual(2)
+    const selected = options.filter((option) => option.getAttribute('aria-selected') === 'true')
+    expect(selected).toHaveLength(1)
+    expect(selected[0]).toHaveClass('bg-you')
+    expect(within(selected[0]).getByText('Tab')).toBeInTheDocument()
+    for (const other of options.filter((option) => option !== selected[0])) {
+      expect(other).not.toHaveClass('bg-you')
+      expect(within(other).queryByText('Tab')).not.toBeInTheDocument()
+    }
+    for (const option of options) {
+      expect(option).toHaveClass('min-h-11')
+      // The person's initials, in the avatar that is hidden from the option's name.
+      expect(within(option).getByText(/^[A-Z]{2}$/)).toHaveAttribute('aria-hidden', 'true')
+    }
+    // The hint and the avatar are decoration: a name is still just the person's.
+    expect(selected[0]).toHaveAccessibleName(/^(Ada Lovelace|Alan Turing)$/)
   })
 })

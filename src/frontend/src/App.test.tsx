@@ -117,6 +117,16 @@ describe('App routes', () => {
     expect(screen.getByRole('search', { name: 'Search messages' })).toBeInTheDocument()
   })
 
+  it('Sign in is the primary button on paper (gh-31 Req 4, 5)', async () => {
+    aFirstVisit()
+
+    renderWithProviders(<App />, { route: '/sign-in' })
+
+    const signIn = await screen.findByRole('button', { name: 'Sign in' })
+    expect(signIn).toHaveClass('bg-accent', 'shadow-pop', 'min-h-11')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('font-display')
+  })
+
   it('shows no email address and no password on the sign-in page', async () => {
     aFirstVisit()
 

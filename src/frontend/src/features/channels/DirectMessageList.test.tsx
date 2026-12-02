@@ -147,6 +147,58 @@ describe('DirectMessageList — the rows', () => {
   })
 })
 
+describe('DirectMessageList — in Pop (gh-31 Req 6, 8)', () => {
+  it('has the same pills and open-row look as channels', async () => {
+    directory()
+    const open = dmWith(GRACE, { unreadCount: 2, mentionCount: 1 })
+    messaging.get('/api/v1/channels', {
+      items: [open, dmWith(ALAN)],
+      nextCursor: null,
+    })
+
+    renderWithProviders(<DirectMessageList accessToken="token" workspaceId={WORKSPACE_ID} userId={ADA} />, {
+      route: `/c/${open.id}`,
+    })
+
+    const current = await screen.findByRole('link', { name: /Grace Hopper/ })
+    const other = await screen.findByRole('link', { name: 'Alan Turing' })
+    expect(current).toHaveAttribute('aria-current', 'page')
+    expect(current).toHaveClass('bg-surface-sunken', 'text-ink', 'shadow-pop-sm', 'min-h-10')
+    expect(other).toHaveClass('text-muted-on-ink', 'min-h-10')
+    expect(other).not.toHaveClass('shadow-pop-sm')
+    // The pills: the reader's mentions are lime, unread paper — read on the open row's own pills.
+    expect(await within(current).findByLabelText('1 mention')).toHaveClass('bg-you')
+    expect(within(current).getByLabelText('2 unread messages')).toHaveClass('bg-surface-sunken')
+  })
+
+  it('has no gap between its rows', async () => {
+    directory()
+    messaging.get('/api/v1/channels', { items: [dmWith(GRACE), dmWith(ALAN)], nextCursor: null })
+    renderSection()
+
+    const section = await region()
+    await within(section).findByRole('link', { name: 'Alan Turing' })
+
+    // The rows' list: the one that holds the links.
+    const list = within(section).getAllByRole('link')[0].closest('ul') as HTMLElement
+    expect(list.className).not.toMatch(/(?:^|\s)gap-/)
+  })
+
+  it('New direct message is an icon button', async () => {
+    directory()
+    messaging.get('/api/v1/channels', { items: [], nextCursor: null })
+    renderSection()
+    await region()
+
+    const button = screen.getByRole('button', { name: 'New direct message' })
+
+    expect(button).toHaveClass('size-11')
+    expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(button.textContent).not.toBe('+')
+    expect(button.textContent).toBe('')
+  })
+})
+
 describe('DirectMessageList — the picker', () => {
   it('lists the other members by display name, without the caller, sorted', async () => {
     directory()

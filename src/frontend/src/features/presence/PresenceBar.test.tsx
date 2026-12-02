@@ -123,6 +123,20 @@ describe('the header strip', () => {
     })
   })
 
+  it('initials are legible on their colour (gh-31 decision 21)', async () => {
+    members()
+    renderBar()
+    join(GRACE, 'g1')
+    join(ALAN, 'n1')
+
+    // Grace's amber is light: ink on it. Alan's purple is dark: white on it. One of each, so
+    // neither constant text colour passes; the backgrounds are the colours they always were.
+    const grace = await screen.findByRole('listitem', { name: 'Grace Hopper' })
+    const alan = screen.getByRole('listitem', { name: 'Alan Turing' })
+    expect(grace).toHaveStyle({ backgroundColor: '#f59f00', color: '#121212' })
+    expect(alan).toHaveStyle({ backgroundColor: '#ae3ec9', color: '#ffffff' })
+  })
+
   it('shows five people with no overflow', async () => {
     const others = ['p1', 'p2'].map((id) => ({ id: `user-${id}`, displayName: `Person ${id}` }))
     members(others)

@@ -79,6 +79,16 @@ describe('MentionsPage', () => {
     expect(within(second).queryByText('New')).not.toBeInTheDocument()
   })
 
+  it('a new mention’s marker is lime (gh-31 Req 6)', async () => {
+    messaging.get(LIST, aMentionPage([newer, older]))
+
+    renderPage()
+
+    const [first] = await entries()
+    expect(within(first).getByText('New')).toHaveClass('bg-you')
+    expect(within(first).getByText('New')).not.toHaveClass('bg-accent')
+  })
+
   it('says when nobody has mentioned you', async () => {
     messaging.get(LIST, aMentionPage([]))
 

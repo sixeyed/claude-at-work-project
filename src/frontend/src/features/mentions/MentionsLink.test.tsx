@@ -27,6 +27,28 @@ describe('MentionsLink', () => {
     expect(pill).toHaveTextContent('3')
   })
 
+  it('the entry is violet and its total lime, current or not (gh-31 Req 6)', async () => {
+    messaging.get(COUNT, { newCount: 3 })
+
+    const away = renderWithProviders(<MentionsLink accessToken="token" workspaceId={WORKSPACE_ID} />)
+    const notCurrent = await link()
+    const total = await screen.findByLabelText('3 new mentions')
+    expect(notCurrent).not.toHaveAttribute('aria-current')
+    expect(notCurrent).toHaveClass('bg-accent', 'text-accent-ink')
+    expect(notCurrent).not.toHaveClass('text-ink')
+    expect(total).toHaveClass('bg-you')
+    away.unmount()
+
+    // The neighbour: on /mentions the link is current, and is just as violet.
+    renderWithProviders(<MentionsLink accessToken="token" workspaceId={WORKSPACE_ID} />, {
+      route: '/mentions',
+    })
+    const current = await link()
+    expect(current).toHaveAttribute('aria-current', 'page')
+    expect(current).toHaveClass('bg-accent', 'text-accent-ink')
+    expect(await screen.findByLabelText('3 new mentions')).toHaveClass('bg-you')
+  })
+
   it('shows no pill at 0, and one once there are some', async () => {
     messaging.get(COUNT, { newCount: 0 })
     const { queryClient } = renderWithProviders(

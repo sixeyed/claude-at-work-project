@@ -106,6 +106,42 @@ describe('the editor’s furniture', () => {
     expect(toolbar().getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('every tool and swatch is a 44px target, and the swatches wrap (gh-31 Req 8, 12)', async () => {
+    const { user } = renderEditor()
+    await draw(user, 'Rectangle')
+    act(() => stageProps().onSelect(shapes()[0].id))
+
+    for (const name of ['Select', 'Rectangle', 'Ellipse', 'Text']) {
+      expect(toolbar().getByRole('button', { name })).toHaveClass('min-h-11')
+    }
+    const group = screen.getByRole('group', { name: 'Fill' })
+    const swatches = within(group).getAllByRole('button')
+    expect(swatches).toHaveLength(8)
+    for (const swatch of swatches) expect(swatch).toHaveClass('size-11')
+    expect(group).toHaveClass('flex-wrap')
+  })
+
+  it('pressed is lime, never an outline (gh-31 decision 29)', async () => {
+    const { user } = renderEditor()
+    await draw(user, 'Rectangle')
+    act(() => stageProps().onSelect(shapes()[0].id))
+
+    for (const name of ['Select', 'Rectangle', 'Ellipse', 'Text']) {
+      const tool = toolbar().getByRole('button', { name })
+      expect(tool).toHaveClass('aria-pressed:bg-you', 'aria-pressed:text-you-ink')
+      expect(tool.className).not.toMatch(/outline|ring-/)
+    }
+    const group = within(screen.getByRole('group', { name: 'Fill' }))
+    for (const swatch of group.getAllByRole('button')) {
+      expect(swatch).toHaveClass('aria-pressed:shadow-pop-sm')
+      expect(swatch.className).not.toMatch(/outline|ring-/)
+    }
+    // The swatch's colour is content: the pressed one is the shape's own fill, unchanged.
+    const pressed = group.getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true')
+    expect(pressed).toHaveLength(1)
+    expect(pressed[0]).toHaveStyle({ backgroundColor: shapes()[0].fill })
+  })
+
   it('has an empty layers panel and no fill palette for an empty design', () => {
     renderEditor()
 
