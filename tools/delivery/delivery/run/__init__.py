@@ -12,7 +12,9 @@ else local, as for every `delivery` command; a key for another backend is refuse
 issues are read from the checkout that runs this, never the worktree. The issue is fetched
 on every run, start or resume, and written for the agents to
 docs/plans/<key>/00-issue.md — the title as a heading, then the body, whatever the
-backend — so an issue edited to answer a question reaches them. docs/plans/<key>/
+backend — so an issue edited to answer a question reaches them. Its attachments — images and
+text files dragged into a GitHub issue — are downloaded into build/issue-attachments/ and
+listed at the end of the copy, since no agent can fetch them (delivery.run.attachments). docs/plans/<key>/
 source.json records where it came from, and a run whose issue comes from anywhere else is
 refused: keys are only unique within one backend. The work happens in the worktree
 ../caw-<key>, on branch feature/<key>, created from DELIVER_BASE if missing.
@@ -188,6 +190,7 @@ from delivery.labels import LabelChange, ending, starting
 from delivery.model import Backend, Issue
 from delivery.resolve import BackendConfig
 from delivery.run import preflight as checks
+from delivery.run.attachments import Fetch, http_fetch, localise
 from delivery.run.clock import out_of_time
 from delivery.run.commit import (
     PushRejectedError,
@@ -292,6 +295,7 @@ def deliver(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.time,
     slack_transport: Transport | None = None,
+    fetch: Fetch = http_fetch,
 ) -> int:
     """Runs a delivery and returns its exit status. `root` is the checkout running it."""
     try:
@@ -312,7 +316,13 @@ def deliver(
         status = 1
         try:
             status = run.go(
-                restart, render_issue(issue), source, agent=agent, sleep=sleep, clock=clock
+                restart,
+                render_issue(issue),
+                source,
+                agent=agent,
+                sleep=sleep,
+                clock=clock,
+                fetch=fetch,
             )
         finally:
             # However it ended — an exception is caught below as exit 1 — the issue says so.
@@ -530,6 +540,7 @@ class Delivery:
         agent: AgentRunner,
         sleep: Callable[[float], None],
         clock: Callable[[], float],
+        fetch: Fetch = http_fetch,
     ) -> int:
         if restart:
             State.forget(self.run_dir)
@@ -540,7 +551,9 @@ class Delivery:
             return self.already_done(state)
         guard_source(self.worktree / self.paths.source, source)
         # The issue travels with its plan, as a design doc does. Fetched every run, so an
-        # issue edited to answer a question reaches the agents that read it.
+        # issue edited to answer a question reaches the agents that read it — its
+        # attachments downloaded beside it, since no agent can fetch them.
+        issue_text = localise(issue_text, self.worktree, fetch)
         (self.worktree / self.paths.issue_copy).write_text(issue_text)
         if state.status == "needs_human":
             log(f"Resuming at {state.stage} with the answers in {self.paths.answers}")
