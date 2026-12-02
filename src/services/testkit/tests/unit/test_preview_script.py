@@ -32,11 +32,18 @@ URL = re.compile(r"https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com")
 
 # No `exec`: the process keeps "cloudflared tunnel" in its command line, as the
 # real one does, or tunnel_alive couldn't be tested.
+# FAKE_TUNNEL_SILENT=1 silences every start; FAKE_TUNNEL_SILENT_STARTS=N only the first N,
+# counted under a lock because the two tunnels start at once.
 FAKE_CLOUDFLARED = """#!/bin/bash
+until mkdir "$FAKE_CLOUDFLARED_PIDS.lock" 2>/dev/null; do sleep 0.01; done
 echo $$ >>"$FAKE_CLOUDFLARED_PIDS"
+n="$(wc -l <"$FAKE_CLOUDFLARED_PIDS")"
+rmdir "$FAKE_CLOUDFLARED_PIDS.lock"
 printf '%s\\n' "$*" >>"$FAKE_CLOUDFLARED_ARGS"
 echo "2026-10-15T10:00:00Z INF Requesting new quick Tunnel on trycloudflare.com..." >&2
-[ "${FAKE_TUNNEL_SILENT:-}" = 1 ] ||
+silent="${FAKE_TUNNEL_SILENT:-}"
+[ "$n" -gt "${FAKE_TUNNEL_SILENT_STARTS:-0}" ] || silent=1
+[ "$silent" = 1 ] ||
     echo "2026-10-15T10:00:01Z INF |  https://fake-$$-tunnel.trycloudflare.com  |" >&2
 while :; do sleep 1; done
 """
@@ -598,19 +605,68 @@ def test_a_dead_process_is_not_live_without_asking_its_url(sb: Sandbox) -> None:
 
 
 def test_a_tunnel_with_no_url_stops_both_and_fails(sb: Sandbox) -> None:
-    """Nothing is deployed on one URL: a miss stops both and names the role and its log."""
+    """Nothing is deployed on one URL: when the last attempt misses, both stop, and the
+    error names the role, its log and the attempts."""
     directory = sb.state / "preview-t"
 
-    done = sb.fn(f"preview_start_tunnels {shlex.quote(str(directory))} 2", FAKE_TUNNEL_SILENT="1")
+    done = sb.fn(
+        f"preview_start_tunnels {shlex.quote(str(directory))} 1",
+        FAKE_TUNNEL_SILENT="1",
+        PREVIEW_TUNNEL_ATTEMPTS="2",
+        PREVIEW_TUNNEL_RETRY_WAIT="0",
+    )
 
     assert done.returncode == 1
     assert "app" in done.stderr
     assert "app.log" in done.stderr
+    assert "2 attempts" in done.stderr
     pids = sb.fake_pids()
-    assert len(pids) == 2, "both fakes should have been started before one was missed"
+    assert len(pids) == 4, "each silent tunnel should have been started twice"
     assert _wait_until(lambda: all(_gone(pid) for pid in pids))
     assert not (directory / "app.pid").exists()
     assert not (directory / "s3.pid").exists()
+
+
+def test_a_tunnel_that_prints_no_url_is_replaced_and_the_other_kept(sb: Sandbox) -> None:
+    """Cloudflare sometimes hands out no quick tunnel. Only that tunnel is started again —
+    the other keeps its URL — and nothing above the tunnels is redone."""
+    directory = sb.state / "preview-t"
+
+    done = sb.fn(
+        f"preview_start_tunnels {shlex.quote(str(directory))} 1",
+        FAKE_TUNNEL_SILENT_STARTS="1",
+        PREVIEW_TUNNEL_RETRY_WAIT="0",
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert "starting another" in done.stderr
+    pids = sb.fake_pids()
+    assert len(pids) == 3, "one more tunnel, not two"
+    silent = pids[0]
+    assert _wait_until(lambda: _gone(silent)), "the tunnel with no URL should be stopped"
+    running = {int((directory / f"{role}.pid").read_text()) for role in ("app", "s3")}
+    assert running == set(pids[1:])
+    assert not any(_gone(pid) for pid in running)
+    app_url = (directory / "app.url").read_text().strip()
+    s3_url = (directory / "s3.url").read_text().strip()
+    assert URL.fullmatch(app_url)
+    assert URL.fullmatch(s3_url)
+    assert app_url != s3_url
+
+
+def test_tunnels_are_tried_three_times_by_default(sb: Sandbox) -> None:
+    """Three attempts a tunnel unless PREVIEW_TUNNEL_ATTEMPTS says otherwise."""
+    directory = sb.state / "preview-t"
+
+    done = sb.fn(
+        f"preview_start_tunnels {shlex.quote(str(directory))} 1",
+        FAKE_TUNNEL_SILENT="1",
+        PREVIEW_TUNNEL_RETRY_WAIT="0",
+    )
+
+    assert done.returncode == 1
+    assert len(sb.fake_pids()) == 6
+    assert "3 attempts" in done.stderr
 
 
 def test_stopping_stops_cloudflared_and_nothing_else(sb: Sandbox) -> None:

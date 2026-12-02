@@ -146,8 +146,9 @@ jobs:
               password="$(openssl rand -base64 24 | tr -d '/+=\n' | cut -c1-24)"
               echo "::add-mask::$password"
           fi
-          # The deploy never sees the Slack token. Tried twice, as the runner's own preview is:
-          # a quick tunnel's hostname sometimes never resolves, and a new tunnel gets another.
+          # The deploy never sees the Slack token. A tunnel that gets no URL is retried inside
+          # `preview up` on its own; the whole deploy is tried twice, as the runner's own
+          # preview is, for anything else — a quick tunnel's hostname that never resolves, say.
           for attempt in 1 2; do
               if (cd pr && env -u SLACK_BOT_TOKEN -u SLACK_CHANNEL PREVIEW_PASSWORD="$password" \
                   scripts/deploy.sh preview up) | tee "$RUNNER_TEMP/preview-up.log"; then
