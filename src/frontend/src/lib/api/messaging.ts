@@ -26,6 +26,8 @@ export type ChannelMemberPage = components['schemas']['ChannelMemberListResponse
 export type ChannelMemberRole = components['schemas']['AddChannelMemberRequest']['role']
 export type Message = components['schemas']['MessageResponse']
 export type MessagePage = components['schemas']['MessageListResponse']
+/** A channel's history page: `MessagePage` plus `prevCursor`, which null marks the present. */
+export type HistoryPage = components['schemas']['HistoryResponse']
 export type Reaction = components['schemas']['ReactionSummary']
 export type ThreadPage = components['schemas']['ThreadResponse']
 export type Attachment = components['schemas']['Attachment']
@@ -173,10 +175,18 @@ export async function listMessages(
   accessToken: string,
   channelId: string,
   cursor?: string,
-): Promise<MessagePage> {
+  extra: { around?: string; direction?: 'newer' } = {},
+): Promise<HistoryPage> {
   const { data, error, response } = await client.GET('/api/v1/channels/{channel_id}/messages', {
     headers: { Authorization: `Bearer ${accessToken}` },
-    params: { path: { channel_id: channelId }, query: cursor ? { cursor } : {} },
+    params: {
+      path: { channel_id: channelId },
+      query: {
+        ...(cursor ? { cursor } : {}),
+        ...(extra.around ? { around: extra.around } : {}),
+        ...(extra.direction ? { direction: extra.direction } : {}),
+      },
+    },
   })
   if (error !== undefined) throw problem(response.status, error)
   return data

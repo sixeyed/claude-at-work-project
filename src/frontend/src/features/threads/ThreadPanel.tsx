@@ -22,7 +22,7 @@
  * in it, so it stays in view.
  */
 
-import { useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 
 import { ProblemBanner } from '../../components/ProblemBanner'
 import type { Message } from '../../lib/api/messaging'
@@ -30,6 +30,7 @@ import { MessageItem } from '../channels/MessageItem'
 import { LOAD_THRESHOLD, STICK_THRESHOLD } from '../channels/MessageList'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { ThreadComposer } from './ThreadComposer'
+import { useThreadJump } from './useThreadJump'
 import { useThread, useThreadActions } from './useThread'
 
 interface Props {
@@ -110,15 +111,41 @@ export function ThreadPanel({
     }
   }, [replies.length, newest?.authorId, userId, showing])
 
+  /**
+   * Fetch the next older page, holding the view where it was — for a scroll to the
+   * top and for a link's jump paging back to a reply alike. Never cancels a fetch
+   * in flight.
+   */
+  const { fetchNextPage, hasNextPage } = thread
+  const loadOlder = useCallback(() => {
+    const element = scroller.current
+    // Remember where the content started so the prepend can be undone.
+    if (element) heightBeforePrepend.current = element.scrollHeight
+    void fetchNextPage({ cancelRefetch: false })
+  }, [fetchNextPage])
+
+  // A reply link: page back to the reply and highlight it (decision 21: the URL is
+  // the channel's to tidy, never this jump's).
+  const jump = useThreadJump(
+    {
+      rootId,
+      replies,
+      hasNextPage,
+      isFetching: thread.isFetching,
+      isError: thread.isError,
+      isSuccess: thread.isSuccess,
+      loadOlder,
+    },
+    scroller,
+  )
+
   function onScroll() {
     const element = scroller.current
     if (!element) return
 
     wasAtBottom.current = atLiveEnd(element)
-    if (element.scrollTop < LOAD_THRESHOLD && thread.hasNextPage && !thread.isFetchingNextPage) {
-      // Remember where the content started so the prepend can be undone.
-      heightBeforePrepend.current = element.scrollHeight
-      void thread.fetchNextPage()
+    if (element.scrollTop < LOAD_THRESHOLD && hasNextPage && !thread.isFetchingNextPage) {
+      loadOlder()
     }
   }
 
@@ -127,6 +154,7 @@ export function ThreadPanel({
       <MessageItem
         key={message.id}
         message={message}
+        highlighted={message.id === jump.highlightedId}
         authorName={directory.nameFor(message.authorId)}
         userId={userId}
         myRole={myRole}
@@ -173,6 +201,12 @@ export function ThreadPanel({
       ) : (
         <>
           <div className="max-h-48 shrink-0 overflow-y-auto border-b border-border">{row(root)}</div>
+
+          {jump.missing && (
+            <p role="status" className="border-b border-border px-4 py-2 text-xs text-ink-muted">
+              That message isn&apos;t here any more.
+            </p>
+          )}
 
           <div
             ref={scroller}

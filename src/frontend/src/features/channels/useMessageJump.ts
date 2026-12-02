@@ -1,12 +1,14 @@
 /**
- * Jumping to a message named in the URL (`/c/:channelId?message=<id>`): page
- * back through history until it is loaded, centre it, highlight it for two
+ * Opening a message link (`/c/:channelId?message=<id>`): load the history
+ * *around* the message — however old it is — centre it, highlight it for two
  * seconds, and take the parameter off the URL.
  *
  * **Decide only while history is idle.** `nextJumpStep` answers `wait` whenever a
  * fetch is running, so the jump never looks at pages a refetch is about to
- * replace. Each page it asks for goes through the list's `loadOlder`, which never
- * cancels a refetch and fetches nothing while one is running.
+ * replace. A target that is not loaded asks the list for a window around it
+ * (`openWindow`) instead of paging back from the present; a window that lacks it
+ * means the message is gone, and the list goes back to the present
+ * (`returnToPresent`) with a notice.
  *
  * **`jumping` is true in the first render the parameter is present.** On a fresh
  * mount that is the state initialiser; on a list that is already mounted it is
@@ -15,36 +17,42 @@
  * a flag set in an effect would be one committed render late.
  *
  * **Who removes the parameter.** The hook, with `replace`, at each end: found,
- * the cap, a failed fetch. A parameter that disappears while the jump is still
- * seeking was removed by navigation, and abandons it; a different id restarts
- * it, so the latest target wins. Leaving the channel unmounts the list, and the
- * cleanups abandon whatever was pending.
+ * missing, a failed fetch — and only `?message=`: a reply link's `?thread=` stays
+ * for the panel (the thread's own jump reads it, and never touches the URL). A
+ * parameter that disappears while the jump is still seeking was removed by
+ * navigation, and abandons it; a different id restarts it, so the latest target
+ * wins. Leaving the channel unmounts the list, and the cleanups abandon whatever
+ * was pending.
  */
 
 import { useEffect, useState, type RefObject } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import type { Message } from '../../lib/api/messaging'
-import { HIGHLIGHT_MS, JUMP_PARAM, nextJumpStep } from './jump'
+import { HIGHLIGHT_MS, JUMP_PARAM, linkTargets, nextJumpStep } from './jump'
 
 /** What the jump needs to know about the channel's history. */
 export interface JumpHistory {
   messages: readonly Message[]
-  loadedPages: number
-  hasNextPage: boolean
+  /** The message the cached window is centred on; `null` for history from the present. */
+  windowAnchor: string | null
   isFetching: boolean
   isError: boolean
   isSuccess: boolean
-  /** Fetch the next older page — only when there is one and history is idle now. */
-  loadOlder: () => void
+  /** Why history failed: a 404 means the message is not there. */
+  failure: 'not-found' | 'other' | null
+  /** Start loading the history around this message, replacing what is cached. */
+  openWindow: (id: string) => void
+  /** Drop any window and load the latest page again. */
+  returnToPresent: () => void
 }
 
 export interface Jump {
   /** Seeking or highlighting: reads and auto-scroll are held off. */
   jumping: boolean
   highlightedId: string | null
-  /** The cap was reached (or history ran out) without finding the message. */
-  tooFarBack: boolean
+  /** The message is not in the channel any more: show the notice. */
+  missing: boolean
 }
 
 type Phase = 'idle' | 'seeking' | 'highlighting'
@@ -54,23 +62,35 @@ export function useMessageJump(
   scroller: RefObject<HTMLElement | null>,
   onScrolled: () => void,
 ): Jump {
-  const { messages, loadedPages, hasNextPage, isFetching, isError, isSuccess, loadOlder } = history
+  const {
+    messages,
+    windowAnchor,
+    isFetching,
+    isError,
+    isSuccess,
+    failure,
+    openWindow,
+    returnToPresent,
+  } = history
   const [params, setParams] = useSearchParams()
-  const param = params.get(JUMP_PARAM)
+  // `?message=` is what the jump owns; what it aims at in the channel is the
+  // message itself, or — for a reply link — the thread's root.
+  const link = params.get(JUMP_PARAM)
+  const aim = linkTargets(params).channel
 
-  const [seenParam, setSeenParam] = useState(param)
-  const [target, setTarget] = useState(param)
-  const [phase, setPhase] = useState<Phase>(param === null ? 'idle' : 'seeking')
+  const [seenLink, setSeenLink] = useState(link)
+  const [target, setTarget] = useState(aim)
+  const [phase, setPhase] = useState<Phase>(link === null ? 'idle' : 'seeking')
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
-  const [tooFarBack, setTooFarBack] = useState(false)
+  const [missing, setMissing] = useState(false)
 
-  if (param !== seenParam) {
-    setSeenParam(param)
-    if (param !== null) {
-      setTarget(param)
+  if (link !== seenLink) {
+    setSeenLink(link)
+    if (link !== null) {
+      setTarget(aim)
       setPhase('seeking')
       setHighlightedId(null)
-      setTooFarBack(false)
+      setMissing(false)
     } else if (phase === 'seeking') {
       setTarget(null)
       setPhase('idle')
@@ -93,20 +113,13 @@ export function useMessageJump(
       )
     }
 
-    const step = nextJumpStep({
-      target,
-      messages,
-      loadedPages,
-      hasNextPage,
-      fetching: isFetching,
-      failed: isError,
-    })
+    const step = nextJumpStep({ target, messages, windowAnchor, fetching: isFetching, failure })
 
     switch (step) {
       case 'wait':
         return
-      case 'fetch':
-        loadOlder()
+      case 'load-window':
+        openWindow(target)
         return
       case 'found': {
         const row = Array.from(
@@ -119,15 +132,12 @@ export function useMessageJump(
         removeParam()
         return
       }
-      case 'give-up': {
-        const element = scroller.current
-        if (element) element.scrollTop = element.scrollHeight
-        onScrolled()
-        setTooFarBack(true)
+      case 'missing':
+        returnToPresent()
+        setMissing(true)
         setPhase('idle')
         removeParam()
         return
-      }
       case 'failed':
         setPhase('idle')
         removeParam()
@@ -137,12 +147,13 @@ export function useMessageJump(
     phase,
     target,
     messages,
-    loadedPages,
-    hasNextPage,
+    windowAnchor,
     isFetching,
     isError,
     isSuccess,
-    loadOlder,
+    failure,
+    openWindow,
+    returnToPresent,
     scroller,
     onScrolled,
     setParams,
@@ -159,5 +170,5 @@ export function useMessageJump(
     return () => clearTimeout(timer)
   }, [phase, highlightedId])
 
-  return { jumping: phase !== 'idle', highlightedId, tooFarBack }
+  return { jumping: phase !== 'idle', highlightedId, missing }
 }

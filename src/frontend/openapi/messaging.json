@@ -336,6 +336,45 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HistoryResponse": {
+        "description": "A channel's history page: `nextCursor` pages older, `prevCursor` newer.\n\nHistory only — search keeps `MessageListResponse`, because it has no newer\ndirection to offer. `prevCursor` is `null` when the page reaches the present.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MessageResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "prevCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prevcursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "HistoryResponse",
+        "type": "object"
+      },
       "MarkReadRequest": {
         "description": "Mark a channel read up to and including one message.\n\nThe message must be in the channel named by the path. Marking an older\nmessage than the one already marked is accepted and changes nothing \u2014 two\ntabs racing each other is the normal case, not a conflict.",
         "properties": {
@@ -1157,7 +1196,7 @@
     },
     "/api/v1/channels/{channel_id}/messages": {
       "get": {
-        "description": "A channel's history, newest first, cursor-paginated (Conventions \u00a74.1).\n\nDeleted messages are included, with their bodies redacted \u2014 the tombstone is\npart of the history, not something the client reconstructs.",
+        "description": "A channel's history, newest first, cursor-paginated (Conventions \u00a74.1).\n\nDeleted messages are included, with their bodies redacted \u2014 the tombstone is\npart of the history, not something the client reconstructs.\n\n`?around=` centres a window on a message however old it is, and\n`?cursor=&direction=newer` walks back towards the present (`prevCursor`).\n**The channel is checked first**, so an anchor in a channel the caller can't\nsee is \"No such channel.\" like any other read; only then is the anchor\nlooked at, and an unknown, foreign or reply id are all \"No such message.\".",
         "operationId": "list_messages_api_v1_channels__channel_id__messages_get",
         "parameters": [
           {
@@ -1197,6 +1236,37 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "in": "query",
+            "name": "around",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Around"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "older",
+              "enum": [
+                "older",
+                "newer"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1204,7 +1274,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageListResponse"
+                  "$ref": "#/components/schemas/HistoryResponse"
                 }
               }
             },

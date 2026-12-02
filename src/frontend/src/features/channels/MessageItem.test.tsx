@@ -7,8 +7,8 @@
  * portal, so its items are found with `screen`, never `within(row)`.
  */
 
-import { screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Message } from '../../lib/api/messaging'
 import { aMessage } from '../../test/factories'
@@ -110,10 +110,10 @@ describe('MessageItem — the "⋯" menu', () => {
 
     await user.click(actions())
 
-    expect(items()).toEqual(['React', 'Reply in thread', 'Edit', 'Delete'])
+    expect(items()).toEqual(['React', 'Reply in thread', 'Copy link', 'Edit', 'Delete'])
   })
 
-  it('"⋯" on Grace’s message offers React and Reply in thread only', async () => {
+  it('"⋯" on Grace’s message offers React, Reply in thread and Copy link only', async () => {
     const { user } = renderItem(aMessage({ authorId: GRACE, body: 'shipping this afternoon' }), {
       userId: ADA,
       myRole: 'member',
@@ -121,7 +121,7 @@ describe('MessageItem — the "⋯" menu', () => {
 
     await user.click(actions())
 
-    expect(items()).toEqual(['React', 'Reply in thread'])
+    expect(items()).toEqual(['React', 'Reply in thread', 'Copy link'])
   })
 
   it('a channel admin’s "⋯" on someone else’s message offers Delete, never Edit', async () => {
@@ -129,11 +129,11 @@ describe('MessageItem — the "⋯" menu', () => {
 
     await user.click(actions())
 
-    expect(items()).toEqual(['React', 'Delete'])
+    expect(items()).toEqual(['React', 'Copy link', 'Delete'])
   })
 
-  it('a tombstone has no "⋯" — the live message beside it does', () => {
-    renderWithProviders(
+  it('a tombstone’s "⋯" offers Copy link alone — the live message beside it offers more', async () => {
+    const { user } = renderWithProviders(
       <>
         {itemElement(aMessage({ authorId: ADA, body: 'still here' }), { myRole: 'admin' })}
         {itemElement(
@@ -149,12 +149,12 @@ describe('MessageItem — the "⋯" menu', () => {
     )
     const [live, tombstone] = screen.getAllByRole('article')
 
-    expect(actions(live)).toBeInTheDocument()
     expect(within(tombstone).getByText('This message was deleted.')).toBeInTheDocument()
     expect(within(tombstone).queryByText('(edited)')).not.toBeInTheDocument()
-    expect(
-      within(tombstone).queryByRole('button', { name: 'Message actions' }),
-    ).not.toBeInTheDocument()
+    await user.click(actions(live))
+    expect(items()).toEqual(['React', 'Copy link', 'Edit', 'Delete'])
+    await user.click(actions(tombstone))
+    expect(items()).toEqual(['Copy link'])
   })
 
   it('a pending message has no "⋯" — the confirmed one beside it does', () => {
@@ -234,5 +234,116 @@ describe('MessageItem — the "⋯" menu', () => {
     await user.keyboard('{Enter}')
 
     expect(onOpenThread).toHaveBeenCalledOnce()
+  })
+})
+
+describe('MessageItem — Copy link (gh-19 Req 2)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  const CHANNEL = 'channel-general'
+  const NOTICE = 'Link copied'
+  const REFUSED = "Couldn't copy the link."
+
+  /**
+   * Fire the clicks rather than `user.click`: user-event waits on `setTimeout`, and
+   * these tests fake that clock to pin the two seconds. The clipboard is user-event's
+   * stub, attached to `navigator` by `renderWithProviders`' `userEvent.setup()`.
+   */
+  async function copy() {
+    fireEvent.click(actions())
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }))
+    // The write is a promise: let it settle without moving the clock.
+    await act(() => vi.advanceTimersByTimeAsync(0))
+  }
+
+  const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const notice = (text: string) => screen.queryByText(text)
+
+  it('writes the absolute link and says "Link copied" for two seconds', async () => {
+    fakeClock()
+    const message = aMessage({ authorId: GRACE, channelId: CHANNEL })
+    renderItem(message)
+
+    await copy()
+
+    expect(await navigator.clipboard.readText()).toBe(
+      `${window.location.origin}/c/${CHANNEL}?message=${message.id}`,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE)
+    await act(() => vi.advanceTimersByTimeAsync(1999))
+    expect(notice(NOTICE)).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(notice(NOTICE)).not.toBeInTheDocument()
+  })
+
+  it('a second copy restarts the two seconds', async () => {
+    fakeClock()
+    renderItem(aMessage({ authorId: GRACE, channelId: CHANNEL }))
+    await copy()
+    await act(() => vi.advanceTimersByTimeAsync(1500))
+    expect(notice(NOTICE)).toBeInTheDocument()
+
+    await copy()
+
+    // 1999 after the second copy, 3499 after the first: a timer that was kept would be gone.
+    await act(() => vi.advanceTimersByTimeAsync(1999))
+    expect(notice(NOTICE)).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(notice(NOTICE)).not.toBeInTheDocument()
+  })
+
+  it('a reply’s link names its thread', async () => {
+    fakeClock()
+    const reply = aMessage({ authorId: GRACE, channelId: CHANNEL, threadRootId: 'the-root' })
+    renderItem(reply)
+
+    await copy()
+
+    expect(await navigator.clipboard.readText()).toBe(
+      `${window.location.origin}/c/${CHANNEL}?thread=the-root&message=${reply.id}`,
+    )
+  })
+
+  it('a tombstone copies its link too', async () => {
+    fakeClock()
+    const gone = aMessage({
+      authorId: GRACE,
+      channelId: CHANNEL,
+      body: '',
+      deletedAt: '2026-09-15T09:32:00Z',
+    })
+    renderItem(gone)
+
+    await copy()
+
+    expect(await navigator.clipboard.readText()).toBe(
+      `${window.location.origin}/c/${CHANNEL}?message=${gone.id}`,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE)
+  })
+
+  it('a refused copy says "Couldn’t copy the link." for two seconds, and never "Link copied"', async () => {
+    fakeClock()
+    renderItem(aMessage({ authorId: GRACE, channelId: CHANNEL }))
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+
+    await copy()
+
+    expect(write).toHaveBeenCalledOnce()
+    expect(screen.getByRole('status')).toHaveTextContent(REFUSED)
+    expect(notice(NOTICE)).not.toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(1999))
+    expect(notice(REFUSED)).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(notice(REFUSED)).not.toBeInTheDocument()
+  })
+
+  it('shows no notice before anything is copied', () => {
+    renderItem(aMessage({ authorId: GRACE, channelId: CHANNEL }))
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })

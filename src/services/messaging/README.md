@@ -82,7 +82,7 @@ own admin, its messages are frozen, and its name is not released.
 all.** The other exception to Conventions §3, and the opposite one: a deleted
 message stays in history with `body` redacted to `""` server-side and
 `deletedAt` set, because a tombstone a reload erases is not a tombstone.
-`history_page` and `get` have no `deleted_at` clause, which is also why
+`history_page`, `history` and `get` have no `deleted_at` clause, which is also why
 `ix_messages_channel_time` is **not** the partial index the spec originally gave
 (spec §3.1.4, register D8d).
 

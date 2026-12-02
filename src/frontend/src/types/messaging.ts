@@ -176,6 +176,12 @@ export interface paths {
          *
          *     Deleted messages are included, with their bodies redacted — the tombstone is
          *     part of the history, not something the client reconstructs.
+         *
+         *     `?around=` centres a window on a message however old it is, and
+         *     `?cursor=&direction=newer` walks back towards the present (`prevCursor`).
+         *     **The channel is checked first**, so an anchor in a channel the caller can't
+         *     see is "No such channel." like any other read; only then is the anchor
+         *     looked at, and an unknown, foreign or reply id are all "No such message.".
          */
         get: operations["list_messages_api_v1_channels__channel_id__messages_get"];
         put?: never;
@@ -646,6 +652,21 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HistoryResponse
+         * @description A channel's history page: `nextCursor` pages older, `prevCursor` newer.
+         *
+         *     History only — search keeps `MessageListResponse`, because it has no newer
+         *     direction to offer. `prevCursor` is `null` when the page reaches the present.
+         */
+        HistoryResponse: {
+            /** Items */
+            items: components["schemas"]["MessageResponse"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
+            /** Prevcursor */
+            prevCursor?: string | null;
         };
         /**
          * MarkReadRequest
@@ -1179,6 +1200,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                around?: string | null;
+                direction?: "older" | "newer";
             };
             header?: never;
             path: {
@@ -1194,7 +1217,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MessageListResponse"];
+                    "application/json": components["schemas"]["HistoryResponse"];
                 };
             };
             /** @description Validation Error */

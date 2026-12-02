@@ -27,7 +27,7 @@ from typing import Any
 
 import pytest
 from playwright.sync_api import BrowserContext
-from pytest_bdd import given, parsers, scenarios, then, when
+from pytest_bdd import parsers, scenarios, then, when
 
 from bdd.pages.chat_page import ChatPage
 from bdd.steps.conftest import GRACE_NAME
@@ -54,28 +54,8 @@ def tour() -> dict[str, Any]:
     return {}
 
 
-@pytest.fixture
-def filler() -> dict[str, int]:
-    """How many filler messages this scenario has sent, so no body repeats."""
-    return {"sent": 0}
-
-
-# --- given ----------------------------------------------------------------
-
-
-@given(parsers.parse('Grace has sent {count:d} messages in "{channel}"'))
-def grace_has_sent_many(grace: ChatPage, filler: dict[str, int], count: int, channel: str) -> None:
-    """Grace fills the channel from a window already in its room.
-
-    Enough rows that the list scrolls: the journey's last-but-one check needs a
-    position that is neither the top nor the bottom.
-    """
-    grace.open()
-    grace.open_channel(channel)
-    grace.wait_for_channel_joined()
-    for _ in range(count):
-        filler["sent"] += 1
-        grace.send_message_and_wait(f"filler message {filler['sent']:03d}")
+# `Grace has sent {count:d} messages in "{channel}"` and its `filler` fixture moved to
+# `steps/conftest.py`, unchanged: `message_links.feature` says the same phrase.
 
 
 # --- when -----------------------------------------------------------------

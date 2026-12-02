@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `98c6de95a1bf-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `93828020d358-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `98c6de95a1bf-dirty` |
-| Unit | ✅ passed | 2631 | 0 | 0 | `98c6de95a1bf-dirty` |
-| Integration | ✅ passed | 728 | 0 | 0 | ⚠️ `3681ad70a561-dirty` |
-| End-to-end | ✅ passed | 32 | 0 | 0 | `98c6de95a1bf-dirty` |
+| Lint | ✅ passed | | | | `93828020d358-dirty` |
+| Unit | ✅ passed | 2698 | 0 | 0 | `93828020d358-dirty` |
+| Integration | ✅ passed | 747 | 0 | 0 | ⚠️ `d0bf79d24b81-dirty` |
+| End-to-end | ✅ passed | 33 | 0 | 0 | `93828020d358-dirty` |
 
 > ⚠️ Integration was recorded at another revision.
 
@@ -86,6 +86,14 @@ None.
 | Scenario | Result |
 |---|---|
 | On a touch screen, Ada reacts to Grace's message and replies in its thread | ✅ passed |
+
+### Message links
+
+1 of 1 passed.
+
+| Scenario | Result |
+|---|---|
+| Ada opens a link to a message sixty messages back | ✅ passed |
 
 ### Messages
 
@@ -177,12 +185,12 @@ None.
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
 | canvas | ✅ 72 passed | ✅ 70 passed |
-| messaging | ✅ 195 passed | ✅ 350 passed |
+| messaging | ✅ 206 passed | ✅ 369 passed |
 | other | ✅ 943 passed | ✅ 54 passed |
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 137 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 1003 passed | — |
+| frontend | ✅ 1059 passed | — |
 
 ## Coverage
 
@@ -194,7 +202,7 @@ Unit tests only.
 | auth | `██████░░░░` 61% | `██░░░░░░░░` 23% |
 | canvas | `██████░░░░` 62% | `████░░░░░░` 40% |
 | contracts | `██████████` 100% | — |
-| messaging | `█████░░░░░` 58% | `███░░░░░░░` 37% |
+| messaging | `█████░░░░░` 57% | `███░░░░░░░` 38% |
 | shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 95% | `████████░░` 87% |
+| frontend | `█████████░` 94% | `████████░░` 88% |

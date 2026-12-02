@@ -1,0 +1,29 @@
+{
+  "stage": "done",
+  "status": "done",
+  "step": 20,
+  "review": "",
+  "rounds": {
+    "plan": 3,
+    "test": 4,
+    "code": 2,
+    "acceptance": 1
+  },
+  "final": {
+    "plan": 3,
+    "test": 5,
+    "code": 3,
+    "acceptance": 3
+  },
+  "sendbacks": {
+    "plan": 0,
+    "test": 2,
+    "code": 0
+  },
+  "open_sendbacks": {},
+  "pending": {
+    "test": "",
+    "code": ""
+  },
+  "slack_thread": "1796162673.187539"
+}

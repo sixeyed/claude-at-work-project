@@ -1,7 +1,8 @@
 /**
  * One search hit: where it was said, who said it, when, and the words.
  *
- * The whole row is a link to `/c/<channel>?message=<id>` — a real anchor, so a
+ * The whole row is a link to the message (`messageLink`, the one place the format
+ * is built: `/c/<channel>?message=<id>`) — a real anchor, so a
  * middle-click and a reload both work — and the channel's jump does the rest. The
  * body is a React text child, never markup, and nothing is highlighted in it: the
  * server returns no match offsets. The date format is the browser's locale, with
@@ -11,6 +12,7 @@
 import { Link } from 'react-router-dom'
 
 import type { Message } from '../../lib/api/messaging'
+import { messageLink } from '../channels/messageLink'
 import { formatDateTime, useClock } from '../settings/clock'
 
 interface Props {
@@ -24,7 +26,7 @@ export function SearchResult({ message, channelTitle, authorName }: Props) {
   const clock = useClock()
   return (
     <Link
-      to={`/c/${message.channelId}?message=${message.id}`}
+      to={messageLink(message)}
       data-testid="search-result"
       data-message-id={message.id}
       className="flex flex-col gap-0.5 rounded px-3 py-2 hover:bg-surface-sunken"

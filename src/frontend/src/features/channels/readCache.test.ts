@@ -219,6 +219,37 @@ describe('applyReadReceipt', () => {
     expect(inDetail(qc, 'channel-general')).toMatchObject({ lastReadId: null, unreadCount: 3 })
   })
 
+  it('refetches the list for a receipt past the newest message of a window short of the present, and writes nothing', () => {
+    // Decision 31: a window's newest row is old, so "past it" says nothing about the channel.
+    const qc = createTestQueryClient()
+    seed(qc, [aChannel({ ...general(), unreadCount: 3 })])
+    const seedWindow = (prevCursor: string | null) =>
+      qc.setQueryData<InfiniteData<MessagePage>>(messageKeys.list(WS, 'channel-general'), {
+        pages: [aMessagePage([aMessage({ id: m(3) }), aMessage({ id: m(2) })], null, prevCursor)],
+        pageParams: [{ around: m(2) }],
+      })
+    seedWindow('p-newer')
+
+    applyReadReceipt(qc, WS, receipt(m(4)), ME)
+
+    expect(listInvalidated(qc)).toBe(true)
+    expect(inList(qc, 'channel-general')).toMatchObject({ lastReadId: null, unreadCount: 3 })
+    expect(inDetail(qc, 'channel-general')).toMatchObject({ lastReadId: null, unreadCount: 3 })
+
+    // The positive: the same receipt against a window that reaches the present is written.
+    const reached = createTestQueryClient()
+    seed(reached, [aChannel({ ...general(), unreadCount: 3 })])
+    reached.setQueryData<InfiniteData<MessagePage>>(messageKeys.list(WS, 'channel-general'), {
+      pages: [aMessagePage([aMessage({ id: m(3) }), aMessage({ id: m(2) })], null, null)],
+      pageParams: [{ around: m(2) }],
+    })
+
+    applyReadReceipt(reached, WS, receipt(m(4)), ME)
+
+    expect(inList(reached, 'channel-general')).toMatchObject({ lastReadId: m(4), unreadCount: 0 })
+    expect(listInvalidated(reached)).toBe(false)
+  })
+
   it('refetches the list for a channel with no cached messages', () => {
     const qc = createTestQueryClient()
     seed(qc, [aChannel({ ...general(), unreadCount: 3 })])

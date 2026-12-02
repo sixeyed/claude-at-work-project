@@ -65,7 +65,7 @@ const menus = () => screen.queryAllByRole('menu')
 const scroller = () => screen.getAllByRole('article')[0].parentElement as HTMLElement
 
 describe('MessageList — the "⋯" menu under live changes', () => {
-  it('Grace’s delete lands while Ada’s menu is open: the tombstone has no "⋯", no menu is open, and focus is on the message list, not the body', async () => {
+  it('Grace’s delete lands while Ada’s menu is open: the menu closes, the tombstone keeps "⋯" (Copy link), and focus is on "⋯", not the list or the body', async () => {
     const { user, queryClient } = await renderList('admin')
     await user.click(opener(rowOf('a message from Grace')))
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
@@ -78,10 +78,14 @@ describe('MessageList — the "⋯" menu under live changes', () => {
     })
 
     expect(await screen.findByText('This message was deleted.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Message actions' })).not.toBeInTheDocument()
     expect(menus()).toHaveLength(0)
-    expect(document.activeElement).toBe(scroller())
-    expect(document.activeElement).not.toBe(document.body)
+    const tombstone = screen.getByText('This message was deleted.').closest('article') as HTMLElement
+    expect(opener(tombstone)).toBeInTheDocument()
+    expect(opener(tombstone)).toHaveFocus()
+    expect(document.activeElement).not.toBe(scroller())
+    // The offer shrank to Copy link alone: the menu is still there to open.
+    await user.click(opener(tombstone))
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent?.trim())).toEqual(['Copy link'])
   })
 
   it('Ada’s admin role ends while her menu offers Delete: the menu closes and focus is on that message’s "⋯"', async () => {
@@ -98,7 +102,8 @@ describe('MessageList — the "⋯" menu under live changes', () => {
   it('a live reaction, then a live edit, to the message leave its open menu open, focus on the item it was on', async () => {
     const { user, queryClient } = await renderList('admin')
     await user.click(opener(rowOf('a message from Grace')))
-    await user.keyboard('{ArrowDown}')
+    // React, Copy link, Delete — no reply on a list with no threads.
+    await user.keyboard('{ArrowDown}{ArrowDown}')
     const onDelete = screen.getByRole('menuitem', { name: 'Delete' })
     expect(onDelete).toHaveFocus()
 

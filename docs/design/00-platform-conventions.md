@@ -113,6 +113,9 @@ Response shape:
 }
 ```
 
+A list that pages **both ways** adds `prevCursor` and `?direction=newer` beside
+`{items, nextCursor}`, as Messaging's channel history does (doc 02 §3.1.1); no other list has one.
+
 Cursors encode the sort key of the last returned row (e.g. `(created_at, id)`) and MUST
 be stable across requests. Never use OFFSET for user-facing lists. A cursor that is not
 valid base64, or that decodes to the wrong number of parts or a part of the wrong type,

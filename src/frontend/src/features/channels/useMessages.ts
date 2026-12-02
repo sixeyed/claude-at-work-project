@@ -23,9 +23,12 @@
  */
 
 import {
+  hashKey,
+  replaceEqualDeep,
   useInfiniteQuery,
   useMutation,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
 } from '@tanstack/react-query'
 
@@ -36,8 +39,8 @@ import {
   editMessage,
   listMessages,
   removeReaction,
+  type HistoryPage,
   type Message,
-  type MessagePage,
   type Reaction,
 } from '../../lib/api/messaging'
 import type { Socket } from '../../lib/realtime/socket'
@@ -67,22 +70,130 @@ export const messageKeys = {
 
 /** What `useInfiniteQuery` keeps in the cache. */
 interface InfiniteMessages {
-  pages: MessagePage[]
+  pages: HistoryPage[]
   pageParams: unknown[]
 }
 
+/**
+ * The param of the page that reaches the present. A real value and never
+ * `undefined`: a refetch starts from `pageParams[0] ?? initialPageParam`, so an
+ * `undefined` here would fall through to an anchor still held in the options and
+ * turn an attached list into a window (the plan's decision 29).
+ */
+export const LATEST = { latest: true } as const
+
+/**
+ * What a history page was asked for: the present, a window around a message, an
+ * older page (a cursor — the string), or a newer one. `undefined` is read as the
+ * present, for a cache seeded by hand.
+ */
+export type HistoryParam = typeof LATEST | string | { around: string } | { newer: string } | undefined
+
+/** The query string a param stands for. */
+export function historyQuery(param: HistoryParam): {
+  cursor?: string
+  around?: string
+  direction?: 'newer'
+} {
+  if (typeof param === 'string') return { cursor: param }
+  if (param === undefined || 'latest' in param) return {}
+  if ('around' in param) return { around: param.around }
+  return { cursor: param.newer, direction: 'newer' }
+}
+
+/**
+ * Whether the cached list's newest page is the channel's present.
+ *
+ * `prevCursor` is "rows newer than this page's first item exist", so a first page
+ * that carries one is a window short of the present — **detached**. No data, no
+ * pages and an absent key all read as attached: nothing is held that could be
+ * behind.
+ */
+export function reachesPresent(data: { pages: HistoryPage[] } | undefined): boolean {
+  return !data || data.pages.length === 0 || (data.pages[0].prevCursor ?? null) === null
+}
+
+/**
+ * A cache whose first page reaches the present has `LATEST` as its first param,
+ * whatever got it there, so every refetch of it reads the latest page and then
+ * pages older by `nextCursor` — as an attached list always has. A window that has
+ * not reached the present is returned untouched and refetches from its own param.
+ */
+export function pinToPresent<T extends { pages: HistoryPage[]; pageParams: unknown[] }>(
+  data: T,
+): T {
+  if (data.pages.length === 0 || !reachesPresent(data)) return data
+  const first = data.pageParams[0]
+  if (typeof first === 'object' && first !== null && 'latest' in first) return data
+  return { ...data, pageParams: [LATEST, ...data.pageParams.slice(1)] }
+}
+
+/**
+ * Whether `value` is an infinite query's data. `structuralSharing` also runs on
+ * what `select` returns — the flat `Message[]` — and `pinToPresent` must never see
+ * that.
+ */
+export function isHistory(value: unknown): value is InfiniteData<HistoryPage, HistoryParam> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    'pages' in value &&
+    Array.isArray(value.pages) &&
+    'pageParams' in value &&
+    Array.isArray(value.pageParams)
+  )
+}
+
+/** The first page's param: a window around `anchor`, or the present. Typed wide so later params fit. */
+function startOf(anchor: string | null): HistoryParam {
+  return anchor ? { around: anchor } : LATEST
+}
+
+/** The message the cached window is centred on, or `null` for history from the present. */
+export function windowAnchor(data: { pageParams: unknown[] } | undefined): string | null {
+  for (const param of data?.pageParams ?? []) {
+    if (typeof param === 'object' && param !== null && 'around' in param) {
+      return typeof param.around === 'string' ? param.around : null
+    }
+  }
+  return null
+}
+
+/**
+ * Channel history — the present, or a **window** around a message.
+ *
+ * A window is this same query started somewhere else: `anchor` makes the first
+ * page `{ around }` instead of `LATEST`. There is one key per channel, so every
+ * cache writer (socket events, sends, edits, reactions, thread summaries) finds a
+ * window exactly where it finds the present. `MessageList` resets the query when
+ * the anchor changes — the anchor only takes effect through that reset, and a
+ * plain refetch of attached history never reads it, which is why the latest page
+ * has a param of its own.
+ *
+ * Paging newer is `fetchPreviousPage` (the first page's `prevCursor`), and
+ * `hasPreviousPage` is therefore "the window doesn't reach the present".
+ */
 export function useMessages(
   accessToken: string,
   workspaceId: string | null,
   channelId: string | undefined,
+  anchor: string | null = null,
 ) {
   return useInfiniteQuery({
     queryKey: messageKeys.list(workspaceId, channelId),
-    queryFn: ({ pageParam }) =>
-      listMessages(accessToken, channelId as string, pageParam as string | undefined),
-    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const { cursor, ...extra } = historyQuery(pageParam)
+      return listMessages(accessToken, channelId as string, cursor, extra)
+    },
+    initialPageParam: startOf(anchor),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    getPreviousPageParam: (first) => (first.prevCursor ? { newer: first.prevCursor } : undefined),
     enabled: Boolean(channelId),
+    // Runs on every fetch result and every `setQueryData`, and a third time on
+    // `select`'s output below — which is why `isHistory` guards the pin.
+    structuralSharing: (old, next) =>
+      replaceEqualDeep(old, isHistory(next) ? pinToPresent(next) : next),
     // Copy, then reverse. Both levels: the pages arrive newest-page-first and
     // each page is newest-message-first, and the DOM wants the whole thing the
     // other way up.
@@ -90,9 +201,35 @@ export function useMessages(
   })
 }
 
-/** How many pages of history are cached under `key` — 0 when there is no entry. */
-export function loadedPageCount(queryClient: QueryClient, key: readonly unknown[]): number {
-  return queryClient.getQueryData<InfiniteMessages>(key)?.pages.length ?? 0
+/**
+ * Apply a change once more, when a fetch already in flight for `key` lands.
+ *
+ * That fetch read the channel before this change existed, and a fetch that
+ * resolves *replaces* the cached pages — so a message written into the cache while
+ * it was in flight is overwritten, and one that arrived during a first load (with
+ * nothing cached to write into) was never kept at all. Either way it is gone until
+ * a reload. Re-applying is safe: `upsertMessage` replaces by id, and the change is
+ * never older than what that fetch returned.
+ */
+export function reapplyAfterFetch(
+  queryClient: QueryClient,
+  key: readonly unknown[],
+  apply: () => void,
+): void {
+  const hash = hashKey(key)
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.query.queryHash !== hash) return
+    if (event.query.state.fetchStatus !== 'idle') return
+
+    unsubscribe()
+    if (event.query.state.status === 'success') apply()
+  })
+}
+
+/** The mutation key of a channel's sends — `MessageList` watches it to leave a window. */
+export const sendKeys = {
+  channel: (workspaceId: string | null, channelId: string) =>
+    ['send', workspaceId, channelId] as const,
 }
 
 /**
@@ -107,9 +244,11 @@ export function loadedPageCount(queryClient: QueryClient, key: readonly unknown[
  */
 export function refetchHistory(queryClient: QueryClient, key: readonly unknown[]): void {
   const query = queryClient.getQueryCache().find({ queryKey: key, exact: true })
+  // A page fetch in either direction: older (`forward`) or newer (`backward`).
+  const pageDirection = query?.state.fetchMeta?.fetchMore?.direction
   const pageInFlight =
     query?.state.fetchStatus === 'fetching' &&
-    query.state.fetchMeta?.fetchMore?.direction === 'forward'
+    (pageDirection === 'forward' || pageDirection === 'backward')
 
   if (!query || !pageInFlight) {
     void queryClient.invalidateQueries({ queryKey: key, exact: true })
@@ -155,6 +294,11 @@ export function upsertMessage(
 
     const existing = cached.pages.some((page) => page.items.some((m) => m.id === message.id))
     if (existing) return replaced(cached, message)
+    // A window short of the present holds an old stretch of the channel: a new
+    // message belongs above it, out of view, and the page that reaches the
+    // present will carry it. One check here covers every inserting path — the
+    // socket, an own send, its ack.
+    if (!reachesPresent(cached)) return cached
 
     const [newest, ...rest] = cached.pages
     return {
@@ -340,18 +484,25 @@ export function emitSend(
  * latest call's — and runs it only for the current mutation, so a per-call
  * `onError` misses an earlier send when a later one is in flight.
  *
- * The argument stays for the callers that pass it; nothing reads it.
+ * The hook's `channelId` argument is read once: it names the mutation (`sendKeys`),
+ * so the open channel's list can see a send is pending. Nothing else uses it.
+ *
+ * **The ack is applied again after a fetch in flight.** While a window returns to
+ * the present its cache is being reset, and an ack that lands then finds nothing
+ * to write into; the fetch that is running may also have read the channel before
+ * the message existed. Re-applying when it lands covers both.
  */
 export function useSendMessage(
   socket: Socket | null,
   workspaceId: string | null,
-  _channelId: string,
+  channelId: string,
   userId: string,
 ) {
   const queryClient = useQueryClient()
-  const keyFor = (channelId: string) => messageKeys.list(workspaceId, channelId)
+  const keyFor = (id: string) => messageKeys.list(workspaceId, id)
 
   return useMutation<Message, Error, SendVariables, { pendingId: string }>({
+    mutationKey: sendKeys.channel(workspaceId, channelId),
     // `attachmentIds` only when there are some, so a plain send is exactly the
     // payload it always was.
     mutationFn: ({ channelId, body, attachments }) =>
@@ -372,14 +523,18 @@ export function useSendMessage(
       upsertMessage(queryClient, keyFor(channelId), pending)
       return { pendingId: pending.id }
     },
-    onSuccess: (message, { channelId }, context) => {
-      if (context) removeMessage(queryClient, keyFor(channelId), context.pendingId)
-      upsertMessage(queryClient, keyFor(channelId), message)
+    onSuccess: (message, variables, context) => {
+      const key = keyFor(variables.channelId)
+      if (context) removeMessage(queryClient, key, context.pendingId)
+      upsertMessage(queryClient, key, message)
+      if (queryClient.isFetching({ queryKey: key, exact: true }) > 0) {
+        reapplyAfterFetch(queryClient, key, () => upsertMessage(queryClient, key, message))
+      }
     },
-    onError: (error, { channelId, body, attachments }, context) => {
-      if (context) removeMessage(queryClient, keyFor(channelId), context.pendingId)
-      restoreRefusedSend(channelId, body, attachments)
-      useChatStore.getState().setSendError(channelId, describeSendError(error))
+    onError: (error, { channelId: sentTo, body, attachments }, context) => {
+      if (context) removeMessage(queryClient, keyFor(sentTo), context.pendingId)
+      restoreRefusedSend(sentTo, body, attachments)
+      useChatStore.getState().setSendError(sentTo, describeSendError(error))
     },
   })
 }

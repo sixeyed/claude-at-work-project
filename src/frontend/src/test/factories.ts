@@ -6,7 +6,7 @@
  * Ids are fresh per call so two factory values never collide by accident.
  */
 
-import type { Attachment, Channel, Message, MessagePage, ThreadPage } from '../lib/api/messaging'
+import type { Attachment, Channel, HistoryPage, Message, ThreadPage } from '../lib/api/messaging'
 import type { WorkspaceMember } from '../lib/auth/api'
 import type { Session } from '../lib/auth/session'
 import type { Chip } from '../stores/attachments'
@@ -99,9 +99,19 @@ export function aChip(overrides: Partial<Chip> = {}): Chip {
   }
 }
 
-/** One page of history, newest first — the wire order. */
-export function aMessagePage(items: Message[], nextCursor: string | null = null): MessagePage {
-  return { items, nextCursor }
+/**
+ * One page of history, newest first — the wire order.
+ *
+ * `prevCursor` is a key only when passed, so a stub built with this for a route
+ * that has none (search) is the body it always was. History's own stubs pass it:
+ * `null` is "reaches the present", a string is "newer rows exist".
+ */
+export function aMessagePage(
+  items: Message[],
+  nextCursor: string | null = null,
+  prevCursor?: string | null,
+): HistoryPage {
+  return prevCursor === undefined ? { items, nextCursor } : { items, nextCursor, prevCursor }
 }
 
 /**

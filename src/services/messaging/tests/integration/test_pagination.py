@@ -132,7 +132,7 @@ async def test_an_empty_channel_pages_to_nothing(client, ada):
 
     body = (await client.get(f"/api/v1/channels/{channel['id']}/messages", headers=ada)).json()
 
-    assert body == {"items": [], "nextCursor": None}
+    assert body == {"items": [], "nextCursor": None, "prevCursor": None}
 
 
 async def test_a_malformed_cursor_is_a_400(client, ada):

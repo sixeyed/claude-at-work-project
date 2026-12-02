@@ -101,7 +101,8 @@ describe('ThreadPanel — what it shows', () => {
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
     expect(within(rootRow).queryByText(/repl(y|ies)/)).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Reply in thread' })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeInTheDocument()
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
   })
 
   it('replies offer no Reply in thread', async () => {
@@ -122,16 +123,20 @@ describe('ThreadPanel — what it shows', () => {
     await user.click(within(mine).getByRole('button', { name: 'Message actions' }))
     expect(screen.getAllByRole('menuitem').map((e) => e.textContent?.trim())).toEqual([
       'React',
+      'Copy link',
       'Edit',
       'Delete',
     ])
 
     await user.click(within(hers).getByRole('button', { name: 'Message actions' }))
-    expect(screen.getAllByRole('menuitem').map((e) => e.textContent?.trim())).toEqual(['React'])
+    expect(screen.getAllByRole('menuitem').map((e) => e.textContent?.trim())).toEqual([
+      'React',
+      'Copy link',
+    ])
     expect(screen.queryByRole('menuitem', { name: 'Reply in thread' })).not.toBeInTheDocument()
   })
 
-  it('a reply deleted while its menu is open: no menu, and focus is on the thread panel', async () => {
+  it('a reply deleted while its menu is open: no menu, the tombstone keeps "⋯", and focus is on "⋯"', async () => {
     const mine = reply({ authorId: ADA, body: 'my own reply' })
     messaging.get(THREAD, aThreadPage(root, [mine]))
     const { user, queryClient } = renderPanel()
@@ -144,7 +149,10 @@ describe('ThreadPanel — what it shows', () => {
 
     expect(await screen.findByText('This message was deleted.')).toBeInTheDocument()
     expect(screen.queryAllByRole('menu')).toHaveLength(0)
-    expect(screen.getByRole('complementary', { name: 'Thread' })).toHaveFocus()
+    const tombstone = screen.getByText('This message was deleted.').closest('article') as HTMLElement
+    const opener = within(tombstone).getByRole('button', { name: 'Message actions' })
+    expect(opener).toHaveFocus()
+    expect(screen.getByRole('complementary', { name: 'Thread' })).not.toHaveFocus()
   })
 
   it('a deleted reply is a tombstone', async () => {
