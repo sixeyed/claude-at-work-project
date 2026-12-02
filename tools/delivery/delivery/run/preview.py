@@ -4,17 +4,40 @@ A cold build and three Helm waits can run past the longest command an agent's Ba
 allows, and a deploy killed half-way leaves Helm mid-operation. Retried once, as a stage is.
 The outcome reaches the agent as its `Preview:` line; it judges a failure — the branch's,
 or the environment's. `scripts/deploy.sh preview up` does the work; this only calls it.
+
+A try that runs past `timeout` is a failed try: the deploy runs in its own process group,
+so the whole group — Helm, docker builds, a half-started tunnel — gets SIGTERM, then
+SIGKILL after `_KILL_GRACE` seconds. A hung deploy costs half an hour, not a job's limit.
+Only a timed-out try's group is stopped: a deploy that finishes leaves its tunnels running
+in that group, and they are the preview.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
+import signal
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
 from delivery.run.invoke import agent_env
+
+_KILL_GRACE = 10.0
+
+
+def _stop_group(proc: subprocess.Popen) -> None:
+    """SIGTERM to the deploy's process group, SIGKILL to it if the leader outlives the grace."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        proc.wait(timeout=_KILL_GRACE)
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait()
 
 
 def deploy_preview(
@@ -27,9 +50,11 @@ def deploy_preview(
     sleep: Callable[[float], None],
     log: Callable[[str], None],
     password: str = "",
+    timeout: float = 30 * 60,
 ) -> str:
     """Deploys the branch's preview and returns the `Preview:` line's text. A `password`
-    is Dex's for this preview; without one it keeps the k3d values' own."""
+    is Dex's for this preview; without one it keeps the k3d values' own. Each try gets
+    `timeout` seconds."""
     rel = f"{evidence}/preview-up.log"
     path = worktree / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,21 +69,31 @@ def deploy_preview(
         log(f"deploying the preview of {branch} (try {attempt}, log: {rel})")
         with path.open("a") as out:
             try:
-                code = subprocess.run(  # noqa: S603 — the repo's own script.
+                proc = subprocess.Popen(  # noqa: S603 — the repo's own script.
                     [deploy, "preview", "up"],
                     cwd=worktree,
                     env={
                         **agent_env(os.environ),
                         **({"PREVIEW_PASSWORD": password} if password else {}),
                     },
+                    stdin=subprocess.DEVNULL,
                     stdout=out,
                     stderr=subprocess.STDOUT,
-                    check=False,
-                ).returncode
+                    start_new_session=True,
+                )
             except OSError as e:
                 # A missing or unrunnable script fails the try, as the bash's did.
                 out.write(f"{deploy}: {e.strerror}\n")
                 code = 127
+            else:
+                try:
+                    code = proc.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    _stop_group(proc)
+                    out.flush()
+                    out.write(f"{deploy} preview up timed out after {timeout:g}s\n")
+                    log(f"the preview deploy of {branch} timed out after {timeout:g}s")
+                    code = 124
         if code == 0:
             origins = [
                 line[len("APP_ORIGIN=") :]
