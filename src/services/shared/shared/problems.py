@@ -28,7 +28,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
-PROBLEM_BASE_URI = "https://collabhub.dev/problems"
+PROBLEM_BASE_URI = "https://collabhub.example/problems"
 
 _log = logging.getLogger("collabhub.problems")
 

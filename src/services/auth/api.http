@@ -15,8 +15,8 @@
 # only way in is the OIDC authorization-code flow: three redirects and an HTML login
 # form at Dex, which a .http file cannot drive. Get a session first:
 #
-#     ./scripts/sign-in.py                     # ada@collabhub.dev
-#     ./scripts/sign-in.py grace@collabhub.dev # a second user
+#     ./scripts/sign-in.py                     # ada@collabhub.example
+#     ./scripts/sign-in.py grace@collabhub.example # a second user
 #
 # then paste the values into the variables below. Signing in through the SPA at
 # http://localhost:5173 works just as well.
@@ -67,7 +67,7 @@ GET {{host}}/.well-known/jwks.json
 @refreshCookie = PASTE_REFRESH_COOKIE_HERE
 
 # A second user, for the requests that need someone to add or switch alongside.
-# From: ./scripts/sign-in.py grace@collabhub.dev
+# From: ./scripts/sign-in.py grace@collabhub.example
 @graceAccessToken = PASTE_GRACE_ACCESS_TOKEN_HERE
 @graceRefreshCookie = PASTE_GRACE_REFRESH_COOKIE_HERE
 
@@ -277,7 +277,7 @@ Authorization: Bearer {{accessToken}}
 Content-Type: {{json}}
 
 {
-  "email": "grace@collabhub.dev",
+  "email": "grace@collabhub.example",
   "role": "member"
 }
 
@@ -287,7 +287,7 @@ Authorization: Bearer {{accessToken}}
 Content-Type: {{json}}
 
 {
-  "email": "grace@collabhub.dev",
+  "email": "grace@collabhub.example",
   "role": "member"
 }
 

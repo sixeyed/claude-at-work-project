@@ -204,7 +204,7 @@ check_origin() {
             "$APP_ORIGIN$path" || die "$APP_ORIGIN$path is not answering"
     done
     if [ "$DEPLOY_ENV" = k3d ]; then
-        log "CollabHub is up at $APP_ORIGIN — sign in as ada@collabhub.dev with password collabhub"
+        log "CollabHub is up at $APP_ORIGIN — sign in as ada@collabhub.example with password collabhub"
     else
         log "CollabHub is up at $APP_ORIGIN"
     fi

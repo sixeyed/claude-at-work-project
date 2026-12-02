@@ -364,8 +364,16 @@ After all three, Req 6's grep prints nothing.
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+- No departure from the plan's code changes; no bug found by the e2e run.
+- README note (Task 5, decision #15) also carries the plan review's findings 3 and the Dex
+  checksum gap: recreate the cluster; an old Compose database keeps its stored `.dev` email. It
+  words the old address without the full `…@collabhub.dev` so Req 6's grep stays at the four
+  human-owned lines (+ the new test's own `collabhub.io/` negative check, which is intended).
+- The first real run on the Compose stack (browser, `docker compose`) was not run: not available
+  to this stage. The e2e layer (33 scenarios, fresh test stack, signing in as `.example`) covers
+  Paths row 1; Req 2 is pinned by the exact-list unit test.
+- Pinned by: `test_example_domain.py` and the shared/service `type` assertions; no test for
+  prose edits.
 
 ## Not in this plan
 

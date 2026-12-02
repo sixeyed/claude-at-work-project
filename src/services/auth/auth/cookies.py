@@ -26,7 +26,7 @@ The attributes are the whole security control, so each is deliberate:
   sending a cookie the database would refuse anyway.
 
 **Deployments must keep the SPA and the API same-site** — one registrable domain
-(`app.collabhub.dev` and `api.collabhub.dev`), or one origin behind a single
+(`app.collabhub.example` and `api.collabhub.example`), or one origin behind a single
 ingress. Ports and subdomains do not affect what "site" means, so
 `localhost:5173` and `localhost:8001` already qualify. A deployment that split
 them across genuinely different domains would silently stop sending the cookie

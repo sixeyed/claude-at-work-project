@@ -41,7 +41,7 @@ import httpx
 
 # scripts/manual/seed-chat.py — the checkout is two directories up.
 DEFAULT_REPO = Path(__file__).resolve().parents[2]
-DEFAULT_EMAIL = "ada@collabhub.dev"
+DEFAULT_EMAIL = "ada@collabhub.example"
 DEFAULT_MESSAGING = "http://localhost:8002"
 
 SIGN_IN = Path("src/services/auth/scripts/sign-in.py")

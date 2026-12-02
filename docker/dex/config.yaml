@@ -49,15 +49,15 @@ enablePasswordDB: true
 # `hashFromEnv` — a literal bcrypt hash here would start `$2b$` and be mangled
 # the moment anyone turned Dex's env-expansion flag on.
 staticPasswords:
-  - email: ada@collabhub.dev
+  - email: ada@collabhub.example
     username: ada
     userID: 6f9619ff-8b86-d011-b42d-00c04fc964ff
     hashFromEnv: DEX_PASSWORD_HASH
-  - email: grace@collabhub.dev
+  - email: grace@collabhub.example
     username: grace
     userID: 7a9619ff-8b86-d011-b42d-00c04fc964ff
     hashFromEnv: DEX_PASSWORD_HASH
-  - email: alan@collabhub.dev
+  - email: alan@collabhub.example
     username: alan
     userID: 8b9619ff-8b86-d011-b42d-00c04fc964ff
     hashFromEnv: DEX_PASSWORD_HASH

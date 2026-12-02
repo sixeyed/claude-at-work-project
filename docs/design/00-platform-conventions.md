@@ -128,7 +128,7 @@ All non-2xx responses return `application/problem+json`:
 
 ```json
 {
-  "type": "https://collabhub.dev/problems/validation-error",
+  "type": "https://collabhub.example/problems/validation-error",
   "title": "One or more validation errors occurred.",
   "status": 400,
   "detail": "Channel name must be between 1 and 80 characters.",
