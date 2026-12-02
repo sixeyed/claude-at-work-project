@@ -134,7 +134,7 @@ export function aWorkspaceMember(
   return {
     user: {
       id: userId,
-      email: `${displayName.split(' ')[0].toLowerCase()}@collabhub.dev`,
+      email: `${displayName.split(' ')[0].toLowerCase()}@collabhub.example`,
       displayName,
       avatarAsset: null,
     },
@@ -166,7 +166,7 @@ export function aSession(overrides: Partial<Session> = {}): Session {
     accessToken: 'test-token',
     profile: {
       id: id(),
-      email: 'ada@collabhub.dev',
+      email: 'ada@collabhub.example',
       displayName: 'Ada Lovelace',
       avatarAsset: null,
     },

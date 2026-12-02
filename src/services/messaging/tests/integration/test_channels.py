@@ -106,7 +106,7 @@ async def test_public_names_collide_regardless_of_case(client, ada, second):
 
     assert response.status_code == 409
     assert response.headers["content-type"] == PROBLEM
-    assert response.json()["type"] == "https://collabhub.dev/problems/conflict"
+    assert response.json()["type"] == "https://collabhub.example/problems/conflict"
 
 
 async def test_a_rejected_duplicate_leaves_one_channel(client, ada):
@@ -148,7 +148,7 @@ async def test_invalid_names_are_rejected_with_a_reason_per_rule(client, ada, na
     assert response.status_code == 400
     assert response.headers["content-type"] == PROBLEM
     body = response.json()
-    assert body["type"] == "https://collabhub.dev/problems/validation-error"
+    assert body["type"] == "https://collabhub.example/problems/validation-error"
     assert body["detail"] == expected
     # The form puts this against the field; one message per broken rule.
     assert body["errors"]["name"] == [expected]
@@ -264,7 +264,7 @@ async def test_a_stale_version_is_a_conflict(client, ada):
     response = await patch(client, ada, created, name="something-else")
 
     assert response.status_code == 409
-    assert response.json()["type"] == "https://collabhub.dev/problems/conflict"
+    assert response.json()["type"] == "https://collabhub.example/problems/conflict"
 
 
 async def test_renaming_onto_a_taken_name_is_a_conflict_whatever_its_case(client, ada):
@@ -314,7 +314,7 @@ async def test_a_non_admin_cannot_rename_a_channel_they_can_see(client, ada, gra
     response = await patch(client, grace, created, name="hijacked")
 
     assert response.status_code == 403
-    assert response.json()["type"] == "https://collabhub.dev/problems/forbidden"
+    assert response.json()["type"] == "https://collabhub.example/problems/forbidden"
 
 
 async def test_a_non_member_renaming_a_private_channel_gets_a_404(client, ada, grace):

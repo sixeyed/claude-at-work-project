@@ -24,7 +24,7 @@ const AWAY = '0199a000-0000-7000-8000-0000000000a2'
 
 const PROFILE: Profile = {
   id: 'user-ada',
-  email: 'ada@collabhub.dev',
+  email: 'ada@collabhub.example',
   displayName: 'Ada Lovelace',
   avatarAsset: null,
 }

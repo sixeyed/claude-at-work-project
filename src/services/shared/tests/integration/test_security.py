@@ -93,7 +93,7 @@ async def test_a_valid_token_yields_the_principal(client, tokens) -> None:
         "userId": str(tokens.ADA),
         "workspaceId": str(tokens.WORKSPACE),
         "roles": ["member"],
-        "email": "ada@collabhub.dev",
+        "email": "ada@collabhub.example",
     }
 
 
@@ -101,7 +101,7 @@ async def test_a_missing_authorization_header_is_rejected(client) -> None:
     resp = await client.get("/me")
 
     assert resp.status_code == 401
-    assert resp.json()["type"] == "https://collabhub.dev/problems/unauthorized"
+    assert resp.json()["type"] == "https://collabhub.example/problems/unauthorized"
     assert resp.headers["WWW-Authenticate"] == "Bearer"
 
 
@@ -174,7 +174,7 @@ async def test_a_sensitive_request_refuses_when_the_denylist_is_unreachable(toke
 
     await unreachable.aclose()
     assert resp.status_code == 503
-    assert resp.json()["type"] == "https://collabhub.dev/problems/service-unavailable"
+    assert resp.json()["type"] == "https://collabhub.example/problems/service-unavailable"
 
 
 async def test_a_service_token_satisfies_an_internal_endpoint(client, tokens) -> None:

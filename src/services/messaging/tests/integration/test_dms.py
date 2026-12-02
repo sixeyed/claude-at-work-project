@@ -27,7 +27,7 @@ NOT_AUTHOR = "Only the author or a channel admin can delete a message."
 
 @pytest.fixture
 def alan(tokens) -> dict[str, str]:
-    return tokens.header(user_id=ALAN, name="Alan Turing", email="alan@collabhub.dev")
+    return tokens.header(user_id=ALAN, name="Alan Turing", email="alan@collabhub.example")
 
 
 async def open_dm(client, headers, other_id) -> dict:

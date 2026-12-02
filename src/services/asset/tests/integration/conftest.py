@@ -115,7 +115,7 @@ def ada(tokens: Tokens) -> dict[str, str]:
 
 @pytest.fixture
 def grace(tokens: Tokens) -> dict[str, str]:
-    return tokens.header(user_id=tokens.GRACE, name="Grace Hopper", email="grace@collabhub.dev")
+    return tokens.header(user_id=tokens.GRACE, name="Grace Hopper", email="grace@collabhub.example")
 
 
 @pytest.fixture

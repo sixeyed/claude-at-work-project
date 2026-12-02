@@ -252,7 +252,7 @@ def _asset_stub_app(stub: AssetStub):
         ids = [str(i) for i in body.asset_ids]
         errors = stub.refused(ids, str(body.message_id))
         if errors:
-            return problem(409, type="https://collabhub.dev/problems/conflict", errors=errors)
+            return problem(409, type="https://collabhub.example/problems/conflict", errors=errors)
         for asset_id in ids:
             stub.claimed_by[asset_id] = str(body.message_id)
         items = [AttachmentMeta.model_validate(stub.metadata[i]) for i in ids]
@@ -308,4 +308,4 @@ def ada(tokens: Tokens) -> dict[str, str]:
 
 @pytest.fixture
 def grace(tokens: Tokens) -> dict[str, str]:
-    return tokens.header(user_id=tokens.GRACE, name="Grace Hopper", email="grace@collabhub.dev")
+    return tokens.header(user_id=tokens.GRACE, name="Grace Hopper", email="grace@collabhub.example")

@@ -187,7 +187,7 @@ async def test_joining_a_private_channel_you_are_not_in_acks_a_404(realtime_url,
     assert ack["ok"] is False
     # 404 and never 403 — a 403 would confirm the channel exists.
     assert ack["problem"]["status"] == 404
-    assert ack["problem"]["type"] == "https://collabhub.dev/problems/not-found"
+    assert ack["problem"]["type"] == "https://collabhub.example/problems/not-found"
 
     await grace.disconnect()
 

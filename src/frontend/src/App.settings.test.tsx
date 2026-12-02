@@ -37,7 +37,7 @@ const VERIFIER_KEY = 'collabhub.pkceVerifier'
 
 const PROFILE: Profile = {
   id: ADA,
-  email: 'ada@collabhub.dev',
+  email: 'ada@collabhub.example',
   displayName: 'Ada Lovelace',
   avatarAsset: null,
 }

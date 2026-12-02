@@ -186,7 +186,7 @@ async def test_a_dm_is_searchable_by_its_members_only(client, ada, grace, tokens
     Alan can see a public channel, so his search runs its channel filter rather than returning
     early; Ada finding her own message and Grace finding it too show the DM is searchable at all.
     """
-    alan = tokens.header(user_id=uuid.uuid4(), name="Alan Turing", email="alan@collabhub.dev")
+    alan = tokens.header(user_id=uuid.uuid4(), name="Alan Turing", email="alan@collabhub.example")
     await make_channel(client, ada, "general")
     opened = await client.post(
         "/api/v1/channels/dm", json={"userId": str(tokens.GRACE)}, headers=ada
@@ -274,7 +274,7 @@ async def test_elasticsearch_being_down_is_a_503(client_for, ada):
 
     assert response.status_code == 503
     assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["type"] == "https://collabhub.dev/problems/service-unavailable"
+    assert response.json()["type"] == "https://collabhub.example/problems/service-unavailable"
 
 
 async def test_a_blank_query_is_a_400(client, ada, index):
@@ -418,7 +418,7 @@ async def test_an_in_channel_you_cannot_see_is_an_empty_page(client, ada, grace,
 
 
 async def test_a_dm_can_be_an_in_filter(client, ada, grace, tokens, index):
-    alan = tokens.header(user_id=uuid.uuid4(), name="Alan Turing", email="alan@collabhub.dev")
+    alan = tokens.header(user_id=uuid.uuid4(), name="Alan Turing", email="alan@collabhub.example")
     general = await make_channel(client, ada, "general")
     opened = await client.post(
         "/api/v1/channels/dm", json={"userId": str(tokens.GRACE)}, headers=ada

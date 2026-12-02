@@ -150,7 +150,7 @@ async def test_an_internal_audience_token_without_a_service_subject_is_refused(
         )
 
     assert resp.status_code == 401
-    assert resp.json()["type"] == "https://collabhub.dev/problems/unauthorized"
+    assert resp.json()["type"] == "https://collabhub.example/problems/unauthorized"
 
 
 # --- Auth is down (the JWKS refresh) ----------------------------------------

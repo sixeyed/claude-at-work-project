@@ -22,7 +22,7 @@ const CHANNEL_ID = '0199a000-0000-7000-8000-00000000c001'
 
 const PROFILE: Profile = {
   id: 'user-ada',
-  email: 'ada@collabhub.dev',
+  email: 'ada@collabhub.example',
   displayName: 'Ada Lovelace',
   avatarAsset: null,
 }

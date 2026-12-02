@@ -88,7 +88,7 @@ async def test_an_empty_message_is_rejected(client, ada):
 
     assert response.status_code == 400
     problem = response.json()
-    assert problem["type"] == "https://collabhub.dev/problems/validation-error"
+    assert problem["type"] == "https://collabhub.example/problems/validation-error"
     assert problem["errors"]["body"] == ["A message cannot be empty."]
     assert (await history(client, ada, channel["id"])).json()["items"] == []
 
@@ -326,7 +326,7 @@ async def test_a_non_author_cannot_edit(client, ada, grace):
     # 403 and not 404: Grace can see this message, so refusing the edit tells
     # her nothing the history did not.
     assert response.status_code == 403
-    assert response.json()["type"] == "https://collabhub.dev/problems/forbidden"
+    assert response.json()["type"] == "https://collabhub.example/problems/forbidden"
     assert "author" in response.json()["detail"].lower()
 
 
@@ -352,7 +352,7 @@ async def test_an_edit_with_a_stale_version_is_a_conflict(client, ada):
     response = await edit(client, ada, created, "third")
 
     assert response.status_code == 409
-    assert response.json()["type"] == "https://collabhub.dev/problems/conflict"
+    assert response.json()["type"] == "https://collabhub.example/problems/conflict"
     assert (await history(client, ada, channel["id"])).json()["items"][0]["body"] == "second"
 
 

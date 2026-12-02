@@ -215,7 +215,7 @@ async def test_adding_an_unknown_address_is_a_404(client: httpx.AsyncClient, ada
     """There is no invitations table, so an unknown address is not a pending invite."""
     workspace = await own_workspace(client, ada)
 
-    resp = await add(client, ada, workspace, email="nobody@collabhub.dev", role="member")
+    resp = await add(client, ada, workspace, email="nobody@collabhub.example", role="member")
 
     assert resp.status_code == 404
 
