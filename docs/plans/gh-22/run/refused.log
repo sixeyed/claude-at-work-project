@@ -5,3 +5,4 @@
 06 code-reviewer: git grep -nIiE 'collabhub\.(dev|app|io|chat)' 15f83a1 -- ':!docs/plans' ':!docs/adr' ':!docs/issues' ':!docs/project' ':!.claude'
 07 acceptance-reviewer: git log --oneline -5; uv run playwright install chromium 2>&1 | tail -5
 07 acceptance-reviewer: ls /home/runner/.cache/ms-playwright/
+08 acceptance-reviewer: ls ~/.cache/ms-playwright 2>&1 | head; git log --oneline -5; git grep -nIiE 'collabhub\.(dev|app|io|chat)' -- ':!docs/plans' ':!docs/adr' ':!docs/issues' ':!d …

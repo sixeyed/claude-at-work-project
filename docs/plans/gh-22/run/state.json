@@ -1,7 +1,7 @@
 {
-  "stage": "acceptance-reviewer",
-  "status": "needs_human",
-  "step": 7,
+  "stage": "done",
+  "status": "done",
+  "step": 8,
   "review": "",
   "rounds": {
     "plan": 1,
