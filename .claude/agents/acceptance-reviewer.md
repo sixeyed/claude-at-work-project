@@ -92,7 +92,7 @@ after it, ending with `shot(page, "<what it shows>")` on the state that proves i
 `tests/bdd/pages/` first, and use them: `origin`, `run_id`, `ada`, `shot`, `api`, `browser`.
 A page object without the method you need: drive the `Page` directly in your test, by
 `data-testid` — read the component to find it. Two users: open a second context from
-`browser` and sign in with `SignInPage(page, origin)` as `grace@collabhub.dev`, then
+`browser` and sign in with `SignInPage(page, origin)` as `grace@collabhub.example`, then
 `use_workspace(SHARED_WORKSPACE)`. Never pass a password: the preview may have its own,
 which `SignInPage` reads from `SMOKE_PASSWORD`. It is a credential on a public tunnel — it
 never goes in the proof, a pack, a log you write or anything else.
@@ -156,7 +156,7 @@ links are relative to the proof's own directory, so `../../../build/acceptance/�
 3–5 bullets: what the feature does, as seen running. Written for a reviewer, not the team.
 
 ## Try it
-- On GitHub, the PR's own preview: its origin is in the preview comment on the PR, and it stays up until the PR is approved or closed. Sign in as ada@collabhub.dev (grace@collabhub.dev too) with the preview password, which goes to the delivery's Slack thread — `collabhub` where Slack isn't set up
+- On GitHub, the PR's own preview: its origin is in the preview comment on the PR, and it stays up until the PR is approved or closed. Sign in as ada@collabhub.example (grace@collabhub.example too) with the preview password, which goes to the delivery's Slack thread — `collabhub` where Slack isn't set up
 - Locally: `BRANCH=<branch> scripts/deploy.sh preview up`, then `preview url`; `preview down` when you're done
 
 ## Acceptance criteria

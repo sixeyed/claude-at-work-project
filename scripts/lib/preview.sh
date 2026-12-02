@@ -138,42 +138,78 @@ preview_tunnels_live() {
         tunnel_url_answers "$1/app.url" && tunnel_url_answers "$1/s3.url"
 }
 
-# Starts the two tunnels to the k3d load balancer, each with its own log, and waits
-# up to $2 seconds (default 30) for both URLs. A miss stops both.
+# Starts one tunnel to the k3d load balancer. $3 is `>` for a fresh log or `>>` to keep
+# what the attempts before it said. Output goes to the log and stdin to /dev/null, so no
+# pipe of the caller's stays open behind a process that outlives it.
+_preview_start_tunnel() {
+    local dir="$1" role="$2"
+    if [ "${3:->}" = ">>" ]; then
+        nohup cloudflared tunnel --no-autoupdate --url "$K3D_ORIGIN" \
+            >>"$dir/$role.log" 2>&1 </dev/null &
+    else
+        nohup cloudflared tunnel --no-autoupdate --url "$K3D_ORIGIN" \
+            >"$dir/$role.log" 2>&1 </dev/null &
+    fi
+    echo $! >"$dir/$role.pid"
+}
+
+# Starts the two tunnels, each with its own log, and waits up to $2 seconds (default 30)
+# for both URLs. Cloudflare sometimes hands out no quick tunnel, so a tunnel that prints
+# no URL in time is stopped and started again on its own — the other keeps its URL — up
+# to PREVIEW_TUNNEL_ATTEMPTS times (default 3), PREVIEW_TUNNEL_RETRY_WAIT seconds apart
+# (default 10). When the last attempt misses, both stop.
 preview_start_tunnels() {
-    local dir="$1" seconds="${2:-30}" role waited=0 app="" s3=""
+    local dir="$1" seconds="${2:-30}" attempts="${PREVIEW_TUNNEL_ATTEMPTS:-3}"
+    local pause="${PREVIEW_TUNNEL_RETRY_WAIT:-10}" attempt=1 role waited missing app s3
     mkdir -p "$dir"
     rm -f "$dir/app.url" "$dir/s3.url"
     for role in app s3; do
-        # Output goes to the log and stdin to /dev/null, so no pipe of the caller's
-        # stays open behind a process that outlives it.
-        nohup cloudflared tunnel --no-autoupdate --url "$K3D_ORIGIN" \
-            >"$dir/$role.log" 2>&1 </dev/null &
-        echo $! >"$dir/$role.pid"
+        _preview_start_tunnel "$dir" "$role"
     done
     while :; do
-        app="$(tunnel_url_from_log "$dir/app.log")" || app=""
-        s3="$(tunnel_url_from_log "$dir/s3.log")" || s3=""
-        [ -n "$app" ] && [ -n "$s3" ] && break
-        if [ "$waited" -ge "$seconds" ]; then
-            if [ -z "$app" ]; then role=app; else role=s3; fi
+        waited=0
+        while :; do
+            app="$(tunnel_url_from_log "$dir/app.log")" || app=""
+            s3="$(tunnel_url_from_log "$dir/s3.log")" || s3=""
+            [ -n "$app" ] && [ -n "$s3" ] && break 2
+            [ "$waited" -lt "$seconds" ] || break
+            sleep 1
+            waited=$((waited + 1))
+        done
+        missing=""
+        [ -n "$app" ] || missing="app"
+        [ -n "$s3" ] || missing="$missing s3"
+        if [ "$attempt" -ge "$attempts" ]; then
+            role="${missing# }"
+            role="${role%% *}"
             preview_stop_tunnels "$dir"
-            printf 'error: no quick-tunnel URL from the %s tunnel in %ss — see %s\n' \
-                "$role" "$seconds" "$dir/$role.log" >&2
+            printf 'error: no quick-tunnel URL from the %s tunnel in %ss, after %s attempts — see %s\n' \
+                "$role" "$seconds" "$attempts" "$dir/$role.log" >&2
             return 1
         fi
-        sleep 1
-        waited=$((waited + 1))
+        attempt=$((attempt + 1))
+        for role in $missing; do
+            printf 'warning: no quick-tunnel URL from the %s tunnel in %ss — starting another (attempt %s of %s)\n' \
+                "$role" "$seconds" "$attempt" "$attempts" >&2
+            preview_stop_tunnels "$dir" "$role"
+        done
+        sleep "$pause"
+        for role in $missing; do
+            _preview_start_tunnel "$dir" "$role" ">>"
+        done
     done
     printf '%s\n' "$app" >"$dir/app.url"
     printf '%s\n' "$s3" >"$dir/s3.url"
 }
 
 # TERM, then KILL after 5 s, for each tunnel a pid file names — and only when
-# tunnel_alive accepts it, so a reused pid is never signalled. Keeps the logs.
+# tunnel_alive accepts it, so a reused pid is never signalled. Keeps the logs. Roles
+# after the directory stop only those; none stops both.
 preview_stop_tunnels() {
-    local dir="$1" role pid waited
-    for role in app s3; do
+    local dir="$1" role pid waited roles
+    shift
+    roles="${*:-app s3}"
+    for role in $roles; do
         if tunnel_alive "$dir/$role.pid"; then
             pid="$(cat "$dir/$role.pid")"
             kill -TERM "$pid" 2>/dev/null || true

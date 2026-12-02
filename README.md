@@ -378,6 +378,10 @@ scripts/deploy.sh preview down   # stops the tunnels, uninstalls, deletes the na
   branch (needed on a detached HEAD).
 - A rerun reuses live tunnels. If either has died, `up` starts two new ones: the URLs change,
   so everyone signs in again, but the data is kept.
+- Cloudflare sometimes hands out no quick tunnel. A tunnel that prints no URL in 30 seconds is
+  stopped and started again on its own, up to 3 times, 10 seconds apart
+  (`PREVIEW_TUNNEL_ATTEMPTS`, `PREVIEW_TUNNEL_RETRY_WAIT`); the other tunnel and the deploy
+  carry on.
 - **A quick tunnel does not survive the machine sleeping.** When its connection drops for long
   enough, Cloudflare deletes the tunnel; `cloudflared` keeps running and logs `Tunnel not found`
   for ever. `up` and `url` ask each URL as well as each process, so they see this as dead. Keep
