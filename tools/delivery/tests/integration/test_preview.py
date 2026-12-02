@@ -3,6 +3,10 @@ failure — even of the deploy script itself — handed to the agent, never a cr
 
 from __future__ import annotations
 
+import inspect
+import os
+import time
+
 from delivery.run.preview import deploy_preview
 
 
@@ -35,3 +39,48 @@ def test_a_missing_deploy_script_fails_twice_without_crashing(tmp_path):
 
     assert said == "failed twice — log: build/acceptance/preview-up.log"
     assert "no-such-deploy.sh" in (tmp_path / "build/acceptance/preview-up.log").read_text()
+
+
+def _gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def test_a_deploy_that_hangs_is_stopped_and_fails_twice(tmp_path):
+    """gh-22's preview deploy hung for five hours, until the job limit killed the run with
+    nothing reported. A deploy past its timeout is a failed try, said in its log."""
+    script = tmp_path / "deploy"
+    script.write_text("#!/bin/sh\necho building\nsleep 300\n")
+    script.chmod(0o755)
+
+    said = deploy(tmp_path, str(script), timeout=1)
+
+    assert said == "failed twice — log: build/acceptance/preview-up.log"
+    log = (tmp_path / "build/acceptance/preview-up.log").read_text()
+    assert "building" in log
+    assert "timed out after 1s" in log
+
+
+def test_a_timed_out_deploy_leaves_no_child_running(tmp_path):
+    """Helm or kubectl still waiting under a killed deploy would hold the cluster mid-operation
+    while the retry starts another: the whole process group goes."""
+    pids = tmp_path / "pids"
+    script = tmp_path / "deploy"
+    script.write_text(f'#!/bin/sh\nsleep 300 &\necho $! >>"{pids}"\nwait\n')
+    script.chmod(0o755)
+
+    deploy(tmp_path, str(script), timeout=1)
+
+    children = [int(p) for p in pids.read_text().split()]
+    assert len(children) == 2
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not all(_gone(p) for p in children):
+        time.sleep(0.05)
+    assert all(_gone(p) for p in children)
+
+
+def test_the_default_timeout_is_thirty_minutes():
+    assert inspect.signature(deploy_preview).parameters["timeout"].default == 30 * 60

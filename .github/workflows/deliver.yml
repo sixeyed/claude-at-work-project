@@ -130,6 +130,11 @@ jobs:
           # A preview's own password is bcrypted for Dex with htpasswd.
           command -v htpasswd >/dev/null || sudo apt-get install -y -qq apache2-utils
 
+          # The acceptance-reviewer's smoke packs drive Chromium. `scripts/test.sh e2e`
+          # installs it too, but a run resumed at acceptance never gets there, and no
+          # agent may install it.
+          uv run playwright install --with-deps chromium
+
           # The security hook skips gitleaks when it is missing: install it, so a run
           # here checks what a run on a laptop does.
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
