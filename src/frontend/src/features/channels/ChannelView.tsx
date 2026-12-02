@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { getChannel } from '../../lib/api/messaging'
 import { useNarrow } from '../../lib/layout/useNarrow'
+import { MentionChannelContext } from '../mentions/MentionContext'
 import { ThreadPanel } from '../threads/ThreadPanel'
 import { useThreadParam } from '../threads/useThreadParam'
 import { ChannelHeader } from './ChannelHeader'
@@ -118,6 +119,11 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
   }
 
   return (
+    // The open channel decides whom an `@` picker may offer (gh-29, decision 25), in the
+    // message box, the thread box and the edit box alike.
+    <MentionChannelContext.Provider
+      value={{ accessToken, workspaceId, channelId: channel.id, kind: channel.kind }}
+    >
     <section data-testid="channel-view" data-channel-name={label} className="flex h-full flex-col">
       <ChannelHeader
         accessToken={accessToken}
@@ -195,5 +201,6 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
         )}
       </div>
     </section>
+    </MentionChannelContext.Provider>
   )
 }

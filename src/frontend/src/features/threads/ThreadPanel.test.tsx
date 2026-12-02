@@ -345,3 +345,63 @@ describe('ThreadPanel — a deleted root', () => {
     ])
   })
 })
+
+describe('ThreadPanel — mentions seen (gh-29 decision 16)', () => {
+  // A mention token is a UUID, so the reader here is not the file's `user-ada`.
+  const ME = '0199a000-0000-7000-8000-00000000a001'
+  const SOMEONE = '0199a000-0000-7000-8000-00000000a002'
+  const seenPosts = () =>
+    requests().filter(
+      (r) => r.method === 'POST' && r.url.pathname === `/api/v1/messages/${root.id}/thread/seen`,
+    )
+
+  function renderAsMe() {
+    messaging.get(THREAD, aThreadPage(root, [reply({ body: 'first reply' })]))
+    auth.members([aWorkspaceMember({ id: ME, displayName: 'Me Myself' })])
+    useChatStore.getState().setConnectionStatus('connected')
+    return renderWithProviders(
+      <ThreadPanel
+        accessToken="token"
+        workspaceId={WORKSPACE_ID}
+        channelId={CHANNEL}
+        rootId={root.id}
+        userId={ME}
+        myRole={null}
+        onClose={vi.fn()}
+      />,
+      { socket: new FakeSocket('token') },
+    )
+  }
+
+  it('opening posts thread seen', async () => {
+    renderAsMe()
+
+    await vi.waitFor(() => expect(seenPosts()).toHaveLength(1))
+    await screen.findByText('first reply')
+  })
+
+  it('a new reply mentioning me posts again', async () => {
+    const { queryClient } = renderAsMe()
+    await vi.waitFor(() => expect(seenPosts()).toHaveLength(1))
+    await screen.findByText('first reply')
+
+    arrives(queryClient, reply({ body: `<@${ME}> are you there?` }))
+
+    await vi.waitFor(() => expect(seenPosts()).toHaveLength(2))
+  })
+
+  it('a reply not mentioning me does not', async () => {
+    const { queryClient } = renderAsMe()
+    // The positive first: the open-time post is recorded exactly once.
+    await vi.waitFor(() => expect(seenPosts()).toHaveLength(1))
+    await screen.findByText('first reply')
+    const before = articles().length
+
+    // It names someone else, so only "this reply mentions *me*" can tell it apart.
+    arrives(queryClient, reply({ body: `<@${SOMEONE}> are you there?` }))
+    await vi.waitFor(() => expect(articles()).toHaveLength(before + 1))
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)))
+
+    expect(seenPosts()).toHaveLength(1)
+  })
+})

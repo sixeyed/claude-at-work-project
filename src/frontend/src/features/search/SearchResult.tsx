@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom'
 
 import type { Message } from '../../lib/api/messaging'
 import { messageLink } from '../channels/messageLink'
+import { MessageText } from '../mentions/MessageText'
 import { formatDateTime, useClock } from '../settings/clock'
 
 interface Props {
@@ -37,7 +38,9 @@ export function SearchResult({ message, channelTitle, authorName }: Props) {
         <time dateTime={message.createdAt}>{formatDateTime(message.createdAt, clock)}</time>
         {message.editedAt && <span>(edited)</span>}
       </span>
-      <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{message.body}</p>
+      <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+        <MessageText body={message.body} />
+      </p>
     </Link>
   )
 }

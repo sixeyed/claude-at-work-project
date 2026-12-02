@@ -37,7 +37,7 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from messaging import attachments as attachments_domain
-from messaging import channels, dms, indexing, messages, realtime, threads
+from messaging import channels, dms, indexing, mentions, messages, realtime, threads
 from messaging import reactions as reactions_domain
 from messaging.assets import AssetClient, AssetUnavailableError, AttachmentNotFoundError
 from messaging.db import session as db_session
@@ -75,6 +75,7 @@ HistoryPage = Annotated[PageRequest, Depends(page_request_for(*messages.HISTORY_
 _BODY_PROBLEMS: dict[type[Exception], str] = {
     messages.BodyRequiredError: "A message cannot be empty.",
     messages.BodyTooLongError: "A message must be {max_chars} characters or fewer.",
+    messages.TooManyMentionsError: f"A message can mention at most {mentions.MAX_MENTIONS} people.",
 }
 
 
@@ -367,10 +368,21 @@ async def send_message(
         attachments=metas,
     )
 
+    # In the same transaction as the row, so a mention exists exactly when its message does.
+    change = await mentions.sync(session, message=created)
+
     # A message nobody has seen yet has no reactions and no replies, so this one
     # needs no query.
     response = _as_message(created, reactions=[], attachments=stored)
     await session.commit()
+    # Before the room's copy: nothing orders the two for a person who is in both, and
+    # the signal is the one that has to arrive, so it goes first.
+    await realtime.publish_mentions_changed(
+        sio,
+        workspace_id=principal.workspace_id,
+        channel_id=channel_id,
+        user_ids=change.affected,
+    )
     await realtime.publish_message_received(sio, response)
     pair = dms.pair_of(visible.channel) if first_in_dm else None
     if pair is not None:
@@ -421,6 +433,35 @@ async def get_thread(
         ],
         next_cursor=found.next_cursor,
     )
+
+
+@router.post("/{message_id}/thread/seen", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_thread_seen(
+    message_id: uuid.UUID,
+    principal: UserPrincipal = Depends(require_user),
+    session: AsyncSession = Depends(db_session),
+    sio: socketio.AsyncServer | None = Depends(realtime.server),
+) -> None:
+    """The caller opened a thread: their mentions in its replies are seen.
+
+    A POST, never a GET with a side effect: a refetch of the thread would mark it
+    seen. 204 whether or not anything was new, so two tabs and a retry all succeed.
+    A reply's id is "No such thread.", as `get_thread` answers it; an unseen channel
+    is the usual "No such channel.".
+    """
+    row = await _visible_message(session, principal, message_id)
+    if threads.is_reply(row):
+        raise ProblemException.not_found("No such thread.")
+
+    changed = await mentions.seen_in_thread(session, user_id=principal.user_id, root_id=row.id)
+    await session.commit()
+    if changed:
+        await realtime.publish_mentions_changed(
+            sio,
+            workspace_id=principal.workspace_id,
+            channel_id=row.channel_id,
+            user_ids=[principal.user_id],
+        )
 
 
 @router.get("/{message_id}", response_model=MessageResponse)
@@ -527,11 +568,20 @@ async def edit_message(
     if edited is None:
         raise ProblemException.not_found("No such channel.")
 
+    # The mentions follow the new text, in the same transaction (Req 9).
+    change = await mentions.sync(session, message=edited)
+
     # An edit changes the text and nothing else — the reactions and the
     # attachments stay.
     response = await _one_with_reactions(session, principal, edited)
     await session.commit()
     await realtime.publish_message_edited(sio, response)
+    await realtime.publish_mentions_changed(
+        sio,
+        workspace_id=principal.workspace_id,
+        channel_id=edited.channel_id,
+        user_ids=change.affected,
+    )
     await indexing.enqueue_upsert(jobs, response, workspace_id=principal.workspace_id)
     return response
 
@@ -577,6 +627,9 @@ async def delete_message(
         # transaction as the tombstone, so there is no window in which the
         # message is deleted and its reactions are still being counted.
         await reactions_domain.clear_for_message(session, message_id=message_id)
+    # A tombstone mentions nobody: this removes every row. A repeat delete finds
+    # none, so it changes nothing and publishes nothing.
+    change = await mentions.sync(session, message=result.message)
 
     # A deleted root keeps its summary and its thread (R10). No attachments: a
     # tombstone shows none (`_as_message` applies `visible`), so there is
@@ -591,6 +644,12 @@ async def delete_message(
     # The redacted DTO, not an id: the row stays in the history and every
     # recipient has to render the tombstone.
     await realtime.publish_message_deleted(sio, response)
+    await realtime.publish_mentions_changed(
+        sio,
+        workspace_id=principal.workspace_id,
+        channel_id=result.message.channel_id,
+        user_ids=change.affected,
+    )
     if result.deleted_now and result.message.thread_root_id is not None:
         # A deleted reply lowers its root's count (R4), read after the commit.
         await publish_reply_summary(

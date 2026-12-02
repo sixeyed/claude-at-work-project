@@ -28,6 +28,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import type { Message } from '../../lib/api/messaging'
+import { MessageText } from '../mentions/MessageText'
 import { formatTime, useClock } from '../settings/clock'
 import { ThreadSummary } from '../threads/ThreadSummary'
 import { offeredActions } from './actionRules'
@@ -200,7 +201,7 @@ export function MessageItem({
         />
       ) : (
         <p data-testid="message-body" className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
-          {message.body}
+          <MessageText body={message.body} />
         </p>
       )}
 

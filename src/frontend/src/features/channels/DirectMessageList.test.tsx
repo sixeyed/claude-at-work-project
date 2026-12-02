@@ -45,6 +45,48 @@ function renderSection(workspaceId: string | null = WORKSPACE_ID) {
 
 const region = () => screen.findByRole('region', { name: 'Direct messages' })
 
+describe('DirectMessageList — mention counts (gh-29 Req 6)', () => {
+  it('shows @N beside the unread pill', async () => {
+    directory()
+    messaging.get('/api/v1/channels', {
+      items: [dmWith(GRACE, { unreadCount: 3, mentionCount: 2 })],
+      nextCursor: null,
+    })
+
+    renderSection()
+
+    const row = await screen.findByRole('link', { name: /Grace Hopper/ })
+    expect(await within(row).findByLabelText('2 mentions')).toHaveTextContent('@2')
+    expect(within(row).getByLabelText('3 unread messages')).toBeInTheDocument()
+  })
+
+  it('shows @N with no unread', async () => {
+    directory()
+    messaging.get('/api/v1/channels', {
+      items: [dmWith(GRACE, { unreadCount: 0, mentionCount: 1 })],
+      nextCursor: null,
+    })
+
+    renderSection()
+
+    expect(await screen.findByLabelText('1 mention')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/unread message/)).not.toBeInTheDocument()
+  })
+
+  it('hides @N on the one being read, and only that one', async () => {
+    directory()
+    const reading = dmWith(GRACE, { mentionCount: 2 })
+    const other = dmWith(ALAN, { mentionCount: 1 })
+    useChatStore.setState({ readingChannelId: reading.id })
+    messaging.get('/api/v1/channels', { items: [reading, other], nextCursor: null })
+
+    renderSection()
+
+    expect(await screen.findByLabelText('1 mention')).toBeInTheDocument()
+    expect(screen.queryByLabelText('2 mentions')).not.toBeInTheDocument()
+  })
+})
+
 describe('DirectMessageList — the rows', () => {
   it('lists only the direct messages of a mixed response, named after the partner, in name order', async () => {
     directory()

@@ -6,8 +6,11 @@ the test that the *configured* limit reaches the route. The rule itself is here.
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
+from messaging import messages
 from messaging.messages import BodyRequiredError, BodyTooLongError, validate_body
 
 LIMIT = 8000
@@ -61,6 +64,46 @@ def test_length_is_judged_on_the_raw_body():
     """Breaks if surrounding whitespace is stripped before the length check."""
     with pytest.raises(BodyTooLongError):
         validate_body(" " + "a" * 10, max_chars=10)
+
+
+def _tokens(count: int) -> str:
+    return " ".join(f"<@{uuid.uuid4()}>" for _ in range(count))
+
+
+def test_twenty_one_people_are_refused():
+    """Req 4: more than 20 different people is refused. Breaks if nothing counts them."""
+    with pytest.raises(messages.TooManyMentionsError):
+        validate_body(_tokens(21), max_chars=LIMIT)
+
+
+def test_the_author_counts_toward_the_limit():
+    """Decision 11: the text is judged before any lookup, so 20 others and the author is 21."""
+    author = uuid.uuid4()
+    body = f"<@{author}> {_tokens(20)}"
+
+    with pytest.raises(messages.TooManyMentionsError):
+        validate_body(body, max_chars=LIMIT)
+
+
+def test_twenty_people_are_allowed():
+    """The other side of the boundary: breaks if the limit is off by one."""
+    body = _tokens(20)
+
+    assert validate_body(body, max_chars=LIMIT) == body
+
+
+def test_a_repeat_counts_once_toward_the_limit():
+    """21 tokens naming 20 people pass: breaks if tokens are counted rather than people."""
+    twenty = [uuid.uuid4() for _ in range(20)]
+    body = " ".join(f"<@{i}>" for i in [*twenty, twenty[0]])
+
+    assert validate_body(body, max_chars=LIMIT) == body
+
+
+def test_the_mention_limit_is_checked_after_the_empty_and_length_rules():
+    """Req 4's refusal never masks the older ones: too long wins over too many."""
+    with pytest.raises(BodyTooLongError):
+        validate_body(_tokens(21), max_chars=10)
 
 
 def test_the_configured_limit_is_the_one_applied():

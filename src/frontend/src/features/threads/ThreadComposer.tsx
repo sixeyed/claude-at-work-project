@@ -15,11 +15,15 @@
  * channel someone is typing a message they are not.
  */
 
-import { type FormEvent, type KeyboardEvent } from 'react'
+import { type FormEvent, type KeyboardEvent, useContext, useRef } from 'react'
 
 import { describeError, ProblemError } from '../../lib/api/client'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useChatStore } from '../../stores/chat'
+import { MentionDirectoryContext } from '../mentions/MentionContext'
+import { MentionPicker } from '../mentions/MentionPicker'
+import { encodeMentions } from '../mentions/mentionTokens'
+import { useMentionPicker } from '../mentions/useMentionPicker'
 import { useSendReply } from './useThread'
 
 interface Props {
@@ -34,6 +38,14 @@ export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props
   const setThreadDraft = useChatStore((state) => state.setThreadDraft)
   const clearThreadDraft = useChatStore((state) => state.clearThreadDraft)
   const connectionStatus = useChatStore((state) => state.connectionStatus)
+
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const { people } = useContext(MentionDirectoryContext)
+  const mentions = useMentionPicker({
+    value: draft,
+    onChange: (next) => setThreadDraft(rootId, next),
+    textarea,
+  })
 
   const socket = useSocket()
   const send = useSendReply(socket, workspaceId, channelId, rootId, userId)
@@ -51,10 +63,13 @@ export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props
     // back if the send is refused, so nothing typed is lost.
     const text = draft
     clearThreadDraft(rootId)
-    send.mutate(text, { onError: () => setThreadDraft(rootId, text) })
+    // The box holds `@Name`; the reply leaves as tokens, and a refusal puts the text back.
+    send.mutate(encodeMentions(text, people), { onError: () => setThreadDraft(rootId, text) })
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // The picker's keys first: Enter picks the highlighted person and never sends.
+    if (mentions.onKeyDown(event)) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       submit()
@@ -68,17 +83,26 @@ export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props
       className="flex flex-col gap-2 border-t border-border p-3"
     >
       <div className="flex items-end gap-2">
-        <textarea
-          data-testid="thread-composer-input"
-          value={draft}
-          onChange={(event) => setThreadDraft(rootId, event.target.value)}
-          onKeyDown={onKeyDown}
-          rows={2}
-          disabled={offline}
-          aria-label="Reply"
-          placeholder={offline ? 'Reconnecting…' : 'Reply…'}
-          className="min-w-0 flex-1 resize-none rounded border border-border bg-surface px-3 py-2 text-sm text-ink disabled:opacity-60"
-        />
+        <div className="relative min-w-0 flex-1">
+          <MentionPicker picker={mentions} />
+          <textarea
+            ref={textarea}
+            data-testid="thread-composer-input"
+            value={draft}
+            onChange={(event) => {
+              setThreadDraft(rootId, event.target.value)
+              mentions.onCaret()
+            }}
+            onKeyDown={onKeyDown}
+            onKeyUp={mentions.onCaret}
+            onClick={mentions.onCaret}
+            rows={2}
+            disabled={offline}
+            aria-label="Reply"
+            placeholder={offline ? 'Reconnecting…' : 'Reply…'}
+            className="w-full resize-none rounded border border-border bg-surface px-3 py-2 text-sm text-ink disabled:opacity-60"
+          />
+        </div>
         <button
           type="submit"
           data-testid="thread-composer-send"

@@ -76,6 +76,9 @@ class ChannelResponse(CamelModel):
     version: int
     last_read_id: uuid.UUID | None
     unread_count: int
+    #: New mentions of the caller in this channel. Required with no default, like
+    #: `unreadCount`: the SPA's pill never null-checks it.
+    mention_count: int
     #: The other person in a direct message, per caller; `null` on any other
     #: kind. Required with no default, like `lastReadId`. A bare id: the SPA
     #: resolves the name from Auth's directory.
@@ -354,6 +357,37 @@ class EditMessageRequest(CamelRequest):
 
     body: str = Field(max_length=MAX_BODY_FIELD_LENGTH)
     version: int
+
+
+class MentionResponse(CamelModel):
+    """One mention of the caller: the message it is in, and whether it is still new.
+
+    `body` is the message's current text — `<@id>` tokens included, which the SPA
+    renders as names — so an edit shows here. `authorId` is a bare id, as on
+    `MessageResponse`. `isNew` is the mention's own state, not a read marker's.
+    """
+
+    message_id: uuid.UUID
+    channel_id: uuid.UUID
+    thread_root_id: uuid.UUID | None
+    author_id: uuid.UUID
+    body: str
+    created_at: datetime
+    edited_at: datetime | None
+    is_new: bool
+
+
+class MentionListResponse(CamelModel):
+    """The list envelope from Conventions §4.1. Newest message first."""
+
+    items: list[MentionResponse]
+    next_cursor: str | None = None
+
+
+class MentionCountResponse(CamelModel):
+    """How many of the caller's mentions are new, across every channel they can see."""
+
+    new_count: int
 
 
 class MarkReadRequest(CamelRequest):

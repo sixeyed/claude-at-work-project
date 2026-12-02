@@ -106,6 +106,71 @@ async function quiet(
   for (const id of ids) expect(h.names()[h.state.first.indexOf(idOf(id))]).toBe(short(id))
 }
 
+describe('the workspace directory — lookup (gh-29 decision 26)', () => {
+  /** One consumer asking `lookup` for whichever id the test sets. */
+  function lookingUp() {
+    const queryClient = createTestQueryClient()
+    const state = { id: undefined as string | undefined }
+    const view = renderHookWithProviders(
+      () => {
+        const directory = useWorkspaceMembers('token', WS_A)
+        return state.id === undefined ? 'idle' : directory.lookup(state.id)
+      },
+      { queryClient },
+    )
+    return {
+      queryClient,
+      result: () => view.result.current,
+      ask(id: string) {
+        state.id = id
+        view.rerender()
+      },
+    }
+  }
+
+  it('lookup names a member and is undefined for a stranger', async () => {
+    scriptDirectory({ [WS_A]: [ada] })
+    const h = lookingUp()
+    await loaded(h.queryClient)
+
+    h.ask(idOf(ada))
+    expect(h.result()).toBe('Ada Lovelace')
+
+    // Not the short id `nameFor` falls back to: `undefined` is how a caller knows to say @unknown.
+    h.ask(idOf(grace))
+    expect(h.result()).toBeUndefined()
+  })
+
+  it('lookup of a stranger refetches once', async () => {
+    const script = scriptDirectory({ [WS_A]: [ada] })
+    const h = lookingUp()
+    await loaded(h.queryClient)
+    expect(script.requests(WS_A)).toHaveLength(1)
+
+    h.ask(idOf(grace))
+    await vi.waitFor(() => expect(script.requests(WS_A)).toHaveLength(2))
+    await settleDirectory(h.queryClient, WS_A)
+    // Asked again and again, a departed id starts nothing more.
+    h.ask(idOf(grace))
+    h.ask(idOf(grace))
+    await pause()
+
+    expect(script.requests(WS_A)).toHaveLength(2)
+    expect(h.result()).toBeUndefined()
+  })
+
+  it('lookup names a member the refetch brings', async () => {
+    const script = scriptDirectory({ [WS_A]: [ada] })
+    const h = lookingUp()
+    await loaded(h.queryClient)
+    script.now[WS_A] = [ada, grace]
+
+    h.ask(idOf(grace))
+
+    await vi.waitFor(() => expect(h.result()).toBe('Grace Hopper'))
+  })
+})
+
 describe('the workspace directory', () => {
   // Without it a new member's name never replaces their id until a reload.
   it('shows the short id while the refetch is in flight, then the name it brings', async () => {

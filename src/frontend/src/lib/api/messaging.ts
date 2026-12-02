@@ -31,6 +31,8 @@ export type HistoryPage = components['schemas']['HistoryResponse']
 export type Reaction = components['schemas']['ReactionSummary']
 export type ThreadPage = components['schemas']['ThreadResponse']
 export type Attachment = components['schemas']['Attachment']
+export type Mention = components['schemas']['MentionResponse']
+export type MentionPage = components['schemas']['MentionListResponse']
 
 const client = createClient<paths>({ baseUrl: MESSAGING_URL })
 
@@ -364,6 +366,50 @@ export async function getAttachmentUrl(
   )
   if (error !== undefined) throw problem(response.status, error)
   return data
+}
+
+/**
+ * One page of the caller's mentions, newest message first (gh-29, doc 02 §3.1.8).
+ *
+ * Seen mentions are listed too, with `isNew: false`; `body` is the message's current
+ * text, tokens included.
+ */
+export async function listMentions(accessToken: string, cursor?: string): Promise<MentionPage> {
+  const { data, error, response } = await client.GET('/api/v1/mentions', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    params: { query: cursor ? { cursor } : {} },
+  })
+  if (error !== undefined) throw problem(response.status, error)
+  return data
+}
+
+/** How many of the caller's mentions are new, across every channel they can see. */
+export async function mentionCount(accessToken: string): Promise<{ newCount: number }> {
+  const { data, error, response } = await client.GET('/api/v1/mentions/count', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  // Tested on `data`: this route declares no error response, so `error` is typed `never`
+  // and narrowing on it would leave `response` unusable.
+  if (data === undefined) throw problem(response.status, error)
+  return data
+}
+
+/** The caller followed a mention. Idempotent; a 404 means it is gone or not theirs. */
+export async function markMentionSeen(accessToken: string, messageId: string): Promise<void> {
+  const { error, response } = await client.POST('/api/v1/mentions/{message_id}/seen', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    params: { path: { message_id: messageId } },
+  })
+  if (error !== undefined) throw problem(response.status, error)
+}
+
+/** The caller opened a thread: their mentions in its replies are seen. */
+export async function markThreadSeen(accessToken: string, rootId: string): Promise<void> {
+  const { error, response } = await client.POST('/api/v1/messages/{message_id}/thread/seen', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    params: { path: { message_id: rootId } },
+  })
+  if (error !== undefined) throw problem(response.status, error)
 }
 
 /** Take a reaction back. Removing one that is not there is a 200, not an error. */

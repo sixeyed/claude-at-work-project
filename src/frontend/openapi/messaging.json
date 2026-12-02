@@ -214,6 +214,10 @@
             ],
             "title": "Lastreadid"
           },
+          "mentionCount": {
+            "title": "Mentioncount",
+            "type": "integer"
+          },
           "myRole": {
             "anyOf": [
               {
@@ -266,6 +270,7 @@
           "version",
           "lastReadId",
           "unreadCount",
+          "mentionCount",
           "dmPartnerId"
         ],
         "title": "ChannelResponse",
@@ -388,6 +393,117 @@
           "messageId"
         ],
         "title": "MarkReadRequest",
+        "type": "object"
+      },
+      "MentionCountResponse": {
+        "description": "How many of the caller's mentions are new, across every channel they can see.",
+        "properties": {
+          "newCount": {
+            "title": "Newcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "newCount"
+        ],
+        "title": "MentionCountResponse",
+        "type": "object"
+      },
+      "MentionListResponse": {
+        "description": "The list envelope from Conventions §4.1. Newest message first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MentionResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MentionListResponse",
+        "type": "object"
+      },
+      "MentionResponse": {
+        "description": "One mention of the caller: the message it is in, and whether it is still new.\n\n`body` is the message's current text — `<@id>` tokens included, which the SPA\nrenders as names — so an edit shows here. `authorId` is a bare id, as on\n`MessageResponse`. `isNew` is the mention's own state, not a read marker's.",
+        "properties": {
+          "authorId": {
+            "format": "uuid",
+            "title": "Authorid",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "channelId": {
+            "format": "uuid",
+            "title": "Channelid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "editedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Editedat"
+          },
+          "isNew": {
+            "title": "Isnew",
+            "type": "boolean"
+          },
+          "messageId": {
+            "format": "uuid",
+            "title": "Messageid",
+            "type": "string"
+          },
+          "threadRootId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threadrootid"
+          }
+        },
+        "required": [
+          "messageId",
+          "channelId",
+          "threadRootId",
+          "authorId",
+          "body",
+          "createdAt",
+          "editedAt",
+          "isNew"
+        ],
+        "title": "MentionResponse",
         "type": "object"
       },
       "MessageListResponse": {
@@ -1396,6 +1512,127 @@
         ]
       }
     },
+    "/api/v1/mentions": {
+      "get": {
+        "description": "The caller's mentions, newest message first, cursor-paginated.\n\nSeen ones are listed too, with `isNew: false` — \"new\" is a state of the mention,\nnot a filter. `body` is the message's current text.",
+        "operationId": "list_mentions_api_v1_mentions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MentionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Mentions",
+        "tags": [
+          "mentions"
+        ]
+      }
+    },
+    "/api/v1/mentions/count": {
+      "get": {
+        "description": "How many of the caller's mentions are new, across every channel they can see.\n\nThe sidebar's list is only its first page of channels, so a sum of their pills\nwould not be the total.",
+        "operationId": "count_new_mentions_api_v1_mentions_count_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MentionCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Count New Mentions",
+        "tags": [
+          "mentions"
+        ]
+      }
+    },
+    "/api/v1/mentions/{message_id}/seen": {
+      "post": {
+        "description": "The caller followed a mention: that one is seen.\n\nIdempotent — 204 for a mention already seen, so two tabs and a double click all\nsucceed. Every tab of the caller is told after the commit, only if it changed.",
+        "operationId": "mark_mention_seen_api_v1_mentions__message_id__seen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Mention Seen",
+        "tags": [
+          "mentions"
+        ]
+      }
+    },
     "/api/v1/messages/{message_id}": {
       "delete": {
         "description": "Tombstone a message. The author, or an admin of its channel.\n\n**200 with the tombstoned message, not 204.** A delete here does not remove\na row from the list \u2014 it stays with `body: \"\"` and `deletedAt` set, and the\nclient has to render it. With 204 the client would have to refetch a page it\nis already holding to learn what to draw; with the row in hand it replaces\none entry in its cache. The same argument as returning the created row from\na `POST`, and a deliberate deviation from \"DELETE returns 204\" rather than a\nsurprise in the OpenAPI document.\n\nDeleting twice returns the same tombstone, unchanged \u2014 and enqueues no\nsecond index job, because nothing about the document changed.",
@@ -1762,6 +1999,43 @@
           }
         },
         "summary": "Get Thread",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/messages/{message_id}/thread/seen": {
+      "post": {
+        "description": "The caller opened a thread: their mentions in its replies are seen.\n\nA POST, never a GET with a side effect: a refetch of the thread would mark it\nseen. 204 whether or not anything was new, so two tabs and a retry all succeed.\nA reply's id is \"No such thread.\", as `get_thread` answers it; an unseen channel\nis the usual \"No such channel.\".",
+        "operationId": "mark_thread_seen_api_v1_messages__message_id__thread_seen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Thread Seen",
         "tags": [
           "messages"
         ]

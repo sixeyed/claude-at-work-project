@@ -30,11 +30,13 @@ export function useChannelMembers(
   accessToken: string,
   workspaceId: string | null,
   channelId: string | undefined,
+  /** Off until wanted: the mention picker asks only once an `@` is typed. */
+  enabled = true,
 ) {
   return useQuery({
     queryKey: memberKeys.list(workspaceId, channelId),
     queryFn: () => listChannelMembers(accessToken, channelId as string),
-    enabled: Boolean(channelId),
+    enabled: Boolean(channelId) && enabled,
     select: (page) => page.items,
   })
 }

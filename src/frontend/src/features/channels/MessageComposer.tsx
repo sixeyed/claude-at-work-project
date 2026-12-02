@@ -42,6 +42,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -54,6 +55,10 @@ import { useChatStore } from '../../stores/chat'
 import { AttachmentChips } from '../attachments/AttachmentChips'
 import { ALLOWED_TYPES, MAX_FILES, filesFromPaste } from '../attachments/rules'
 import { addFiles } from '../attachments/uploads'
+import { MentionDirectoryContext } from '../mentions/MentionContext'
+import { MentionPicker } from '../mentions/MentionPicker'
+import { encodeMentions } from '../mentions/mentionTokens'
+import { useMentionPicker } from '../mentions/useMentionPicker'
 import { TypingIndicator } from './TypingIndicator'
 import { useSendMessage } from './useMessages'
 import { useTyping } from './useTyping'
@@ -100,6 +105,14 @@ export function MessageComposer({
     token.current = accessToken
   }, [accessToken])
   const picker = useRef<HTMLInputElement>(null)
+  // `@` in the box offers people to mention (gh-29). The file input above is `picker`.
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const { people } = useContext(MentionDirectoryContext)
+  const mentions = useMentionPicker({
+    value: draft,
+    onChange: (next) => setDraft(channelId, next),
+    textarea,
+  })
   const [batchError, setBatchError] = useState<string | null>(null)
 
   const offline = connectionStatus !== 'connected'
@@ -124,14 +137,18 @@ export function MessageComposer({
     // The draft and the chips are cleared straight away, because the message is
     // already on screen — and put back if the send is refused (`useSendMessage`),
     // so nothing typed or attached is lost.
-    const body = draft
+    // The box holds `@Name`; the server reads tokens. A refused send puts the `@Name`
+    // text back (`restoreText`), not the token.
+    const body = encodeMentions(draft, people)
     const attachments = chips
     clearDraft(channelId)
     clearChips(channelId)
-    send.mutate({ channelId, body, attachments })
+    send.mutate({ channelId, body, attachments, restoreText: draft })
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // The picker's keys first: Enter picks the highlighted person and never sends.
+    if (mentions.onKeyDown(event)) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       submit()
@@ -191,21 +208,28 @@ export function MessageComposer({
           >
             📎
           </button>
-          <textarea
-            data-testid="message-composer-input"
-            value={draft}
-            onChange={(event) => {
-              setDraft(channelId, event.target.value)
-              onKeystroke()
-            }}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            rows={2}
-            disabled={offline}
-            aria-label={`Message ${channelTitle}`}
-            placeholder={offline ? 'Reconnecting…' : `Message ${channelTitle}`}
-            className="min-w-0 flex-1 resize-none rounded border border-border bg-surface px-3 py-2 text-sm text-ink disabled:opacity-60"
-          />
+          <div className="relative min-w-0 flex-1">
+            <MentionPicker picker={mentions} />
+            <textarea
+              ref={textarea}
+              data-testid="message-composer-input"
+              value={draft}
+              onChange={(event) => {
+                setDraft(channelId, event.target.value)
+                onKeystroke()
+                mentions.onCaret()
+              }}
+              onKeyDown={onKeyDown}
+              onKeyUp={mentions.onCaret}
+              onClick={mentions.onCaret}
+              onPaste={onPaste}
+              rows={2}
+              disabled={offline}
+              aria-label={`Message ${channelTitle}`}
+              placeholder={offline ? 'Reconnecting…' : `Message ${channelTitle}`}
+              className="w-full resize-none rounded border border-border bg-surface px-3 py-2 text-sm text-ink disabled:opacity-60"
+            />
+          </div>
           <button
             type="submit"
             data-testid="message-composer-send"

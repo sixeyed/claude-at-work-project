@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from contracts.assets import AttachmentMeta
 from messaging import attachments as attachments_domain
-from messaging import channels
+from messaging import channels, mentions
 from messaging.channels import VersionConflictError
 from messaging.models import Message, MessageAttachment
 from shared import CursorPart, Page, PageRequest, build_page, encode_cursor
@@ -51,6 +51,7 @@ __all__ = [
     "NoSuchMessageError",
     "NotAuthorError",
     "NotDeletableError",
+    "TooManyMentionsError",
     "VersionConflictError",
     "create",
     "delete",
@@ -71,6 +72,10 @@ class BodyRequiredError(Exception):
 
 class BodyTooLongError(Exception):
     """Longer than the configured maximum."""
+
+
+class TooManyMentionsError(Exception):
+    """More different people mentioned than `mentions.MAX_MENTIONS` (Req 4)."""
 
 
 class NotAuthorError(Exception):
@@ -114,6 +119,11 @@ def validate_body(raw: str, *, max_chars: int, allow_empty: bool = False) -> str
         raise BodyRequiredError
     if len(raw) > max_chars:
         raise BodyTooLongError
+    # After the older rules, so "too long" is never masked. The text alone decides,
+    # before any lookup: the author's and ineligible people's tokens count, and so
+    # both transports and every path judge it the same (decision 11).
+    if len(mentions.parse(raw)) > mentions.MAX_MENTIONS:
+        raise TooManyMentionsError
 
     return raw
 

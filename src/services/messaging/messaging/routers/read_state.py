@@ -14,7 +14,7 @@ import socketio
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from messaging import read_state, realtime
+from messaging import mentions, read_state, realtime
 from messaging.db import session as db_session
 from messaging.schemas import MarkReadRequest
 from shared import ProblemException, UserPrincipal, require_user
@@ -49,7 +49,19 @@ async def mark_read(
     if advanced is None:
         raise ProblemException.not_found("No such channel.")
 
+    # Moved or not: the stored marker may already be past what was sent, and a
+    # mention behind it is seen (decision 15).
+    seen = await mentions.seen_up_to_marker(
+        session, user_id=principal.user_id, channel_id=channel_id
+    )
     await session.commit()
+    if seen:
+        await realtime.publish_mentions_changed(
+            sio,
+            workspace_id=principal.workspace_id,
+            channel_id=channel_id,
+            user_ids=[principal.user_id],
+        )
     if advanced:
         await realtime.publish_read_receipt(
             sio,

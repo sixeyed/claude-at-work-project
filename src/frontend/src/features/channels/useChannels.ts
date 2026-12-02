@@ -21,6 +21,7 @@ import {
   type Channel,
   type ChannelKind,
 } from '../../lib/api/messaging'
+import { mentionKeys } from '../mentions/mentionKeys'
 
 export const channelKeys = {
   list: (workspaceId: string | null) => ['channels', workspaceId] as const,
@@ -62,6 +63,12 @@ export function useChannelListRefresh(workspaceId: string | null): void {
     function refetch() {
       void queryClient.refetchQueries(
         { queryKey: channelKeys.list(workspaceId) },
+        { cancelRefetch: false },
+      )
+      // The Mentions total comes back with the pills it sums (gh-29): the same return, the
+      // same rule, and `useMentionCount` leaves window focus off for the same reason.
+      void queryClient.refetchQueries(
+        { queryKey: mentionKeys.count(workspaceId) },
         { cancelRefetch: false },
       )
     }

@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `15f83a1c494a-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `e3a85392db4d-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `15f83a1c494a-dirty` |
-| Unit | ✅ passed | 2707 | 0 | 0 | `15f83a1c494a-dirty` |
-| Integration | ✅ passed | 747 | 0 | 0 | `15f83a1c494a-dirty` |
-| End-to-end | ✅ passed | 33 | 0 | 0 | `15f83a1c494a-dirty` |
+| Lint | ✅ passed | | | | `e3a85392db4d-dirty` |
+| Unit | ✅ passed | 2813 | 0 | 0 | `e3a85392db4d-dirty` |
+| Integration | ✅ passed | 795 | 0 | 0 | `e3a85392db4d-dirty` |
+| End-to-end | ✅ passed | 34 | 0 | 0 | `e3a85392db4d-dirty` |
 
 ## Failures
 
@@ -76,6 +76,14 @@ None.
 | Scenario | Result |
 |---|---|
 | Grace sees the image and the PDF Ada sends | ✅ passed |
+
+### Mentions
+
+1 of 1 passed.
+
+| Scenario | Result |
+|---|---|
+| Grace follows Ada's mention to the message | ✅ passed |
 
 ### Message actions
 
@@ -183,12 +191,12 @@ None.
 | asset | ✅ 39 passed | ✅ 34 passed |
 | auth | ✅ 116 passed | ✅ 171 passed |
 | canvas | ✅ 72 passed | ✅ 70 passed |
-| messaging | ✅ 206 passed | ✅ 369 passed |
-| other | ✅ 943 passed | ✅ 54 passed |
+| messaging | ✅ 230 passed | ✅ 414 passed |
+| other | ✅ 943 passed | ✅ 57 passed |
 | shared | ✅ 107 passed | ✅ 26 passed |
 | testkit | ✅ 146 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 1059 passed | — |
+| frontend | ✅ 1141 passed | — |
 
 ## Coverage
 
@@ -200,7 +208,7 @@ Unit tests only.
 | auth | `██████░░░░` 62% | `██░░░░░░░░` 23% |
 | canvas | `██████░░░░` 62% | `████░░░░░░` 40% |
 | contracts | `██████████` 100% | — |
-| messaging | `█████░░░░░` 57% | `███░░░░░░░` 38% |
+| messaging | `█████░░░░░` 57% | `███░░░░░░░` 36% |
 | shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 94% | `████████░░` 88% |
+| frontend | `█████████░` 95% | `████████░░` 88% |

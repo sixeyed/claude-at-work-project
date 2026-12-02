@@ -531,9 +531,9 @@ export function useSendMessage(
         reapplyAfterFetch(queryClient, key, () => upsertMessage(queryClient, key, message))
       }
     },
-    onError: (error, { channelId: sentTo, body, attachments }, context) => {
+    onError: (error, { channelId: sentTo, body, attachments, restoreText }, context) => {
       if (context) removeMessage(queryClient, keyFor(sentTo), context.pendingId)
-      restoreRefusedSend(sentTo, body, attachments)
+      restoreRefusedSend(sentTo, restoreText ?? body, attachments)
       useChatStore.getState().setSendError(sentTo, describeSendError(error))
     },
   })
@@ -544,6 +544,11 @@ export interface SendVariables {
   channelId: string
   body: string
   attachments: Chip[]
+  /**
+   * What the box held, for a refused send to put back — `@Name`, where `body` carries
+   * `<@id>` tokens (gh-29). Absent, the body is restored as it was sent.
+   */
+  restoreText?: string
 }
 
 /**

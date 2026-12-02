@@ -260,7 +260,9 @@ histograms, ES bulk latency.
 - ~~**Specialised worker pools**~~ — 🟢 **Decided 2026-09-14 (register D17).** Two pools,
   `notify` and `batch`, split on latency, with `notify` off until its handler ships. See §5.3 and the
   [ADR](../adr/260914-worker-pools-split-on-latency.md).
-- Notification channels in scope for v1 (in-app only vs. push + email).
+- ~~Notification channels in scope for v1~~ — 🟢 **Decided 2026-12 (register D18, gh-29): in-app
+  only.** Mentions are stored and signalled by Messaging (doc 02 §3.1.8); `jobs:notify`, `notify.dispatch`
+  and the `notify` pool stay unused until push or email is wanted.
 - Whether canvas search (`canvas` index) ships in v1 — depends on Canvas producing a text
   projection.
 - ~~Result write-back mechanism~~ — 🟢 **Decided 2026-07-27:** internal endpoint + service

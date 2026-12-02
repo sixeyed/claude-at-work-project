@@ -6,7 +6,15 @@
  * Ids are fresh per call so two factory values never collide by accident.
  */
 
-import type { Attachment, Channel, HistoryPage, Message, ThreadPage } from '../lib/api/messaging'
+import type {
+  Attachment,
+  Channel,
+  HistoryPage,
+  Mention,
+  MentionPage,
+  Message,
+  ThreadPage,
+} from '../lib/api/messaging'
 import type { WorkspaceMember } from '../lib/auth/api'
 import type { Session } from '../lib/auth/session'
 import type { Chip } from '../stores/attachments'
@@ -48,9 +56,30 @@ export function aChannel(overrides: Partial<Channel> = {}): Channel {
     myRole: null,
     lastReadId: null,
     unreadCount: 0,
+    mentionCount: 0,
     dmPartnerId: null,
     ...overrides,
   }
+}
+
+/** One entry of the Mentions list, as `GET /mentions` sends it: new, top-level, unedited. */
+export function aMention(overrides: Partial<Mention> = {}): Mention {
+  return {
+    messageId: id(),
+    channelId: id(),
+    threadRootId: null,
+    authorId: id(),
+    body: 'can you look?',
+    createdAt: AT,
+    editedAt: null,
+    isNew: true,
+    ...overrides,
+  }
+}
+
+/** One page of the Mentions list, newest first — the wire order. */
+export function aMentionPage(items: Mention[], nextCursor: string | null = null): MentionPage {
+  return { items, nextCursor }
 }
 
 export function aMessage(overrides: Partial<Message> = {}): Message {

@@ -700,3 +700,62 @@ describe('useChannelSocket — a window and the live socket (gh-19 decision 30a)
     expect(allItems(queryClient).filter((m) => m.id === live.id)).toHaveLength(1)
   })
 })
+
+describe('useChannelSocket — mentions (gh-29 Req 10)', () => {
+  const ELSEWHERE = 'workspace-2'
+  // Literal keys, so the test does not depend on the module that builds them.
+  const keysOf = (workspace: string) => [
+    ['channels', workspace],
+    ['mentions', workspace],
+    ['mentions-count', workspace],
+  ]
+  const invalidated = (queryClient: ReturnType<typeof createTestQueryClient>, workspace: string) =>
+    keysOf(workspace).map((key) => queryClient.getQueryState(key)?.isInvalidated)
+  const seed = (queryClient: ReturnType<typeof createTestQueryClient>) => {
+    for (const workspace of [WORKSPACE, ELSEWHERE])
+      for (const key of keysOf(workspace)) queryClient.setQueryData(key, [])
+  }
+
+  function connected() {
+    const queryClient = createTestQueryClient()
+    renderHookWithProviders(() => useChannelSocket('token', WORKSPACE, CHANNEL, ADA), {
+      queryClient,
+    })
+    const socket = latestSocket()
+    // A connect refetches the channel list: settle that first, then seed clean entries.
+    act(() => socket.serverConnect())
+    seed(queryClient)
+    return { queryClient, socket }
+  }
+
+  it('mentions_changed invalidates the channels, the list and the count', () => {
+    const { queryClient, socket } = connected()
+    expect(invalidated(queryClient, WORKSPACE)).toEqual([false, false, false])
+
+    act(() => socket.serverEmit('mentions_changed', { channelId: CHANNEL }))
+
+    expect(invalidated(queryClient, WORKSPACE)).toEqual([true, true, true])
+  })
+
+  it('a reconnect invalidates the mention list and count', () => {
+    const { queryClient, socket } = connected()
+    expect(invalidated(queryClient, WORKSPACE)).toEqual([false, false, false])
+
+    act(() => socket.serverDisconnect())
+    act(() => socket.serverConnect())
+
+    expect(invalidated(queryClient, WORKSPACE).slice(1)).toEqual([true, true])
+    // Another workspace's list and count are not this connection's to refetch.
+    expect(invalidated(queryClient, ELSEWHERE)).toEqual([false, false, false])
+  })
+
+  it('another workspace’s keys are untouched', () => {
+    const { queryClient, socket } = connected()
+
+    act(() => socket.serverEmit('mentions_changed', { channelId: CHANNEL }))
+
+    // The positive: this workspace's three are invalidated, so the event was handled.
+    expect(invalidated(queryClient, WORKSPACE)).toEqual([true, true, true])
+    expect(invalidated(queryClient, ELSEWHERE)).toEqual([false, false, false])
+  })
+})

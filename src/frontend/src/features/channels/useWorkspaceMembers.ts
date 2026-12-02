@@ -36,6 +36,12 @@ export const directoryKeys = {
 export interface Directory {
   /** A display name for a user id, or a shortened id if we have no better. */
   nameFor: (userId: string) => string
+  /**
+   * The name, or `undefined` for an id the directory lacks — where a caller says `@unknown`
+   * rather than show a shortened id. An unknown id is handed to the tracker exactly as
+   * `nameFor` hands it.
+   */
+  lookup: (userId: string) => string | undefined
   members: WorkspaceMember[]
 }
 
@@ -78,13 +84,15 @@ export function useWorkspaceMembers(accessToken: string, workspaceId: string | n
     if (workspaceId && unknown.size > 0) tracker.saw(workspaceId, unknown)
   })
 
+  function lookup(userId: string): string | undefined {
+    const name = byId.get(userId)
+    if (name === undefined) unknown.add(userId)
+    return name
+  }
+
   return {
     members,
-    nameFor: (userId) => {
-      const name = byId.get(userId)
-      if (name !== undefined) return name
-      unknown.add(userId)
-      return shortId(userId)
-    },
+    nameFor: (userId) => lookup(userId) ?? shortId(userId),
+    lookup,
   }
 }

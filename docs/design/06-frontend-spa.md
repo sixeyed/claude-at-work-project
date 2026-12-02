@@ -214,6 +214,32 @@ offline/reconnecting UI.
   `read_receipt_updated`, `user_typing` and update TanStack Query caches.
 - Debounce `typing`.
 
+**Mentions — added 2026-12 (gh-29, register D54; server side in doc 02 §3.1.8).**
+
+- **The picker.** `@` at the start of a box or after whitespace opens a `listbox` named "People to
+  mention" (message box, thread box and edit box alike): at most 8 people sorted by name, matched at
+  the start of any word with **its own fold** — NFD, combining marks dropped, lower-cased — so `jose`
+  finds `José`. Search's `fold` is not used: it keeps accents and matches whole names. Arrow keys
+  move and wrap; Enter or Tab insert `@Name ` and **never send or save**; Escape closes the list and
+  the next Escape cancels an edit as before. A public channel offers the workspace directory; a
+  private channel or DM offers its members (first page, fetched once the picker opens).
+- **The boxes show `@Name`.** `encodeMentions` turns each `@` + the exact display name of a member
+  (longest first, then a non-letter/digit or the end) into `<@id>` on send; the edit box is seeded by
+  `decodeMentions`, which keeps a token it cannot name raw so it survives the save. A refused send
+  puts the `@Name` text back.
+- **Rendering.** `<MessageText>` shows a token as `@` + the directory's current name, styled, in
+  messages, search results and the Mentions list; an id the directory lacks is `@unknown`.
+  `MentionDirectoryContext` is provided once in `ChatLayout`, `MentionChannelContext` by `ChannelView`.
+- **Counts and entry.** A channel or DM row shows `@N` beside the unread pill, hidden on the channel
+  being read. **Mentions** is the first item of the sidebar nav with the server's total
+  (`GET /mentions/count`, polled with the channel list and refetched on a return to the tab).
+  `/mentions` lists newest first with a **New** marker and a **Load older** button; following an
+  entry posts its "seen" and goes to `messageLink`, even when the post is refused. The list is never
+  cached (`gcTime: 0`).
+- **Live.** `mentions_changed` invalidates the channel list, the Mentions list and the total; a
+  reconnect invalidates the last two. Opening a thread posts `POST /messages/{root}/thread/seen`, and
+  again for each loaded reply that mentions the reader and appears or changes while it is open.
+
 **Read state — added 2026-10-02.** What the SPA does with the server's read marker
 (register D31; the polling choice is in `docs/adr/261002-unread-state-polls-rather-than-pushes.md`):
 

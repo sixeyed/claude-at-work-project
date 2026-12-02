@@ -36,6 +36,7 @@ from messaging.models import (
     ChannelMember,
     ChannelRead,
     Message,
+    MessageMention,
 )
 from shared import CursorPart, Page, PageRequest, build_page, uuid7
 
@@ -115,6 +116,8 @@ class VisibleChannel:
     my_role: str | None
     last_read_id: uuid.UUID | None = None
     unread_count: int = 0
+    #: New mentions of the caller in this channel; filled with the read state.
+    mention_count: int = 0
     #: The other person in a DM, per caller; `None` on any other kind.
     dm_partner_id: uuid.UUID | None = None
 
@@ -393,12 +396,27 @@ def _with_read_state(query: Select, user_id: uuid.UUID) -> Select:
         .correlate(Channel, ChannelRead)
         .scalar_subquery()
     )
+    # The caller's new mentions here, served by `ix_message_mentions_new`
+    # (partial on `seen_at IS NULL`). Replies count: a mention in a thread is new
+    # until the thread is opened.
+    mentioned = (
+        select(func.count())
+        .select_from(MessageMention)
+        .where(
+            MessageMention.channel_id == Channel.id,
+            MessageMention.user_id == user_id,
+            MessageMention.seen_at.is_(None),
+        )
+        .correlate(Channel)
+        .scalar_subquery()
+    )
     return query.outerjoin(
         ChannelRead,
         (ChannelRead.channel_id == Channel.id) & (ChannelRead.user_id == user_id),
     ).add_columns(
         ChannelRead.last_read_id.label("last_read_id"),
         unread.label("unread_count"),
+        mentioned.label("mention_count"),
     )
 
 
@@ -417,6 +435,7 @@ def _visible_from(row: Row, user_id: uuid.UUID) -> VisibleChannel:
         my_role=row[1],
         last_read_id=columns.get("last_read_id"),
         unread_count=columns.get("unread_count", 0),
+        mention_count=columns.get("mention_count", 0),
         dm_partner_id=dms.partner_of(row[0], user_id),
     )
 
@@ -490,8 +509,17 @@ async def visible_ids(
     per request, which is why removing someone from a private channel or
     archiving one takes effect in search immediately with nothing to reindex.
     """
-    query = _visible_query(workspace_id, user_id).with_only_columns(Channel.id).order_by(None)
+    query = visible_ids_query(workspace_id=workspace_id, user_id=user_id)
     return list((await session.execute(query)).scalars().all())
+
+
+def visible_ids_query(*, workspace_id: uuid.UUID, user_id: uuid.UUID) -> Select:
+    """`visible_ids`' query itself, for use as a subquery: one definition of "can see".
+
+    The mention list and counts filter on it, so a mention in a channel the reader has
+    lost — removed, or archived — is hidden at read time, with nothing to clean up.
+    """
+    return _visible_query(workspace_id, user_id).with_only_columns(Channel.id).order_by(None)
 
 
 async def is_member(session: AsyncSession, *, channel_id: uuid.UUID, user_id: uuid.UUID) -> bool:

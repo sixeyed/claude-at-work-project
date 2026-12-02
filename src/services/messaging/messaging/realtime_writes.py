@@ -53,6 +53,7 @@ from messaging import (
     channels,
     dms,
     indexing,
+    mentions,
     messages,
     reactions,
     read_state,
@@ -65,6 +66,9 @@ from messaging.schemas import MAX_BODY_FIELD_LENGTH, CamelRequest
 from shared import ProblemException, TokenState, UserPrincipal, uuid7
 
 _log = logging.getLogger("collabhub.messaging.realtime_writes")
+
+#: The REST route's wording (`routers.messages._BODY_PROBLEMS`), so one client parser serves both.
+_TOO_MANY_MENTIONS = f"A message can mention at most {mentions.MAX_MENTIONS} people."
 
 
 class SendMessagePayload(CamelRequest):
@@ -224,6 +228,8 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
                 raise _body_problem("A message cannot be empty.") from exc
             except messages.BodyTooLongError as exc:
                 raise _body_problem(f"A message must be {max_chars} characters or fewer.") from exc
+            except messages.TooManyMentionsError as exc:
+                raise _body_problem(_TOO_MANY_MENTIONS) from exc
 
             # Before the insert, as the REST route does (plan decision 15).
             first_in_dm = await dms.opens_dm(session, visible.channel, thread_root_id=root_id)
@@ -249,12 +255,21 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
                 attachments=metas,
             )
 
+            # The same rule, in the same transaction, as the REST route.
+            change = await mentions.sync(session, message=created)
+
             # A message nobody has seen yet has no reactions and no replies, so no query.
             response = _as_message(created, reactions=[], attachments=stored)
             await session.commit()
 
             # Commit, then publish. A broadcast for a row whose transaction failed
             # is a message that exists only in other people's windows.
+            await realtime.publish_mentions_changed(
+                sio,
+                workspace_id=principal.workspace_id,
+                channel_id=event.channel_id,
+                user_ids=change.affected,
+            )
             await realtime.publish_message_received(sio, response)
             pair = dms.pair_of(visible.channel) if first_in_dm else None
             if pair is not None:
@@ -295,6 +310,8 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
                     f"A message must be {context.settings.messaging_max_body_chars} "
                     "characters or fewer."
                 ) from exc
+            except messages.TooManyMentionsError as exc:
+                raise _body_problem(_TOO_MANY_MENTIONS) from exc
             except messages.AlreadyDeletedError as exc:
                 raise ProblemException.conflict("This message was deleted.") from exc
             except messages.NotAuthorError as exc:
@@ -306,6 +323,8 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
 
             if edited is None:
                 raise ProblemException.not_found("No such channel.")
+
+            change = await mentions.sync(session, message=edited)
 
             # An edit changes the text and nothing else — the reactions and the
             # attachments stay.
@@ -324,6 +343,12 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
             await session.commit()
 
         await realtime.publish_message_edited(sio, response)
+        await realtime.publish_mentions_changed(
+            sio,
+            workspace_id=principal.workspace_id,
+            channel_id=edited.channel_id,
+            user_ids=change.affected,
+        )
         await indexing.enqueue_upsert(context.jobs, response, workspace_id=principal.workspace_id)
         return _ok(response.model_dump(mode="json", by_alias=True))
 
@@ -353,6 +378,8 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
             if result.deleted_now:
                 # The REST delete clears them too: one rule, both transports.
                 await reactions.clear_for_message(session, message_id=event.message_id)
+            # A tombstone mentions nobody; a repeat delete changes nothing.
+            change = await mentions.sync(session, message=result.message)
 
             # A deleted root keeps its summary (R10); a tombstone shows no
             # attachments (`_as_message` applies `visible`).
@@ -365,6 +392,12 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
             await session.commit()
 
             await realtime.publish_message_deleted(sio, response)
+            await realtime.publish_mentions_changed(
+                sio,
+                workspace_id=principal.workspace_id,
+                channel_id=result.message.channel_id,
+                user_ids=change.affected,
+            )
             if result.deleted_now and result.message.thread_root_id is not None:
                 # A deleted reply lowers its root's count, read after the commit.
                 await publish_reply_summary(
@@ -401,8 +434,20 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
             )
             if advanced is None:
                 raise ProblemException.not_found("No such channel.")
+            # Moved or not: the stored marker may already be past what was sent.
+            seen = await mentions.seen_up_to_marker(
+                session, user_id=principal.user_id, channel_id=event.channel_id
+            )
             await session.commit()
 
+        if seen:
+            # Every tab, this one included: it refetches its counts.
+            await realtime.publish_mentions_changed(
+                sio,
+                workspace_id=principal.workspace_id,
+                channel_id=event.channel_id,
+                user_ids=[principal.user_id],
+            )
         if advanced:
             await realtime.publish_read_receipt(
                 sio,

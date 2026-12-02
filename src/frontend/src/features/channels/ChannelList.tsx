@@ -15,6 +15,7 @@ import { NavLink } from 'react-router-dom'
 
 import { useChatStore } from '../../stores/chat'
 import { isDm } from './directMessages'
+import { MentionBadge } from './MentionBadge'
 import { UnreadBadge } from './UnreadBadge'
 import { useChannelListRefresh, useChannels } from './useChannels'
 
@@ -62,6 +63,8 @@ export function ChannelList({ accessToken, workspaceId, onNavigate }: Props) {
     <ul data-testid="channel-list" className="flex flex-col gap-0.5 p-2">
       {channels.map((channel) => {
         const unread = channel.unreadCount > 0 && channel.id !== readingChannelId
+        // Hidden on the open channel by the same test: reading it is what clears them.
+        const mentioned = channel.mentionCount > 0 && channel.id !== readingChannelId
         return (
           <li key={channel.id}>
             <NavLink
@@ -82,7 +85,12 @@ export function ChannelList({ accessToken, workspaceId, onNavigate }: Props) {
                 </span>{' '}
                 <span className={unread ? 'font-semibold' : undefined}>{channel.name}</span>
               </span>
-              {unread && <UnreadBadge count={channel.unreadCount} />}
+              {(unread || mentioned) && (
+                <span className="flex items-center gap-1">
+                  {mentioned && <MentionBadge count={channel.mentionCount} />}
+                  {unread && <UnreadBadge count={channel.unreadCount} />}
+                </span>
+              )}
             </NavLink>
           </li>
         )
