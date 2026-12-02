@@ -9,6 +9,7 @@
 
 import type * as Y from 'yjs'
 
+import { textOn } from '../../lib/contrast'
 import { initials } from '../presence/presence'
 import { layerLabel, layerOrder } from './shapes'
 import { useShapes } from './useShapes'
@@ -33,7 +34,7 @@ export function LayersPanel({ doc, selectedId, onSelect, chips }: Props) {
     <aside
       aria-label="Layers"
       data-testid="layers-panel"
-      className="flex w-56 flex-col gap-1 overflow-y-auto rounded border border-border p-2"
+      className="flex w-56 flex-col gap-1 overflow-y-auto rounded-xl border-2 border-ink bg-surface p-2"
     >
       {rows.map((shape) => (
         <div key={shape.id} className="flex items-center gap-1">
@@ -43,14 +44,14 @@ export function LayersPanel({ doc, selectedId, onSelect, chips }: Props) {
             data-testid="layer-row"
             data-shape-id={shape.id}
             onClick={() => onSelect(shape.id)}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left text-sm text-ink aria-pressed:bg-accent aria-pressed:text-accent-ink"
+            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm text-ink hover:bg-surface-sunken aria-pressed:bg-you aria-pressed:text-you-ink"
           >
             <span
               aria-hidden="true"
               data-testid="layer-swatch"
               data-fill={shape.fill}
               style={{ backgroundColor: shape.fill }}
-              className="h-4 w-4 shrink-0 rounded border border-border"
+              className="size-4 shrink-0 rounded-sm border-2 border-ink"
             />
             <span className="truncate">{layerLabel(shape)}</span>
           </button>
@@ -63,8 +64,10 @@ export function LayersPanel({ doc, selectedId, onSelect, chips }: Props) {
               data-testid="selection-chip"
               data-shape-id={shape.id}
               data-user-id={chip.userId}
-              className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-medium text-white"
-              style={{ backgroundColor: chip.colour }}
+              className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold"
+              // The person's colour is data and stays as it is; the text is whichever of ink and
+              // white reads better on it (decision 21).
+              style={{ backgroundColor: chip.colour, color: textOn(chip.colour) }}
             >
               {initials(chip.name)}
             </span>

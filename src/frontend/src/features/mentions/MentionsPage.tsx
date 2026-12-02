@@ -11,6 +11,7 @@
 
 import { Link } from 'react-router-dom'
 
+import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { messageLink } from '../channels/messageLink'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
@@ -39,21 +40,15 @@ export function MentionsPage({ accessToken, workspaceId }: Props) {
   )
 
   return (
-    <div className="flex flex-col gap-3 p-6">
-      <h1 className="text-lg font-semibold text-ink">Mentions</h1>
+    <div className="flex flex-col gap-3 p-(--gutter)">
+      <h1 className="font-display text-heading font-extrabold text-ink">Mentions</h1>
 
       {list.isPending ? (
         <p className="text-sm text-ink-muted">Loading mentions…</p>
       ) : list.data === undefined ? (
         <div className="flex flex-col items-start gap-3">
           <ProblemBanner error={list.error} />
-          <button
-            type="button"
-            onClick={() => void list.refetch()}
-            className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-ink"
-          >
-            Retry
-          </button>
+          <Button onClick={() => void list.refetch()}>Retry</Button>
         </div>
       ) : items.length === 0 ? (
         <p role="status" className="text-sm text-ink-muted">
@@ -72,7 +67,7 @@ export function MentionsPage({ accessToken, workspaceId }: Props) {
                 data-testid="mention-entry"
                 data-new={item.isNew ? 'true' : 'false'}
                 onClick={() => markSeen.mutate(item.messageId)}
-                className="flex flex-col gap-0.5 rounded px-3 py-2 hover:bg-surface-sunken"
+                className="flex min-h-11 flex-col gap-0.5 rounded-xl px-3 py-2 hover:bg-surface"
               >
                 <span className="flex items-baseline gap-2 text-xs text-ink-muted">
                   <span className="font-medium text-ink">{channelTitle(item.channelId) ?? '#…'}</span>
@@ -80,7 +75,7 @@ export function MentionsPage({ accessToken, workspaceId }: Props) {
                   <time dateTime={item.createdAt}>{formatDateTime(item.createdAt, clock)}</time>
                   {item.editedAt && <span>(edited)</span>}
                   {item.isNew && (
-                    <span className="rounded bg-accent px-1.5 font-semibold text-accent-ink">New</span>
+                    <span className="rounded-sm bg-you px-1.5 font-bold text-you-ink">New</span>
                   )}
                 </span>
                 <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
@@ -95,14 +90,14 @@ export function MentionsPage({ accessToken, workspaceId }: Props) {
       {list.data !== undefined && <ProblemBanner error={list.error} />}
 
       {list.hasNextPage && (
-        <button
-          type="button"
+        <Button
+          variant="plain"
           disabled={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}
-          className="self-start rounded border border-border px-3 py-1 text-sm text-ink"
+          className="self-start"
         >
           Load older
-        </button>
+        </Button>
       )}
     </div>
   )

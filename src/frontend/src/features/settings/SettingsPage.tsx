@@ -23,6 +23,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { Button } from '../../components/Button'
+import { TextField } from '../../components/TextField'
 import { type Clock, type Profile } from '../../lib/auth/api'
 import { ProblemError } from '../../lib/api/client'
 import { useChatStore } from '../../stores/chat'
@@ -71,11 +73,9 @@ function ProfileSection({ accessToken, profile }: { accessToken: string; profile
         if (!cannotSave) save()
       }}
     >
-      <label htmlFor="settings-display-name" className="text-sm font-medium text-ink">
-        Display name
-      </label>
-      <input
+      <TextField
         id="settings-display-name"
+        label="Display name"
         data-testid="settings-display-name-input"
         type="text"
         value={value}
@@ -84,8 +84,8 @@ function ProfileSection({ accessToken, profile }: { accessToken: string; profile
           setSaved(false)
           rename.reset()
         }}
+        // The reason is the alert below; this only marks the field.
         aria-invalid={rename.isError}
-        className="rounded border border-border bg-surface px-3 py-2 text-ink"
       />
       {rename.isError && (
         <p role="alert" className="text-sm text-danger">
@@ -93,14 +93,9 @@ function ProfileSection({ accessToken, profile }: { accessToken: string; profile
         </p>
       )}
       <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          data-testid="settings-display-name-save"
-          disabled={cannotSave}
-          className="rounded bg-accent px-4 py-2 font-medium text-accent-ink disabled:opacity-50"
-        >
+        <Button type="submit" data-testid="settings-display-name-save" disabled={cannotSave}>
           Save
-        </button>
+        </Button>
         {saved && (
           <p role="status" data-testid="settings-saved" className="text-sm text-ink-muted">
             Saved
@@ -124,9 +119,9 @@ function PreferencesSection({ accessToken, userId }: Props) {
 
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium text-ink">Clock</legend>
+      <legend className="text-sm font-bold text-ink">Clock</legend>
       {CLOCK_CHOICES.map((choice) => (
-        <label key={choice.label} className="flex items-center gap-2 text-sm text-ink">
+        <label key={choice.label} className="flex min-h-11 items-center gap-2 text-sm text-ink">
           <input
             type="radio"
             name="clock"
@@ -150,20 +145,20 @@ export function SettingsPage({ accessToken, userId }: Props) {
   const lastChannelId = useChatStore((state) => state.lastChannelId)
 
   return (
-    <div data-testid="settings-page" className="flex max-w-xl flex-col gap-8 p-6">
+    <div data-testid="settings-page" className="flex max-w-xl flex-col gap-8 p-(--gutter)">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-xl font-semibold text-ink">Settings</h1>
+        <h1 className="font-display text-heading-xl font-extrabold text-ink">Settings</h1>
         <Link
           to={lastChannelId ? `/c/${lastChannelId}` : '/'}
           data-testid="back-to-chat"
-          className="text-sm text-accent underline"
+          className="inline-flex min-h-11 items-center text-sm font-bold text-accent underline"
         >
           Back to chat
         </Link>
       </div>
 
       <section aria-labelledby="settings-profile" className="flex flex-col gap-3">
-        <h2 id="settings-profile" className="text-lg font-medium text-ink">
+        <h2 id="settings-profile" className="font-display text-heading font-extrabold text-ink">
           Profile
         </h2>
         {profile.isError ? (
@@ -178,7 +173,7 @@ export function SettingsPage({ accessToken, userId }: Props) {
       </section>
 
       <section aria-labelledby="settings-preferences" className="flex flex-col gap-3">
-        <h2 id="settings-preferences" className="text-lg font-medium text-ink">
+        <h2 id="settings-preferences" className="font-display text-heading font-extrabold text-ink">
           Preferences
         </h2>
         <PreferencesSection accessToken={accessToken} userId={userId} />

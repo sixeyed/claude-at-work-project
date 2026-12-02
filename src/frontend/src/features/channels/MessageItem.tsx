@@ -27,7 +27,9 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
+import { Avatar } from '../../components/Avatar'
 import type { Message } from '../../lib/api/messaging'
+import { mentionsOf } from '../mentions/mentionTokens'
 import { MessageText } from '../mentions/MessageText'
 import { formatTime, useClock } from '../settings/clock'
 import { ThreadSummary } from '../threads/ThreadSummary'
@@ -104,6 +106,8 @@ export function MessageItem({
   // message list.
   const pending = isPending(message)
   const actions = offeredActions(message, { userId, myRole, threads: onOpenThread !== undefined })
+  // A tombstone mentions nobody: its body is empty, and what was said is gone.
+  const mentionsReader = !deleted && mentionsOf(message.body).includes(userId)
 
   // When editing ends — saved or cancelled — focus returns to "⋯", where it was
   // before Edit was chosen. Never on mount: only the true → false edge.
@@ -144,10 +148,18 @@ export function MessageItem({
       data-pending={pending ? 'true' : 'false'}
       data-highlighted={highlighted ? 'true' : undefined}
       // The transition is always on, so dropping the highlight class is the fade.
-      className={`flex flex-col gap-0.5 px-6 py-2 transition-colors duration-700 ${pending ? 'opacity-50' : ''} ${highlighted ? 'bg-accent/15' : ''}`}
+      className={`flex gap-3 rounded-xl px-3 py-2 transition-colors duration-700 ${
+        // Pop: no box, a card on hover; a message that mentions the reader is a card always,
+        // with the violet offset shadow.
+        mentionsReader
+          ? 'border-2 border-ink bg-surface shadow-pop-accent'
+          : 'hover:bg-surface'
+      } ${pending ? 'opacity-50' : ''} ${highlighted ? 'bg-accent/15' : ''}`}
     >
+      <Avatar userId={message.authorId} name={authorName} size={44} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <div className="flex items-baseline gap-2">
-        <span data-testid="message-author" className="text-sm font-medium text-ink">
+        <span data-testid="message-author" className="text-sm font-bold text-ink">
           {authorName}
         </span>
         <time
@@ -217,6 +229,7 @@ export function MessageItem({
           onOpen={onOpenThread}
         />
       )}
+      </div>
     </article>
   )
 }

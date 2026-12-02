@@ -4,25 +4,83 @@
    config file. Only the tokens this app actually uses are defined — a palette
    nobody references is a palette nobody maintains.
 
+   This is Pop (docs/design/08-design-system.md): paper, ink outlines, hard
+   offset shadows, violet for the one primary action, lime for "about you".
+   Today's token names keep their meaning with Pop's values; the new names are
+   only for what Pop adds.
+
    **Light only.** There is no dark palette here and no `prefers-color-scheme`
-   block, because honouring the OS setting is the half of a theme feature that
-   is easy: the moment anyone wants to *override* it, they need somewhere to
-   store the choice, and there is no user-preferences feature in the design at
-   all — `users` carries a display name, an avatar and a status (doc 01 §4), and
-   `PATCH /users/me` updates the first two. Shipping a palette that follows the
-   OS would mean two colour schemes to keep correct in every new component, for
-   a setting nobody can actually change. Revisit when preferences exist. */
+   block. Preferences exist now (D28) but hold no theme key, so there is nothing
+   to override the OS setting with, and two colour schemes would have to stay
+   correct in every new component for a setting nobody can change. */
 @theme {
-  --color-surface: #ffffff;
-  --color-surface-sunken: #f6f7f9;
+  --color-surface: #ffffff; /* Pop's card */
+  --color-surface-sunken: #fff7e8; /* Pop's paper */
   --color-surface-raised: #ffffff;
-  --color-border: #e3e6ea;
-  --color-ink: #16191d;
-  --color-ink-muted: #626a75;
-  --color-accent: #2f5bd7;
+  --color-border: #121212;
+  --color-ink: #121212;
+  --color-ink-muted: #4a463f;
+  --color-accent: #5b2ee5; /* violet: the one primary action */
   --color-accent-ink: #ffffff;
   --color-danger: #b3261e;
-  --color-danger-surface: #fdeceb;
+  /* "About you" — named for the rule, not the hue, so a palette change renames nothing. */
+  --color-you: #c8f25a;
+  --color-you-ink: #121212;
+  --color-muted-on-ink: #c9c2b4;
+  --color-ink-raised: #262626;
+  --color-avatar-1: #ffd45c;
+  --color-avatar-2: #7fd3ff;
+  --color-avatar-3: #ff8fc4;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 18px;
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-sans: 'DM Sans Variable', 'DM Sans', system-ui, sans-serif;
+  /* Pop has no 600: its weights are 400/500/700, so semibold is 700 (decision 11). */
+  --font-weight-semibold: 700;
+  --text-heading: 1.375rem;
+}
+
+/* inline: the utility carries var(--pop…) itself, so the :root[data-narrow] rule below
+   reaches it. A theme variable on :root would inherit an already-substituted 4px. */
+@theme inline {
+  --shadow-pop-sm: var(--pop-sm) var(--pop-sm) 0 var(--color-you);
+  --shadow-pop: var(--pop) var(--pop) 0 var(--color-ink);
+  --shadow-pop-md: var(--pop-md) var(--pop-md) 0 var(--color-ink);
+  --shadow-pop-lg: var(--pop-lg) var(--pop-lg) 0 var(--color-ink);
+  --shadow-pop-accent: var(--pop-md) var(--pop-md) 0 var(--color-accent);
+  --shadow-pop-focus: var(--pop) var(--pop) 0 var(--color-accent);
+  --text-heading-xl: var(--heading-xl);
+}
+
+:root {
+  --pop-sm: 3px;
+  --pop: 4px;
+  --pop-md: 5px;
+  --pop-lg: 6px;
+  --heading-xl: 2rem;
+  --gutter: 1.5rem;
+}
+
+/* Set on <html> by App from useNarrow() — never a media query (doc 06 §3), so CSS and
+   JavaScript cannot disagree about where narrow starts. */
+:root[data-narrow] {
+  --pop: 3px;
+  --pop-md: 3px;
+  --pop-lg: 3px;
+  --heading-xl: 1.5rem;
+  --gutter: 1rem;
+}
+
+/* The one focus ring: components never set an outline utility of their own, so a
+   focusable thing added later gets it too. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 html,
@@ -38,11 +96,10 @@ body {
 
 body {
   margin: 0;
-  /* Tells the browser to render its own widgets — inputs, scrollbars, focus
-     rings — for a light page. Without it, a user whose OS is set to dark gets
-     dark form controls on this light palette. */
+  /* Tells the browser to render its own widgets — inputs, scrollbars — for a light
+     page. Without it, a user whose OS is set to dark gets dark form controls. */
   color-scheme: light;
-  background: var(--color-surface);
+  background: var(--color-surface-sunken);
   color: var(--color-ink);
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }

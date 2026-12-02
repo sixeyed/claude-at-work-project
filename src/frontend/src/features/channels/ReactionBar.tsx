@@ -36,14 +36,18 @@ export function ReactionBar({ reactions, onToggle }: Props) {
           aria-pressed={reaction.reacted}
           aria-label={`${labelFor(reaction.emoji)}, ${reaction.count}`}
           onClick={() => onToggle(reaction.emoji)}
-          className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
-            reaction.reacted
-              ? 'border-accent bg-accent/10 text-ink'
-              : 'border-border text-ink-muted'
-          }`}
+          // The button is the 44px hit area, transparent above and below; the drawn pill inside
+          // keeps Pop's 32px look (decision 19).
+          className="flex min-h-11 cursor-pointer items-center"
         >
-          <span aria-hidden="true">{glyphFor(reaction.emoji)}</span>
-          <span>{reaction.count}</span>
+          <span
+            className={`flex h-8 items-center gap-1 rounded-full border-2 border-ink px-3 text-[13px] font-bold text-ink ${
+              reaction.reacted ? 'bg-you' : 'bg-surface-sunken'
+            }`}
+          >
+            <span aria-hidden="true">{glyphFor(reaction.emoji)}</span>
+            <span>{reaction.count}</span>
+          </span>
         </button>
       ))}
     </div>

@@ -28,7 +28,7 @@ export function TypingIndicator({ names }: Props) {
     <p
       data-testid="typing-indicator"
       aria-live="polite"
-      className="px-4 pb-1 text-xs text-ink-muted italic"
+      className="px-(--gutter) pt-1 text-xs text-ink-muted italic"
     >
       {sentence(names)}
     </p>

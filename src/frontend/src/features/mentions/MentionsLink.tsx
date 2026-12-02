@@ -9,6 +9,7 @@
 
 import { NavLink } from 'react-router-dom'
 
+import { CountPill } from '../../components/CountPill'
 import { badgeText } from '../channels/readState'
 import { useMentionCount } from './useMentions'
 
@@ -28,23 +29,20 @@ export function MentionsLink({ accessToken, workspaceId, onNavigate }: Props) {
       data-testid="mentions-link"
       data-count={count}
       onClick={onNavigate}
-      className={({ isActive }) =>
-        [
-          'mx-2 mt-2 flex items-center justify-between gap-2 rounded px-2 py-1 text-sm',
-          isActive ? 'bg-accent text-accent-ink' : 'text-ink hover:bg-surface-sunken',
-        ].join(' ')
-      }
+      // Violet, current or not: the Mentions entry is one of Pop's three places for it.
+      // 44px — it is the one row here with a gap around it.
+      className="mx-2 mt-2 flex min-h-11 items-center justify-between gap-2 rounded-lg border-2 border-ink bg-accent px-3 text-sm font-bold text-accent-ink hover:bg-accent/90"
     >
-      <span className={count ? 'font-semibold' : undefined}>Mentions</span>
+      <span>Mentions</span>
       {count !== undefined && count > 0 && (
-        <span
+        <CountPill
+          tone="you"
           data-testid="mentions-count"
           data-count={badgeText(count)}
           aria-label={`${badgeText(count)} new mention${count === 1 ? '' : 's'}`}
-          className="rounded-full bg-danger px-1.5 text-xs font-semibold text-white"
         >
           {badgeText(count)}
-        </span>
+        </CountPill>
       )}
     </NavLink>
   )

@@ -17,6 +17,7 @@
 
 import { type FormEvent, type KeyboardEvent, useContext, useRef } from 'react'
 
+import { Button } from '../../components/Button'
 import { describeError, ProblemError } from '../../lib/api/client'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useChatStore } from '../../stores/chat'
@@ -80,10 +81,12 @@ export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props
     <form
       onSubmit={submit}
       data-testid="thread-composer"
-      className="flex flex-col gap-2 border-t border-border p-3"
+      className="flex flex-col gap-2 border-t-2 border-ink p-3"
     >
-      <div className="flex items-end gap-2">
-        <div className="relative min-w-0 flex-1">
+      {/* The box draws the ring, whole, for the textarea that gives its own up (as the channel's does). */}
+      <div className="relative flex items-end gap-2 rounded-2xl border-2 border-ink bg-surface p-2 shadow-pop-md has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-offset-2">
+        <div className="min-w-0 flex-1">
+          {/* No channel title among this composer's props, so the picker has no heading here. */}
           <MentionPicker picker={mentions} />
           <textarea
             ref={textarea}
@@ -100,17 +103,12 @@ export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props
             disabled={offline}
             aria-label="Reply"
             placeholder={offline ? 'Reconnecting…' : 'Reply…'}
-            className="w-full resize-none rounded border border-border bg-surface px-3 py-2 text-sm text-ink disabled:opacity-60"
+            className="w-full resize-none bg-transparent px-2 py-2.5 text-sm text-ink focus-visible:outline-none disabled:opacity-60"
           />
         </div>
-        <button
-          type="submit"
-          data-testid="thread-composer-send"
-          disabled={offline}
-          className="rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-60"
-        >
+        <Button type="submit" data-testid="thread-composer-send" disabled={offline}>
           Send reply
-        </button>
+        </Button>
       </div>
 
       {offline && (

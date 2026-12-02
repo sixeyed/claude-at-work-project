@@ -15,6 +15,7 @@
  */
 
 import { describeError, ProblemError } from '../lib/api/client'
+import { WarningIcon } from './icons'
 
 interface Props {
   error: unknown
@@ -26,12 +27,15 @@ export function ProblemBanner({ error }: Props) {
   const problem = error instanceof ProblemError ? error : undefined
 
   return (
+    // Pop's error look: a danger outline and danger text on a card, no soft fill. The leading
+    // icon is the second cue, so colour is never the only sign.
     <p
       data-testid="problem-banner"
       role="alert"
-      className="rounded bg-danger-surface px-3 py-2 text-sm text-danger"
+      className="flex items-start gap-2 rounded-lg border-2 border-danger bg-surface px-3 py-2 text-sm text-danger"
     >
-      {problem ? problem.message : describeError(error)}
+      <WarningIcon />
+      <span>{problem ? problem.message : describeError(error)}</span>
     </p>
   )
 }

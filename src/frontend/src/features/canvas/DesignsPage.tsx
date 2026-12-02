@@ -13,6 +13,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { formatDateTime, useClock } from '../settings/clock'
@@ -49,18 +50,12 @@ export function DesignsPage({ accessToken, workspaceId }: Props) {
   }
 
   return (
-    <section data-testid="designs-page" className="flex flex-col gap-4 p-6">
+    <section data-testid="designs-page" className="flex flex-col gap-4 p-(--gutter)">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-ink">Designs</h1>
-        <button
-          type="button"
-          data-testid="new-design"
-          disabled={create.isPending}
-          onClick={press}
-          className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-ink disabled:opacity-60"
-        >
+        <h1 className="font-display text-heading-xl font-extrabold tracking-[-0.03em] text-ink">Designs</h1>
+        <Button data-testid="new-design" disabled={create.isPending} onClick={press}>
           New design
-        </button>
+        </Button>
       </div>
 
       <ProblemBanner error={create.error ?? list.error} />
@@ -75,9 +70,9 @@ export function DesignsPage({ accessToken, workspaceId }: Props) {
                 to={`/d/${design.id}`}
                 data-testid="design-row"
                 data-design-name={design.name}
-                className="flex items-center justify-between gap-3 rounded border border-border px-3 py-2 text-sm text-ink hover:bg-surface-sunken"
+                className="flex min-h-11 items-center justify-between gap-3 rounded-xl border-2 border-ink bg-surface px-3 py-2 text-sm text-ink hover:bg-surface-sunken"
               >
-                <span className="min-w-0 truncate font-medium">{design.name}</span>
+                <span className="min-w-0 truncate font-bold">{design.name}</span>
                 <span className="flex shrink-0 gap-3 text-ink-muted">
                   <span>{directory.nameFor(design.ownerId)}</span>
                   <span title={formatDateTime(design.updatedAt, clock)}>
@@ -91,14 +86,14 @@ export function DesignsPage({ accessToken, workspaceId }: Props) {
       )}
 
       {list.hasNextPage && (
-        <button
-          type="button"
+        <Button
+          variant="plain"
           disabled={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}
-          className="self-start rounded border border-border px-3 py-1 text-sm text-ink disabled:opacity-60"
+          className="self-start"
         >
           Load more
-        </button>
+        </Button>
       )}
     </section>
   )

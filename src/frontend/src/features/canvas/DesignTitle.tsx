@@ -84,12 +84,12 @@ export function DesignTitle({ accessToken, workspaceId, design }: Props) {
   if (!editing) {
     return (
       <>
-        <h1 className="text-xl font-semibold text-ink">
+        <h1 className="font-display text-heading font-extrabold text-ink">
           <button
             type="button"
             data-testid="design-title"
             onClick={begin}
-            className="rounded px-1 text-left hover:bg-surface-sunken"
+            className="min-h-11 cursor-pointer rounded-lg px-1 text-left hover:bg-surface"
           >
             {design.name}
           </button>
@@ -101,7 +101,7 @@ export function DesignTitle({ accessToken, workspaceId, design }: Props) {
 
   return (
     <div className="flex flex-col gap-1">
-      <h1 className="text-xl font-semibold text-ink">
+      <h1 className="font-display text-heading font-extrabold text-ink">
         <input
           data-testid="design-title-input"
           aria-label="Design name"
@@ -122,7 +122,7 @@ export function DesignTitle({ accessToken, workspaceId, design }: Props) {
               cancel()
             }
           }}
-          className="w-full rounded border border-border bg-surface px-1 text-ink"
+          className="min-h-11 w-full rounded-lg border-2 border-ink bg-surface px-3 text-ink focus-visible:shadow-pop-focus"
         />
       </h1>
       {fieldError && (

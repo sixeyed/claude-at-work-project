@@ -16,7 +16,7 @@ interface Props {
 
 export function Toolbar({ tool, onChange }: Props) {
   return (
-    <div role="toolbar" aria-label="Tools" className="flex gap-1">
+    <div role="toolbar" aria-label="Tools" className="flex flex-wrap gap-1">
       {TOOLS.map((entry) => (
         <button
           key={entry.tool}
@@ -24,7 +24,9 @@ export function Toolbar({ tool, onChange }: Props) {
           aria-pressed={tool === entry.tool}
           data-testid={`tool-${entry.tool}`}
           onClick={() => onChange(entry.tool)}
-          className="rounded border border-border px-2 py-1 text-sm text-ink aria-pressed:bg-accent aria-pressed:text-accent-ink"
+          // The pressed tool is lime — "your selection" — and never an outline, so the global
+          // violet ring still reads as focus on a pressed tool (decision 29).
+          className="min-h-11 cursor-pointer rounded-lg border-2 border-ink bg-surface px-3 text-sm font-bold text-ink hover:bg-surface-sunken aria-pressed:bg-you aria-pressed:text-you-ink"
         >
           {entry.label}
         </button>

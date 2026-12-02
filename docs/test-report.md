@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `e3a85392db4d-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `74a763c9cdd9-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `e3a85392db4d-dirty` |
-| Unit | ✅ passed | 2813 | 0 | 0 | `e3a85392db4d-dirty` |
-| Integration | ✅ passed | 795 | 0 | 0 | `e3a85392db4d-dirty` |
-| End-to-end | ✅ passed | 34 | 0 | 0 | `e3a85392db4d-dirty` |
+| Lint | ✅ passed | | | | `74a763c9cdd9-dirty` |
+| Unit | ✅ passed | 2941 | 0 | 0 | `74a763c9cdd9-dirty` |
+| Integration | ⚪ not run | | | | |
+| End-to-end | ✅ passed | 34 | 0 | 0 | `74a763c9cdd9-dirty` |
 
 ## Failures
 
@@ -188,15 +188,15 @@ None.
 
 | Service | Unit | Integration |
 |---|---|---|
-| asset | ✅ 39 passed | ✅ 34 passed |
-| auth | ✅ 116 passed | ✅ 171 passed |
-| canvas | ✅ 72 passed | ✅ 70 passed |
-| messaging | ✅ 230 passed | ✅ 414 passed |
-| other | ✅ 943 passed | ✅ 57 passed |
-| shared | ✅ 107 passed | ✅ 26 passed |
-| testkit | ✅ 146 passed | ✅ 6 passed |
-| worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 1141 passed | — |
+| asset | ✅ 39 passed | — |
+| auth | ✅ 116 passed | — |
+| canvas | ✅ 72 passed | — |
+| messaging | ✅ 230 passed | — |
+| other | ✅ 964 passed | — |
+| shared | ✅ 107 passed | — |
+| testkit | ✅ 146 passed | — |
+| worker | ✅ 19 passed | — |
+| frontend | ✅ 1248 passed | — |
 
 ## Coverage
 

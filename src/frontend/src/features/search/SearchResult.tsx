@@ -30,10 +30,10 @@ export function SearchResult({ message, channelTitle, authorName }: Props) {
       to={messageLink(message)}
       data-testid="search-result"
       data-message-id={message.id}
-      className="flex flex-col gap-0.5 rounded px-3 py-2 hover:bg-surface-sunken"
+      className="flex min-h-11 flex-col gap-0.5 rounded-xl px-3 py-2 hover:bg-surface"
     >
       <span className="flex items-baseline gap-2 text-xs text-ink-muted">
-        <span className="font-medium text-ink">{channelTitle ?? '#…'}</span>
+        <span className="font-bold text-ink">{channelTitle ?? '#…'}</span>
         <span>{authorName}</span>
         <time dateTime={message.createdAt}>{formatDateTime(message.createdAt, clock)}</time>
         {message.editedAt && <span>(edited)</span>}

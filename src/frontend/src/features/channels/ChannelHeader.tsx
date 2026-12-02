@@ -19,7 +19,9 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
+import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
+import { TextField } from '../../components/TextField'
 import { ProblemError } from '../../lib/api/client'
 import type { Channel } from '../../lib/api/messaging'
 import { isDm } from './directMessages'
@@ -74,12 +76,12 @@ export function ChannelHeader({
   }
 
   return (
-    <header className="flex flex-col gap-2 border-b border-border px-6 py-4">
+    <header className="flex flex-col gap-2 border-b-2 border-ink px-(--gutter) py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h2
             data-testid="channel-header-name"
-            className="text-lg font-semibold break-words text-ink"
+            className="font-display text-heading-xl font-extrabold tracking-[-0.03em] break-words text-ink"
           >
             {!dm && (
               <>
@@ -93,62 +95,53 @@ export function ChannelHeader({
           {!dm && channel.topic && <p className="text-sm text-ink-muted">{channel.topic}</p>}
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-2">
+        {/* Wraps rather than `shrink-0`: three 44px buttons are wider than a 360px phone's column. */}
+        <div className="flex flex-wrap gap-2">
           {onToggleMembers && (
-            <button
-              type="button"
+            <Button
+              variant="plain"
               data-testid="members-open"
               aria-expanded={membersOpen}
               onClick={onToggleMembers}
-              className="rounded border border-border px-2 py-1 text-xs text-ink"
             >
               Members
-            </button>
+            </Button>
           )}
           {isAdmin && (
-            <div data-testid="channel-controls" className="flex gap-2">
-              <button
-                type="button"
+            <div data-testid="channel-controls" className="flex flex-wrap gap-2">
+              <Button
+                variant="plain"
                 data-testid="channel-rename-open"
                 onClick={() => {
                   setName(channel.name)
                   setRenaming((open) => !open)
                 }}
-                className="rounded border border-border px-2 py-1 text-xs text-ink"
               >
                 Rename
-              </button>
-              <button
-                type="button"
-                data-testid="channel-archive"
-                onClick={() => setConfirmingArchive(true)}
-                className="rounded border border-border px-2 py-1 text-xs text-danger"
-              >
+              </Button>
+              <Button variant="danger" data-testid="channel-archive" onClick={() => setConfirmingArchive(true)}>
                 Archive
-              </button>
+              </Button>
             </div>
           )}
         </div>
       </div>
 
       {isAdmin && renaming && (
-        <form onSubmit={submitRename} data-testid="channel-rename-form" className="flex gap-2">
-          <input
-            data-testid="channel-rename-input"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            aria-label="Channel name"
-            autoComplete="off"
-            className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
-          />
-          <button
-            type="submit"
-            data-testid="channel-rename-submit"
-            disabled={rename.isPending}
-            className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-ink disabled:opacity-60"
-          >
+        <form onSubmit={submitRename} data-testid="channel-rename-form" className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <TextField
+              label="Channel name"
+              data-testid="channel-rename-input"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="off"
+              className="w-full"
+            />
+          </div>
+          <Button type="submit" data-testid="channel-rename-submit" disabled={rename.isPending}>
             {rename.isPending ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </form>
       )}
 
@@ -160,12 +153,12 @@ export function ChannelHeader({
       {!nameError && <ProblemBanner error={rename.error ?? archive.error} />}
 
       {isAdmin && confirmingArchive && (
-        <div data-testid="channel-archive-confirm-panel" className="flex items-center gap-3">
+        <div data-testid="channel-archive-confirm-panel" className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-ink">
             Archive #{channel.name}? Nobody will be able to open it again.
           </p>
-          <button
-            type="button"
+          <Button
+            variant="danger"
             data-testid="channel-archive-confirm"
             disabled={archive.isPending}
             onClick={() =>
@@ -175,18 +168,12 @@ export function ChannelHeader({
                 onSuccess: () => navigate('/'),
               })
             }
-            className="rounded bg-danger px-3 py-1 text-sm font-medium text-accent-ink disabled:opacity-60"
           >
             {archive.isPending ? 'Archiving…' : 'Archive'}
-          </button>
-          <button
-            type="button"
-            data-testid="channel-archive-cancel"
-            onClick={() => setConfirmingArchive(false)}
-            className="text-sm text-ink-muted underline"
-          >
+          </Button>
+          <Button variant="plain" data-testid="channel-archive-cancel" onClick={() => setConfirmingArchive(false)}>
             Cancel
-          </button>
+          </Button>
         </div>
       )}
     </header>

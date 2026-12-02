@@ -525,8 +525,39 @@ keeps its `data-testid`, accessible name and element. Following `pop-components.
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+**Fonts (Task 4).** Both packages ship `opsz.css`, so decision 12's fallback was not needed.
+`@fontsource-variable/bricolage-grotesque/opsz.css` line 3: `font-family: 'Bricolage Grotesque Variable'`,
+line 5 `font-display: swap`, line 6 `font-weight: 200 800`, `format('woff2-variations')` (opsz + wght axes);
+`@fontsource-variable/dm-sans/opsz.css` line 3 `font-family: 'DM Sans Variable'`, line 5 `font-display: swap`.
+Both are the first `@font-face` of several (one per unicode-range subset); every one has `swap`. The build
+puts five `.woff2` in `dist/assets/` and no built file contains `googleapis` or `gstatic`. Pinned by
+`designSystem.test.ts` · `the fonts come from the two packages, and swap`.
+
+**Departures from the plan**
+1. **`Wordmark` component** (`components/Wordmark.tsx`), not in the file map: the lime "C" tile is used
+   by the sidebar, the narrow top bar and sign-in, so one component. `aria-hidden`, no text. No test of
+   its own: the scan and the existing name queries cover it.
+2. **`sidebarRow.ts`**, not in the file map: the row classes shared by `ChannelList` and
+   `DirectMessageList`, so they cannot drift. Pinned by those two files' Pop tests.
+3. **`TextField` takes `labelClassName`** (for the label on the ink sidebar: Search, New channel). Interface
+   otherwise as planned.
+4. **`WarningIcon`** added to `icons.tsx` for `ProblemBanner`'s leading icon (the round-2 test requires one).
+5. **`MessageList`'s gutter** is on the scroller (`px-(--gutter)`), not on each row; the test accepts a wrapper.
+6. **`MessageActions`: the menu is a plain square `<div role="menu">` (ref, id, testid, position, key handler)
+   around a `Popover` card**, not a `Popover` carrying `role="menu"`. *Found by the first e2e run*: nine
+   scenarios failed in `chat_page.py::_open_actions` waiting on `_CORNERS_HIT_THE_MENU`, which hit-tests the
+   menu's four corners inset 2px. Browsers hit-test a rounded box inside its curve, so a `role="menu"` element
+   with Pop's 16px radius can never pass it. The square outer keeps `existing MessageActions.test.tsx` (which
+   reads `top`/`left` off `getByRole('menu')`) green and the card Pop's. Pinned by the e2e scenarios, not by a
+   Vitest test (jsdom has no hit-testing).
+7. **`ChannelHeader`'s button group wraps** (`shrink-0` removed, `channel-controls` gains `flex-wrap`).
+   *Found by the first e2e run*: `On a phone, Ada picks a channel…` failed with `these scroll sideways at 360px:
+   {'channel': ['main'], 'drawer': ['main']}` — Members + Rename + Archive at 44px are 335px in a 328px column,
+   and an admin's header is the only one with all three. No Vitest test (no layout); pinned by that scenario.
+8. **Attachment chips' remove, search filter chips' remove and the DM picker** use `IconButton` /
+   44px/40px rows rather than the old glyph `✕`/`×`; accessible names unchanged.
+9. **The create-channel form's Create button is `plain`**, not `primary`: it sits on the ink sidebar beside Send.
+   The mention-picker heading and `ThreadComposer` per decision 25.
 
 ## Not in this plan
 

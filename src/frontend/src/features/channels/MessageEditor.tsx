@@ -15,6 +15,7 @@
 
 import { useContext, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
+import { Button } from '../../components/Button'
 import { ProblemError } from '../../lib/api/client'
 import type { Message } from '../../lib/api/messaging'
 import { MentionDirectoryContext } from '../mentions/MentionContext'
@@ -76,26 +77,16 @@ export function MessageEditor({ message, error, pending, onSave, onCancel }: Pro
           rows={2}
           aria-label="Edit message"
           autoFocus
-          className="w-full resize-none rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
+          className="w-full resize-none rounded-lg border-2 border-ink bg-surface px-3 py-2 text-sm text-ink"
         />
       </div>
       <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          data-testid="message-editor-save"
-          disabled={pending}
-          className="rounded bg-accent px-3 py-1 text-xs font-medium text-accent-ink disabled:opacity-60"
-        >
+        <Button type="submit" data-testid="message-editor-save" disabled={pending}>
           {pending ? 'Saving…' : 'Save'}
-        </button>
-        <button
-          type="button"
-          data-testid="message-editor-cancel"
-          onClick={onCancel}
-          className="text-xs text-ink-muted underline"
-        >
+        </Button>
+        <Button variant="plain" data-testid="message-editor-cancel" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
 
       {bodyError && (
@@ -107,7 +98,7 @@ export function MessageEditor({ message, error, pending, onSave, onCancel }: Pro
         <p
           data-testid="message-editor-error"
           role="alert"
-          className="rounded bg-danger-surface px-2 py-1 text-sm text-danger"
+          className="rounded-lg border-2 border-danger bg-surface px-2 py-1 text-sm text-danger"
         >
           {bannerError}
         </p>

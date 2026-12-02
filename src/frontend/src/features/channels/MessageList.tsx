@@ -41,12 +41,14 @@ import { useIsMutating, useQueryClient, type InfiniteData } from '@tanstack/reac
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { ProblemError } from '../../lib/api/client'
 import type { HistoryPage, Message } from '../../lib/api/messaging'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useChatStore } from '../../stores/chat'
 import { AttachmentList } from '../attachments/AttachmentList'
+import { dayKey, dayLabel } from './dayDivider'
 import { linkTargets } from './jump'
 import { MessageItem } from './MessageItem'
 import { captureFor, findDivider, readTarget, type DividerCapture } from './readState'
@@ -394,11 +396,15 @@ export function MessageList({
   // it the list keeps its loading state, so "No such message." never flashes.
   const windowNotFound = failure === 'not-found' && (jump.jumping || returning)
 
+  // The day dividers' "Today" is computed at render: a list left open past midnight keeps
+  // it until it next renders (decision 20).
+  const now = new Date()
+
   const notice = jump.missing && (
     <p
       role="status"
       data-testid="jump-notice"
-      className="border-b border-line bg-surface px-4 py-2 text-sm text-ink-muted"
+      className="border-b-2 border-ink bg-surface px-4 py-2 text-sm text-ink-muted"
     >
       That message isn&apos;t here any more.
     </p>
@@ -430,7 +436,7 @@ export function MessageList({
         ref={scroller}
         onScroll={onScroll}
         data-testid="message-list"
-        className="flex-1 overflow-y-auto"
+        className="flex-1 overflow-y-auto px-(--gutter)"
         // Where focus goes when the row holding it goes away (a live delete).
         data-focus-fallback
         tabIndex={-1}
@@ -446,18 +452,31 @@ export function MessageList({
             Nothing here yet. Say something.
           </p>
         ) : (
-          messages.map((message) => (
+          messages.map((message, index) => (
             <Fragment key={message.id}>
+              {(index === 0 || dayKey(message.createdAt) !== dayKey(messages[index - 1].createdAt)) && (
+                <div
+                  role="separator"
+                  aria-label={dayLabel(message.createdAt, now)}
+                  className="flex items-center gap-3 px-3 py-3"
+                >
+                  <span aria-hidden="true" className="h-0.5 flex-1 bg-ink" />
+                  <span className="rounded-full border-2 border-ink bg-surface px-3 py-0.5 text-xs font-bold text-ink">
+                    {dayLabel(message.createdAt, now)}
+                  </span>
+                  <span aria-hidden="true" className="h-0.5 flex-1 bg-ink" />
+                </div>
+              )}
               {message.id === dividerId && (
                 <div
                   role="separator"
                   aria-label="New messages"
                   data-testid="new-messages-divider"
-                  className="flex items-center gap-2 px-4 py-1 text-xs font-semibold text-danger"
+                  className="flex items-center gap-3 px-3 py-1 text-xs font-bold text-danger"
                 >
-                  <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
+                  <span aria-hidden="true" className="h-0.5 flex-1 bg-current" />
                   New messages
-                  <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
+                  <span aria-hidden="true" className="h-0.5 flex-1 bg-current" />
                 </div>
               )}
               <MessageItem
@@ -491,15 +510,11 @@ export function MessageList({
         <ProblemBanner error={remove.error} />
       </div>
       {detached && (
-        <div className="flex justify-center border-t border-line bg-surface px-4 py-2">
-          <button
-            type="button"
-            data-testid="jump-to-latest"
-            onClick={onJumpToLatest}
-            className="rounded-full bg-accent px-4 py-1 text-sm font-semibold text-accent-ink"
-          >
+        <div className="flex justify-center border-t-2 border-ink bg-surface px-4 py-2">
+          {/* Plain, not primary: violet is the one primary action, and Send is the chat screen's. */}
+          <Button variant="plain" data-testid="jump-to-latest" onClick={onJumpToLatest}>
             Jump to latest
-          </button>
+          </Button>
         </div>
       )}
     </>

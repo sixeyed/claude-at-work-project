@@ -16,6 +16,7 @@ import { NavLink } from 'react-router-dom'
 import { useChatStore } from '../../stores/chat'
 import { isDm } from './directMessages'
 import { MentionBadge } from './MentionBadge'
+import { sidebarRow } from './sidebarRow'
 import { UnreadBadge } from './UnreadBadge'
 import { useChannelListRefresh, useChannels } from './useChannels'
 
@@ -60,7 +61,8 @@ export function ChannelList({ accessToken, workspaceId, onNavigate }: Props) {
   }
 
   return (
-    <ul data-testid="channel-list" className="flex flex-col gap-0.5 p-2">
+    // No gap between rows: Pop allows 40px rows only in a list with none.
+    <ul data-testid="channel-list" className="flex flex-col p-2">
       {channels.map((channel) => {
         const unread = channel.unreadCount > 0 && channel.id !== readingChannelId
         // Hidden on the open channel by the same test: reading it is what clears them.
@@ -72,12 +74,7 @@ export function ChannelList({ accessToken, workspaceId, onNavigate }: Props) {
               data-testid="channel-list-item"
               data-channel-name={channel.name}
               onClick={onNavigate}
-              className={({ isActive }) =>
-                [
-                  'flex items-center justify-between gap-2 rounded px-2 py-1 text-sm',
-                  isActive ? 'bg-accent text-accent-ink' : 'text-ink hover:bg-surface-sunken',
-                ].join(' ')
-              }
+              className={({ isActive }) => sidebarRow(isActive, unread)}
             >
               <span>
                 <span aria-hidden="true" className="opacity-60">
