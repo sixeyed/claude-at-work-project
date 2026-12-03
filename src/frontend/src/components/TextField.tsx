@@ -7,10 +7,20 @@ type Props = {
   error?: string
   /** Class for the label, for a field that sits on ink. */
   labelClassName?: string
+  /** `data-testid` for the error text, for the browser suite. */
+  errorTestId?: string
 } & ComponentProps<'input'>
 
 /** A visible label tied to a 44px card field. The focused pop is a shadow beside the global ring. */
-export function TextField({ label, error, id, labelClassName = 'text-ink', className = '', ...rest }: Props) {
+export function TextField({
+  label,
+  error,
+  id,
+  labelClassName = 'text-ink',
+  errorTestId,
+  className = '',
+  ...rest
+}: Props) {
   const generated = useId()
   const inputId = id ?? generated
   const errorId = `${inputId}-error`
@@ -30,7 +40,9 @@ export function TextField({ label, error, id, labelClassName = 'text-ink', class
         {...rest}
       />
       {error ? (
-        <p id={errorId} className="text-sm text-danger">
+        // role="alert": focus is already in the field when a submit fails, and
+        // `aria-describedby` alone is read only when the field next takes focus.
+        <p id={errorId} role="alert" data-testid={errorTestId} className="text-sm text-danger">
           {error}
         </p>
       ) : null}

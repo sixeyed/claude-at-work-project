@@ -7,7 +7,7 @@
  * `restore()` on mount, and the Auth stubs decide what that finds.
  */
 
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -113,8 +113,18 @@ describe('App routes', () => {
     renderWithProviders(<App />, { route: '/search?q=zeppelin' })
 
     expect(await screen.findByText('the zeppelin lands')).toBeInTheDocument()
-    // Inside the shell: the sidebar's search box is on the page beside the results.
-    expect(screen.getByRole('search', { name: 'Search messages' })).toBeInTheDocument()
+    // Inside the shell (gh-34 Req 3, 4): the Search row is current…
+    const row = screen.getByRole('link', { name: 'Search' })
+    expect(row).toHaveAttribute('aria-current', 'page')
+    // …the page's own field holds the words and has focus…
+    const box = screen.getByRole('searchbox', { name: 'Search messages' })
+    expect(box).toHaveValue('zeppelin')
+    expect(box).toHaveFocus()
+    // …and the sidebar has no field of its own.
+    const aside = row.closest('aside')
+    expect(aside).not.toBeNull()
+    expect(within(aside as HTMLElement).queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(aside).not.toContainElement(box)
   })
 
   it('Sign in is the primary button on paper (gh-31 Req 4, 5)', async () => {

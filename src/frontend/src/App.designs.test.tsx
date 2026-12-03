@@ -168,17 +168,20 @@ const rowFor = (id: string) =>
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 25)))
 
 describe('reaching Designs from the shell', () => {
-  it('Designs sits in the sidebar below the direct messages and opens the list', async () => {
+  it('Designs sits below Search and above the Channels heading, and opens the list', async () => {
     aReturningUser()
     canvasServes()
     const { user, location } = renderWithProviders(<App />, { route: '/' })
     await screen.findByText('Pick a channel, or create one.')
 
-    const directMessages = screen.getByRole('heading', { name: 'Direct messages' }).closest('section')
-    expect(directMessages).not.toBeNull()
-    const position = directMessages!.compareDocumentPosition(designsLink())
-    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(position & Node.DOCUMENT_POSITION_CONTAINED_BY).toBeFalsy()
+    // gh-34 Req 1: Mentions, Search, Designs, then the Channels heading.
+    const follows = (before: HTMLElement, after: HTMLElement) =>
+      Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const search = screen.getByRole('link', { name: 'Search' })
+    expect(follows(search, designsLink())).toBe(true)
+    expect(follows(designsLink(), screen.getByRole('heading', { name: 'Channels' }))).toBe(true)
+    // …and not the other way round: the heading is not above Designs.
+    expect(follows(screen.getByRole('heading', { name: 'Channels' }), designsLink())).toBe(false)
 
     await user.click(designsLink())
 

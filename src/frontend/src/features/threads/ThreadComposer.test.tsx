@@ -93,6 +93,25 @@ describe('ThreadComposer', () => {
     expect(box()).toHaveValue('   ')
   })
 
+  it('draws its ring for the textarea’s focus only (gh-34 decision 13)', () => {
+    renderComposer()
+
+    let boxElement: HTMLElement | null = box().parentElement
+    while (boxElement && !boxElement.classList.contains('rounded-2xl')) boxElement = boxElement.parentElement
+    expect(boxElement).not.toBeNull()
+    expect(boxElement).toHaveClass(
+      'has-[textarea:focus-visible]:outline-3',
+      'has-[textarea:focus-visible]:outline-accent',
+      'has-[textarea:focus-visible]:outline-offset-2',
+      'border-2',
+    )
+    expect(
+      Array.from((boxElement as HTMLElement).classList).filter((name) => name.startsWith('has-[:focus-visible]')),
+    ).toEqual([])
+    // The Send reply button draws its own ring and sets none on the box's behalf.
+    expect(screen.getByRole('button', { name: 'Send reply' }).className).not.toMatch(/outline/)
+  })
+
   it('is disabled, and says so, while the connection is down', () => {
     const { unmount } = renderComposer({ connected: true })
     expect(box()).toBeEnabled()

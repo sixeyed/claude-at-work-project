@@ -28,11 +28,17 @@ describe('TextField', () => {
     expect(input).toHaveAccessibleDescription('That name is taken.')
     expect(screen.getByText('That name is taken.')).toBeVisible()
     expect(input).toHaveClass('border-danger')
+    // gh-34 decision 23: the error is announced when it appears, and is the field's description.
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('That name is taken.')
+    expect(input.getAttribute('aria-describedby')).toBe(alert.id)
   })
 
   it('with no error, nothing is invalid', () => {
     render(<TextField label="Name" />)
 
+    // The guard's positive is the test above: with an error there is exactly this one alert.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     const input = screen.getByLabelText('Name')
     expect(input).not.toHaveAttribute('aria-invalid')
     expect(input).toHaveAccessibleDescription('')

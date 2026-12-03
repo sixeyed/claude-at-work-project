@@ -394,8 +394,8 @@ def ada_phone_context(
     contexts are shared, and a phone viewport would change every journey.
 
     The sign-in leans on the drawer opening on arrival at `/`: `SignInPage` waits
-    for `workspace-name` to be visible and then clicks a `workspace-option`, and on
-    a phone both are in the drawer. A change to that rule has to teach
+    for `workspace-name` to be visible, opens the wordmark menu (`workspace-menu`)
+    and clicks a `workspace-option`, and on a phone all three are in the drawer. A change to that rule has to teach
     `SignInPage` to open the drawer, or this fixture fails at sign-in.
     """
     yield from _signed_in_context(browser, base_url, ADA, **PHONE)

@@ -154,7 +154,7 @@ export function MessageItem({
         mentionsReader
           ? 'border-2 border-ink bg-surface shadow-pop-accent'
           : 'hover:bg-surface'
-      } ${pending ? 'opacity-50' : ''} ${highlighted ? 'bg-accent/15' : ''}`}
+      } ${pending ? 'opacity-50' : ''} ${highlighted ? 'bg-you/40' : ''}`}
     >
       <Avatar userId={message.authorId} name={authorName} size={44} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">

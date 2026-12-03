@@ -1,6 +1,6 @@
 /**
- * The sidebar's **Mentions** entry (gh-29 Req 7, decision 27): a link to `/mentions`, first
- * in the nav, with the total of new mentions. The number is the server's, so it counts
+ * The sidebar's **Mentions** row (gh-29 Req 7, decision 27): a link to `/mentions`, the first of
+ * `SidebarNav`'s three, with the total of new mentions. The number is the server's, so it counts
  * channels the sidebar's first page does not list.
  *
  * `data-count` is on the link only once the count has been answered — `0` included — so a
@@ -10,7 +10,9 @@
 import { NavLink } from 'react-router-dom'
 
 import { CountPill } from '../../components/CountPill'
+import { MentionIcon } from '../../components/icons'
 import { badgeText } from '../channels/readState'
+import { sidebarRow } from '../channels/sidebarRow'
 import { useMentionCount } from './useMentions'
 
 interface Props {
@@ -29,11 +31,14 @@ export function MentionsLink({ accessToken, workspaceId, onNavigate }: Props) {
       data-testid="mentions-link"
       data-count={count}
       onClick={onNavigate}
-      // Violet, current or not: the Mentions entry is one of Pop's three places for it.
-      // 44px — it is the one row here with a gap around it.
-      className="mx-2 mt-2 flex min-h-11 items-center justify-between gap-2 rounded-lg border-2 border-ink bg-accent px-3 text-sm font-bold text-accent-ink hover:bg-accent/90"
+      // A row like Search and Designs: plain ink at rest, the current-row style on /mentions
+      // (gh-34 decision 16). Only its total is lime.
+      className={({ isActive }) => sidebarRow(isActive, false)}
     >
-      <span>Mentions</span>
+      <span className="flex items-center gap-2">
+        <MentionIcon />
+        <span>Mentions</span>
+      </span>
       {count !== undefined && count > 0 && (
         <CountPill
           tone="you"

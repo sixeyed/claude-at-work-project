@@ -387,49 +387,32 @@ describe('the drawer', () => {
     expect(location().pathname).toBe(`/c/${DM}`)
   })
 
-  it('submitting a search closes it and shows /search', async () => {
+  it('picking the Search row closes it and /search’s field has focus, not ☰', async () => {
     aReturningUser()
     const { user, location } = renderApp('/')
-    await findDrawer()
+    const dialog = await findDrawer()
+    // No search field in the drawer any more: the row is the way to it (gh-34 Req 4).
+    expect(within(dialog).queryByRole('searchbox')).not.toBeInTheDocument()
 
-    await user.type(searchBox(), 'zeppelin{Enter}')
+    await user.click(await within(dialog).findByRole('link', { name: 'Search' }))
 
     await waitFor(() => expect(drawer()).not.toBeInTheDocument())
     expect(location().pathname).toBe('/search')
-    expect(location().search).toBe('?q=zeppelin')
-  })
-
-  it('submitting the query already on /search closes it', async () => {
-    aReturningUser()
-    const { user, location } = renderApp('/search?q=zeppelin')
-    await openFromHamburger(user)
-    expect(searchBox()).toHaveValue('zeppelin')
-
-    // The other branch of `SearchBox.submit`: it refetches and navigates nowhere.
-    await user.click(searchBox())
-    await user.keyboard('{Enter}')
-
-    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
-    expect(location().pathname).toBe('/search')
-    expect(location().search).toBe('?q=zeppelin')
-  })
-
-  it('a blank search leaves it open', async () => {
-    aReturningUser()
-    const { user, location } = renderApp('/')
-    await findDrawer()
-
-    await user.type(searchBox(), '   {Enter}')
+    await waitForFocusOn(searchBox)
+    // The drawer's own return of focus to ☰ must not run after the page's field took it (decision 19).
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 25)))
+    expect(document.activeElement).toBe(searchBox())
+    expect(openButton()).not.toHaveFocus()
+  })
 
-    expect(drawer()).toBeInTheDocument()
-    expect(location().pathname).toBe('/')
+  it('/search?q=zeppelin loaded on a phone: the drawer is closed, the page’s field holds zeppelin and has focus', async () => {
+    aReturningUser()
+    renderApp('/search?q=zeppelin')
 
-    // The neighbour that does close it, in the same drawer: a real query.
-    await user.clear(searchBox())
-    await user.type(searchBox(), 'zeppelin{Enter}')
-    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
-    expect(location().pathname).toBe('/search')
+    await findOpenButton()
+    expect(drawer()).not.toBeInTheDocument()
+    await waitFor(() => expect(searchBox()).toHaveValue('zeppelin'))
+    await waitForFocusOn(searchBox)
   })
 
   it('following your name to /settings closes it', async () => {
@@ -443,12 +426,13 @@ describe('the drawer', () => {
     expect(location().pathname).toBe('/settings')
   })
 
-  it('switching workspace closes it', async () => {
+  it('switching workspace from the wordmark menu closes it', async () => {
     aReturningUser()
     const { user } = renderApp(`/c/${GENERAL}`)
     const dialog = await openFromHamburger(user)
 
-    await user.click(within(dialog).getByRole('button', { name: 'Away' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Home' }))
+    await user.click(await within(dialog).findByRole('menuitemradio', { name: 'Away' }))
 
     await waitFor(() => expect(drawer()).not.toBeInTheDocument())
     // The shell was reconciled, not remounted: remounting would close it by itself.
@@ -456,45 +440,92 @@ describe('the drawer', () => {
     expect(dialog).toHaveAttribute('hidden')
   })
 
-  it('creating a channel closes it and opens the channel', async () => {
+  it('Escape closes the workspace menu, focus on its button, drawer open; a second Escape closes the drawer, focus on ☰', async () => {
+    aReturningUser()
+    const { user } = renderApp(`/c/${GENERAL}`)
+    const dialog = await openFromHamburger(user)
+    const wordmark = within(dialog).getByRole('button', { name: 'Home' })
+    await user.click(wordmark)
+    expect(within(dialog).getByRole('menu')).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(drawer()).toBeInTheDocument()
+    await waitForFocusOn(() => wordmark)
+
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
+    await waitForFocusOn(openButton)
+  })
+
+  it('creating a channel from + closes the dialog and the drawer, opens the channel, focus on ☰', async () => {
     aReturningUser()
     messaging.post('/api/v1/channels', aChannel({ id: CREATED, name: 'newchan' }))
     const { user, location } = renderApp('/')
-    await findDrawer()
+    const sidebar = await findDrawer()
 
-    await user.type(screen.getByRole('textbox', { name: 'New channel' }), 'newchan')
+    await user.click(within(sidebar).getByRole('button', { name: 'New channel' }))
+    await user.type(await screen.findByLabelText('Channel name'), 'newchan')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => expect(drawer()).not.toBeInTheDocument())
     expect(location().pathname).toBe(`/c/${CREATED}`)
+    expect(screen.queryByRole('dialog', { name: 'New channel' })).not.toBeInTheDocument()
     await waitForFocusOn(openButton)
   })
 
-  it('a refused create leaves it open, with the error', async () => {
+  it('a refused create keeps the dialog and the drawer open, the reason under the field', async () => {
     aReturningUser()
-    messaging.problem('post', '/api/v1/channels', 409, {
-      title: 'Conflict',
-      detail: 'A channel with that name already exists.',
-    })
+    const detail = 'A channel with that name already exists.'
+    messaging.problem('post', '/api/v1/channels', 409, { title: 'Conflict', detail })
     const { user, location } = renderApp('/')
-    await findDrawer()
+    const sidebar = await findDrawer()
 
-    await user.type(screen.getByRole('textbox', { name: 'New channel' }), 'general')
+    await user.click(within(sidebar).getByRole('button', { name: 'New channel' }))
+    await user.type(await screen.findByLabelText('Channel name'), 'general')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(await screen.findByText(detail)).toBeInTheDocument()
+    expect(screen.getByLabelText('Channel name')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('dialog', { name: 'New channel' })).toBeInTheDocument()
     expect(drawer()).toBeInTheDocument()
     expect(location().pathname).toBe('/')
   })
 
-  it('typing in the create form or opening the new-DM list leaves it open', async () => {
+  it('Escape closes the new-channel dialog, focus on +, drawer open; a second Escape closes the drawer', async () => {
     aReturningUser()
     const { user } = renderApp('/')
-    await findDrawer()
+    const sidebar = await findDrawer()
+    const plus = within(sidebar).getByRole('button', { name: 'New channel' })
+    await user.click(plus)
+    expect(await screen.findByRole('dialog', { name: 'New channel' })).toBeInTheDocument()
 
-    const name = screen.getByRole('textbox', { name: 'New channel' })
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New channel' })).not.toBeInTheDocument())
+    expect(drawer()).toBeInTheDocument()
+    await waitForFocusOn(() => plus)
+
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
+    await waitForFocusOn(openButton)
+  })
+
+  it('typing in the create dialog or opening the new-DM list leaves it open', async () => {
+    aReturningUser()
+    const { user } = renderApp('/')
+    const sidebar = await findDrawer()
+
+    await user.click(within(sidebar).getByRole('button', { name: 'New channel' }))
+    const name = await screen.findByLabelText('Channel name')
     await user.type(name, 'abc')
     expect(name).toHaveValue('abc')
+    expect(drawer()).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByLabelText('Channel name')).not.toBeInTheDocument())
     expect(drawer()).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'New direct message' }))
@@ -527,10 +558,11 @@ describe('the drawer', () => {
     aReturningUser()
     const hit = aMessage({ id: messageIdAt(2), channelId: GENERAL, authorId: GRACE, body: 'the zeppelin lands' })
     messaging.get('/api/v1/search/messages', { items: [hit], nextCursor: null })
-    const { user, location } = renderApp('/')
-    await findDrawer()
+    // On /search the field is the page's own, with the drawer closed (gh-34 Req 4).
+    const { user, location } = renderApp('/search')
+    await findOpenButton()
+    expect(drawer()).not.toBeInTheDocument()
     await user.type(searchBox(), 'zeppelin{Enter}')
-    await waitFor(() => expect(drawer()).not.toBeInTheDocument())
 
     await user.click(await screen.findByText('the zeppelin lands'))
 

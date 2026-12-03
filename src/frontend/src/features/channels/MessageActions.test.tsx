@@ -63,6 +63,23 @@ describe('MessageActions — the button', () => {
     expect(menus()).toHaveLength(1)
   })
 
+  it('"⋯" is quiet at rest — border-0, bg-transparent, text-ink-muted — outlined on hover, focus-visible and aria-expanded, never opacity-0 or invisible, and still size-11', async () => {
+    const { user } = renderWithProviders(ui())
+
+    // jsdom computes no Tailwind, so the quiet look is the classes: only the prefixed variants
+    // draw the 2px border, and the e2e suite's opaque-at-rest probe needs it never hidden.
+    const classes = Array.from(trigger().classList)
+    expect(trigger()).toHaveClass('border-0', 'bg-transparent', 'text-ink-muted', 'size-11')
+    expect(trigger()).toHaveClass('hover:border-2', 'focus-visible:border-2', 'aria-expanded:border-2')
+    expect(classes).not.toContain('border-2')
+    expect(classes.filter((name) => /^(?:opacity-|invisible|hidden$|shadow)/.test(name))).toEqual([])
+    expect(classes.some((name) => /^(?:group-hover|hover):(?:opacity|visible)/.test(name))).toBe(false)
+
+    // The positive half of "while its menu is open": the attribute its variant keys on is set.
+    await user.click(trigger())
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('pressing it opens exactly the given items, in order, and focuses the first', async () => {
     const first = renderWithProviders(ui(ALL))
     await first.user.click(trigger())

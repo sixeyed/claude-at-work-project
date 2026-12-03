@@ -112,7 +112,9 @@ describe('ChatLayout — pending uploads', () => {
     // The positive half of "cleared": both chips are there before the switch.
     expect(Object.keys(chips()).sort()).toEqual([GENERAL, OTHER].sort())
 
-    await user.click(screen.getByRole('button', { name: 'Away' }))
+    // gh-34 Req 2: switching is a choice in the menu the wordmark opens.
+    await user.click(screen.getByRole('button', { name: 'Home' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Away' }))
 
     await vi.waitFor(() => expect(chips()).toEqual({}))
     gate.release()

@@ -110,6 +110,8 @@ describe('index.css — the tokens', () => {
       '--pop-lg': '6px',
       '--heading-xl': '2rem',
       '--gutter': '1.5rem',
+      // gh-34 decision 12: the ring's colour is one inherited property, violet by default.
+      '--focus-ring': 'var(--color-accent)',
     })
     // Req 12: set on <html> by App from useNarrow(), never a media query.
     expect(Object.fromEntries(rootNarrow())).toEqual({
@@ -136,8 +138,13 @@ describe('index.css — the tokens', () => {
     const rule = /:focus-visible\s*\{([^}]*)\}/.exec(css)?.[1]
 
     expect(rule).toBeDefined()
-    expect(norm(rule ?? '')).toContain('outline: 3px solid var(--color-accent)')
+    expect(norm(rule ?? '')).toContain('outline: 3px solid var(--focus-ring)')
     expect(norm(rule ?? '')).toContain('outline-offset: 2px')
+    // gh-34 Req 12, decision 12: the colour is one property the nearest surface sets — lime on
+    // ink, violet on paper — so the rule itself names no colour.
+    expect(norm(rule ?? '')).not.toContain('var(--color-accent)')
+    expect(declarations(/@utility focus-on-ink/).get('--focus-ring')).toBe('var(--color-you)')
+    expect(declarations(/@utility focus-on-paper/).get('--focus-ring')).toBe('var(--color-accent)')
   })
 
   it('body text is DM Sans with a fallback, headings Bricolage', () => {
@@ -282,9 +289,9 @@ describe('the source — Pop’s rules over every .tsx', () => {
   it('no suppressed focus ring without a replacement', () => {
     const outline = /^-?outline(?:-|$)/
     const ring = [
-      'has-[:focus-visible]:outline-3',
-      'has-[:focus-visible]:outline-accent',
-      'has-[:focus-visible]:outline-offset-2',
+      'has-[textarea:focus-visible]:outline-3',
+      'has-[textarea:focus-visible]:outline-accent',
+      'has-[textarea:focus-visible]:outline-offset-2',
     ]
     const hasRing = (file: string) => {
       const own = new Set(APP_TOKENS.filter((t) => t.file === file).map((t) => t.text))
@@ -293,8 +300,9 @@ describe('the source — Pop’s rules over every .tsx', () => {
 
     const offenders = APP_TOKENS.filter((t) => {
       if (t.file === 'CanvasStage.tsx' || !outline.test(t.utility)) return false
-      // The composer's own ring, drawn on its box with all three classes.
-      if (t.variants.length === 1 && t.variants[0] === 'has-[:focus-visible]') return false
+      // The composer's own ring, drawn on its box with all three classes — for its textarea's
+      // keyboard focus only (gh-34 Req 10), never `has-[:focus-visible]`, which a button also trips.
+      if (t.variants.length === 1 && t.variants[0] === 'has-[textarea:focus-visible]') return false
       if (t.variants.length === 1 && t.variants[0] === 'focus-visible' && t.utility === 'outline-none') {
         return !hasRing(t.file)
       }

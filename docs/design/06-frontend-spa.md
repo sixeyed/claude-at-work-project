@@ -72,7 +72,7 @@ fewer moving parts than configuring a library out of doing the things it exists 
     /assets       # upload widget, image/file rendering
     /settings     # the Settings page: display name, clock preference (register D28, D46)
   /stores          # Zustand — client state only (register D24)
-  /components      # shared UI: Pop's Button, IconButton, CountPill, Avatar, TextField, Popover, icons (doc 08)
+  /components      # shared UI: Pop's Button, IconButton, CountPill, Avatar, TextField, Popover, Dialog, icons (doc 08)
   /types           # generated DTO types (register D23) — never hand-edited
 ```
 
@@ -105,10 +105,15 @@ Responsive web only: no manifest, no service worker (D20 stays open).
   sidebar** backdrop, with `<main>` and the top bar `inert`; narrow and closed it carries
   `hidden`. Opening focuses **Close sidebar**; Tab and Shift+Tab wrap inside; every close
   (Close sidebar, the backdrop, Escape, or a navigation made from the drawer) returns focus to
-  ☰. Closing on navigation is an `onNavigate` prop on the channel list, DM list, search box and
-  workspace switcher, the sidebar's **Designs** link (`onClick={closeDrawer}`; `/d` and
-  `/d/:documentId` are shell screens too), plus `CreateChannelDialog`'s `onCreated` — not a location listener, which
-  would miss a search resubmitted on `/search` and a workspace switch. A new DM closes the
+  ☰ — **but only if focus is still in the sidebar or on `<body>`**: a navigation can land focus
+  somewhere else first (`/search`'s field takes it on arrival), and ☰ does not take it back.
+  Closing on navigation is an `onNavigate` prop on the channel list, DM list, the nav rows
+  (**Mentions**, **Search**, **Designs**; `/d` and `/d/:documentId` are shell screens too), the user
+  panel (the name, Settings) and the wordmark menu (a workspace choice), plus
+  `CreateChannelDialog`'s `onCreated` — not a location listener, which would miss a workspace
+  switch. There is no search box in the drawer. **Escape closes the top layer first**: an open
+  workspace menu or the new-channel dialog (which is portalled out of the drawer) takes the key
+  and stops it, and a second Escape closes the drawer. A new DM closes the
   drawer once it opens, not at the pick; a refused create leaves it open. It opens on arrival
   whenever the path becomes `/` while narrow (the first load, the return from sign-in, an
   archive), not on a rotation; opening it closes an open "⋯" menu.
@@ -177,7 +182,8 @@ Responsive web only: no manifest, no service worker (D20 stays open).
 
 Access tokens are scoped to one workspace (Conventions §5.4,
 [ADR](../adr/260727-single-active-workspace-per-token.md)), so switching is a real state
-transition, not a UI filter. The SPA must:
+transition, not a UI filter. It is done from the wordmark's menu at the head of the sidebar, shown
+only to someone in more than one workspace (gh-34). The SPA must:
 
 1. `POST /auth/switch-workspace` with the target workspace ID — the session comes from the
    refresh cookie, which the browser attaches and the SPA never handles.
@@ -231,7 +237,7 @@ offline/reconnecting UI.
   messages, search results and the Mentions list; an id the directory lacks is `@unknown`.
   `MentionDirectoryContext` is provided once in `ChatLayout`, `MentionChannelContext` by `ChannelView`.
 - **Counts and entry.** A channel or DM row shows `@N` beside the unread pill, hidden on the channel
-  being read. **Mentions** is the first item of the sidebar nav with the server's total
+  being read. **Mentions** is the first of the sidebar's three rows (with Search and Designs) with the server's total
   (`GET /mentions/count`, polled with the channel list and refetched on a return to the tab).
   `/mentions` lists newest first with a **New** marker and a **Load older** button; following an
   entry posts its "seen" and goes to `messageLink`, even when the post is refused. The list is never
@@ -502,7 +508,9 @@ is in `/features/threads`.
 
 Over `GET /api/v1/search/messages` (doc 02, D8c, D52).
 
-- **The box** is the first thing in the sidebar (`role="search"`). Enter submits the trimmed
+- **The box** is at the top of `/search` (`role="search"`), in every state of the page, and
+  focused on arrival — and again whenever it remounts (below). The sidebar has a **Search** row
+  that opens the page, not a field (gh-34). Enter submits the trimmed
   text (at most 200 characters) to `/search?q=…` from any route; blank submits nothing unless
   the page already holds filters. It shows the words of the query on `/search` and is empty
   elsewhere (it remounts when the query string changes). Submitting the search already on
@@ -518,7 +526,7 @@ Over `GET /api/v1/search/messages` (doc 02, D8c, D52).
   dropped: it stays in `q` as words and shows a warning ("No one called @gracy") derived from
   the text, so a reload shows it too.
 - **Resolution happens in the box**, on submit, against the directory and the channel list the
-  sidebar already caches (the first page of the list: `in:#name` for a channel beyond it stays
+  shell already caches (the first page of the list: `in:#name` for a channel beyond it stays
   as words). If a `from:`/`in:` token misses — no data yet, or a name newer than the cache — the
   box refetches **both** once (joining a fetch in flight, a failure swallowed), parses again,
   and only then leaves what still misses as words; text with no miss navigates at once. A

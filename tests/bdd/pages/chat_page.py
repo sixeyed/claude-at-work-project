@@ -351,6 +351,8 @@ class ChatPage:
         Double quotes in the attribute selector, because a personal workspace is
         called "ada's Workspace" and a single quote would end the value.
         """
+        # The options are in a menu the wordmark opens (gh-34 Req 2).
+        self._press(self.page.get_by_test_id("workspace-menu"))
         self.page.locator(f'[data-testid="workspace-option"][data-workspace-name="{name}"]').click()
         expect(self.page.get_by_test_id("workspace-name")).to_have_text(name)
 
@@ -574,6 +576,8 @@ class ChatPage:
 
     def create_channel(self, name: str, kind: str = "public") -> None:
         self._ensure_drawer_open()
+        # The form is in a dialog behind the + beside CHANNELS (gh-34 Req 5).
+        self._press(self.page.get_by_test_id("create-channel-open"))
         self.page.get_by_test_id("create-channel-kind").select_option(kind)
         self.page.get_by_test_id("create-channel-name").fill(name)
         self.page.get_by_test_id("create-channel-submit").click()
@@ -932,18 +936,23 @@ class ChatPage:
     # --- search -----------------------------------------------------------
 
     def search(self, query: str) -> None:
-        """Search from the sidebar box, waiting for an answer.
+        """Search from the box on `/search`, waiting for an answer.
 
-        Indexing is asynchronous and has no stated lag (D29), so the first
-        search can land before the Worker has indexed the message. A resubmit
-        refetches (the box's own rule), so the retry is inside the act — no
-        `Then` performs an action. Gives up after ten seconds, leaving whatever
-        the page shows for the `Then` to fail on.
+        The sidebar has a Search row, not a box (gh-34 Req 4): the row goes to
+        `/search`, where the box is focused on arrival. Indexing is asynchronous
+        and has no stated lag (D29), so the first search can land before the
+        Worker has indexed the message. A resubmit refetches (the box's own
+        rule), so the retry is inside the act — no `Then` performs an action.
+        Gives up after ten seconds, leaving whatever the page shows for the
+        `Then` to fail on.
         """
-        # A submit closes the phone's drawer and hides the box, so the drawer is opened
-        # before the first submit and before each resubmit.
+        # The row is in the sidebar, so the phone's drawer is opened for it; following it
+        # closes the drawer, and the box is on the page, so the retry needs no drawer —
+        # an open drawer would make `<main>` inert.
         self._ensure_drawer_open()
+        self._press(self.page.get_by_test_id("search-link"))
         box = self.page.get_by_test_id("search-box")
+        expect(box).to_be_focused()
         box.fill(query)
         box.press("Enter")
         results = self.page.get_by_test_id("search-result")
@@ -953,7 +962,6 @@ class ChatPage:
             expect(results.or_(empty).first).to_be_visible()
             if results.count() > 0:
                 return
-            self._ensure_drawer_open()
             box.press("Enter")
             self.page.wait_for_timeout(500)
 
@@ -1175,10 +1183,15 @@ class ChatPage:
         record("thread", self.sideways_scrollers())
         self.go_back()
 
-        # The drawer with the create-channel form filled (a long name, not submitted)
-        # and the new-DM list open.
+        # The drawer with the create-channel dialog filled (a long name, not submitted),
+        # then the new-DM list open. The dialog is modal and Escape closes it alone —
+        # the drawer stays open for `dm-new` (gh-34 Req 5, Where the rules meet).
         self._ensure_drawer_open()
+        self._press(self.page.get_by_test_id("create-channel-open"))
         self.page.get_by_test_id("create-channel-name").fill("a-channel-with-a-very-long-name-xx")
+        record("drawer", self.sideways_scrollers())
+        self.page.keyboard.press("Escape")
+        expect(self.page.get_by_test_id("create-channel-name")).to_have_count(0)
         self._press(self.page.get_by_test_id("dm-new"))
         picks = self.page.get_by_test_id("dm-pick")
         expect(picks.first).to_be_visible()

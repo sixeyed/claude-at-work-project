@@ -14,10 +14,11 @@ preferences exist and hold no theme key.
 - Outlines are 2px ink. There is no 1px or grey border anywhere.
 - Shadows are hard offsets with no blur. Nothing has a soft drop shadow.
 - **Lime means "about you"** — your mentions, your selection, your current place. Nothing else is lime.
-- **Violet is the one primary action** on a screen, plus thread links and the Mentions entry.
+- **Violet is the one primary action** on a screen, plus thread links.
 - Everything you click or tap is at least 44px tall. Sidebar rows are 40px only because they sit in
   a list with no gap between them.
-- Every focusable thing shows one focus ring: 3px violet, offset 2px. The offset shadow is not it.
+- Every focusable thing shows one focus ring: 3px, offset 2px — violet on paper and card, lime on ink.
+  The offset shadow is not it.
 - Icons are stroke SVG in `currentColor`, hidden from assistive tech; there is no emoji or glyph icon.
 - Tokens, never literal colours. Hex appears in `.tsx` only where the canvas draws (`CanvasStage.tsx`).
 
@@ -57,14 +58,15 @@ All are in `src/frontend/src/components/`; each passes `...rest` (and `ref`) to 
 | Component | What it is |
 |---|---|
 | `Button` | `primary` (violet), `secondary` (lime), `plain` (card), `danger` (outlined card). Hover lifts and the shadow grows; pressed sinks; disabled is 40% with no shadow. 44px. `type="button"` unless told |
-| `IconButton` | 44×44, named by `label`; `paper` is outlined, `ink` is transparent and lifts on hover |
+| `IconButton` | 44×44, named by `label`; `paper` is outlined, `ink` is transparent and lifts on hover, `quiet` has no outline and is `ink-muted` at rest — outlined on hover, keyboard focus and `aria-expanded` — for a control repeated on every row (the message's "⋯") |
 | `CountPill` | `unread` (paper) and `you` (lime) |
 | `Avatar` | initials on one of three tones chosen from a hash of the **id** (`avatarTone`, FNV-1a in `lib/hash.ts`), so a person is the same colour on every device; 44, 28 or 24px; `aria-hidden` |
-| `TextField` | a visible label, a 44px card field, an error as text that is tied to the field and marks it invalid |
-| `Popover` | the one menu surface: card, ink outline, the large shadow |
+| `TextField` | a visible label, a 44px card field, an error as text (`role="alert"`) that is tied to the field and marks it invalid; `errorTestId` puts a `data-testid` on that text |
+| `Popover` | the one menu surface: card, ink outline, the large shadow; `focus-on-paper` |
+| `Dialog` | the one modal: a portal into `<body>` over a backdrop, a card named by its title with a Close button. Focus goes in on opening (`initialFocus`, else the first control) and back on closing, Tab wraps, and Escape closes it and goes no further, so a drawer behind it stays open. Not `<dialog>.showModal()`, which jsdom lacks |
 | `ProblemBanner` | the error look, with a warning icon |
 | `Wordmark` | the lime "C" tile, `aria-hidden` |
-| `icons.tsx` | `MenuIcon`, `MoreIcon`, `PaperclipIcon`, `PlusIcon`, `CloseIcon`, `WarningIcon` |
+| `icons.tsx` | `MenuIcon`, `MoreIcon`, `PaperclipIcon`, `PlusIcon`, `CloseIcon`, `WarningIcon`, `MentionIcon`, `SearchIcon`, `DesignsIcon`, `SettingsIcon`, `ChevronDownIcon`, `CheckIcon` |
 
 Screens use them; none builds its own button, pill, avatar, field or popover. A destructive action is
 `Button variant="danger"`: Pop has no danger button, so this is its error look applied to an action.
@@ -80,10 +82,35 @@ component uses a `sm:`/`md:`/`lg:` variant. The first paint, before the effect r
 
 ## The focus ring
 
-One rule, in `@layer base`: `:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px }`.
+One rule, in `@layer base`: `:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px }`.
+The colour is one inherited custom property, `--focus-ring`, violet on `:root`; the nearest surface sets
+it. The utility `focus-on-ink` (lime) is on the sidebar's `<aside>`, and `focus-on-paper` (violet) on
+the paper islands inside it — `Popover` (the workspace menu), the `Dialog` card, the new-DM picker.
 Components never set an `outline-*` utility of their own, because a utility outranks a base-layer rule.
 The composers are the one exception: the textarea gives its outline up and the composer's box draws the
-whole ring (`has-[:focus-visible]:outline-3 … outline-accent … outline-offset-2`).
+whole ring, for the textarea's focus only, so the attach and Send buttons keep just their own
+(`has-[textarea:focus-visible]:outline-3 … outline-accent … outline-offset-2`).
+
+## The sidebar
+
+Top to bottom, in the ink `<aside>` (gh-34, which supersedes D55's assumed decisions 16 and 24):
+
+1. **The wordmark row** — the lime tile and the current workspace's name. With more than one workspace
+   it is a menu button (`aria-haspopup="menu"`): a `Popover` of `menuitemradio` workspaces, the current
+   one checked; arrow keys move and wrap, Escape, a choice or a press outside closes it. Choosing the
+   current one sends nothing.
+2. **Mentions, Search, Designs** — 40px rows in a list with no gap, an icon then the label, styled as a
+   channel row is (paper with the lime offset when current). Current is `NavLink`'s rule — the
+   pathname alone. Mentions at rest is a plain ink row; only its total is a lime pill.
+3. **CHANNELS** with a **+** that opens the new-channel `Dialog`, then the channels.
+4. **DIRECT MESSAGES** with a **+**, then the DMs, each with a 24px avatar of the other person.
+5. **The user panel** at the foot: a 28px avatar with a status dot (a 10px circle, ink ring; lime
+   connected, muted connecting, danger reconnecting; the words in an `sr-only` span, never focusable),
+   the name linking to Settings, the email, a Settings icon button and Sign out last.
+
+There is no search field in it: search is a field at the top of `/search`. Elsewhere, the message "⋯"
+is quiet (no outline at rest, always present — never `opacity-0`, which a touch screen cannot reveal)
+and a message jumped to from search is lime (`bg-you/40`), not violet.
 
 ## Fonts
 
