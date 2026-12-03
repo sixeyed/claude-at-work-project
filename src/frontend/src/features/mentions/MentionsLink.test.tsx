@@ -27,25 +27,29 @@ describe('MentionsLink', () => {
     expect(pill).toHaveTextContent('3')
   })
 
-  it('the entry is violet and its total lime, current or not (gh-31 Req 6)', async () => {
+  it('at rest a plain ink row with a lime total; on /mentions the current row (gh-34 Req 3, decision 16)', async () => {
     messaging.get(COUNT, { newCount: 3 })
 
     const away = renderWithProviders(<MentionsLink accessToken="token" workspaceId={WORKSPACE_ID} />)
     const notCurrent = await link()
     const total = await screen.findByLabelText('3 new mentions')
     expect(notCurrent).not.toHaveAttribute('aria-current')
-    expect(notCurrent).toHaveClass('bg-accent', 'text-accent-ink')
-    expect(notCurrent).not.toHaveClass('text-ink')
+    expect(notCurrent).toHaveClass('text-muted-on-ink')
+    // No longer the violet block gh-31 drew: it is a row like Search and Designs.
+    expect(notCurrent).not.toHaveClass('bg-accent')
+    expect(notCurrent).not.toHaveClass('bg-surface-sunken')
+    expect(notCurrent).not.toHaveClass('shadow-pop-sm')
     expect(total).toHaveClass('bg-you')
     away.unmount()
 
-    // The neighbour: on /mentions the link is current, and is just as violet.
+    // The neighbour: on /mentions it is styled as the current channel is.
     renderWithProviders(<MentionsLink accessToken="token" workspaceId={WORKSPACE_ID} />, {
       route: '/mentions',
     })
     const current = await link()
     expect(current).toHaveAttribute('aria-current', 'page')
-    expect(current).toHaveClass('bg-accent', 'text-accent-ink')
+    expect(current).toHaveClass('bg-surface-sunken', 'text-ink', 'shadow-pop-sm')
+    expect(current).not.toHaveClass('bg-accent')
     expect(await screen.findByLabelText('3 new mentions')).toHaveClass('bg-you')
   })
 

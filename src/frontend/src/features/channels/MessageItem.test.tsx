@@ -8,6 +8,7 @@
  */
 
 import { act, fireEvent, screen, within } from '@testing-library/react'
+import { cloneElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Message } from '../../lib/api/messaging'
@@ -85,6 +86,28 @@ describe('MessageItem', () => {
     renderItem(aMessage({ authorId: ADA }))
 
     expect(screen.queryByText('(edited)')).not.toBeInTheDocument()
+  })
+})
+
+describe('MessageItem — the jump-to highlight (gh-34 Req 11)', () => {
+  const classesOf = (row: HTMLElement) => Array.from(row.classList)
+
+  it('a message jumped to is lime, not violet; one not jumped to is neither', () => {
+    const message = aMessage({ authorId: ADA, body: 'jumped to' })
+    const view = renderWithProviders(cloneElement(itemElement(message), { highlighted: true }))
+
+    const lit = screen.getByText('jumped to').closest('article') as HTMLElement
+    expect(lit).toHaveAttribute('data-highlighted', 'true')
+    // "Lime is about you": your current place, as a token and not the paper's violet.
+    expect(classesOf(lit).some((name) => /^bg-you(\/\d+)?$/.test(name))).toBe(true)
+    expect(classesOf(lit).some((name) => /^bg-accent/.test(name))).toBe(false)
+
+    // The neighbour: the same row once the highlight has faded carries neither.
+    view.rerender(cloneElement(itemElement(message), { highlighted: false }))
+    const plain = screen.getByText('jumped to').closest('article') as HTMLElement
+    expect(plain).not.toHaveAttribute('data-highlighted')
+    expect(classesOf(plain).some((name) => /^bg-you(\/\d+)?$/.test(name))).toBe(false)
+    expect(classesOf(plain).some((name) => /^bg-accent/.test(name))).toBe(false)
   })
 })
 

@@ -661,3 +661,96 @@ describe('SearchPage filters', () => {
     expect(hadChips).toBe(true)
   })
 })
+
+/*
+ * The page's own search field (gh-34 Req 4, decision 18): the sidebar no longer has one, so the
+ * box is the first thing on `/search` in every state — nothing typed, pending, failed, results.
+ */
+
+const field = () => screen.findByRole('searchbox', { name: 'Search messages' })
+
+describe('SearchPage — its own field', () => {
+  it('has its own field, filled from ?q= and focused', async () => {
+    stubSideLookups()
+    messaging.get(SEARCH, aMessagePage([hit('a launch result')]))
+    renderPage({ route: '/search?q=launch' })
+
+    const box = await field()
+
+    expect(box).toHaveValue('launch')
+    expect(box).toHaveFocus()
+    await screen.findByText('a launch result')
+    // Still the one field once the results are in, and still holding the words.
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1)
+    expect(box).toHaveValue('launch')
+  })
+
+  it('with no query the field is empty and focused, and the page says how to search', async () => {
+    stubSideLookups()
+    renderPage({ route: '/search' })
+
+    const box = await field()
+
+    expect(box).toHaveValue('')
+    expect(box).toHaveFocus()
+    expect(screen.getByText('Type in the search box to find messages.')).toBeInTheDocument()
+  })
+
+  it('the field stays while the search is pending', async () => {
+    stubSideLookups()
+    const gate = deferred()
+    messaging.get(SEARCH, async () => {
+      await gate.promise
+      return aMessagePage([hit('late result')])
+    })
+    renderPage({ route: '/search?q=launch' })
+
+    // Held: the page says it is searching, and the field is still there with the words.
+    expect(await screen.findByText('Searching…')).toBeInTheDocument()
+    expect(await field()).toHaveValue('launch')
+
+    gate.release()
+
+    // The positive half: the results arrive and the field is still the one.
+    await screen.findByText('late result')
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1)
+  })
+
+  it('the field stays after the search fails', async () => {
+    stubSideLookups()
+    messaging.problem('get', SEARCH, 503, { title: 'Service Unavailable', detail: 'Search is unavailable.' })
+    renderPage({ route: '/search?q=launch' })
+
+    expect(await screen.findByText('Search is unavailable.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(await field()).toHaveValue('launch')
+  })
+
+  it('submitting from the page keeps the URL’s filters', async () => {
+    stubFilterLookups()
+    messaging.get(SEARCH, aMessagePage([hit('standup notes')]))
+    const { user, location } = renderPage({ route: `/search?q=launch&from=${GRACE}` })
+    const box = await field()
+    await screen.findByText('standup notes')
+
+    await user.clear(box)
+    await user.type(box, 'rocket{Enter}')
+
+    await vi.waitFor(() => expect(new URLSearchParams(location().search).get('q')).toBe('rocket'))
+    // D52: the filter already in the URL is kept, not dropped by the new words.
+    expect(new URLSearchParams(location().search).getAll('from')).toEqual([GRACE])
+  })
+
+  it('its label is ink on paper', async () => {
+    stubSideLookups()
+    renderPage({ route: '/search' })
+
+    const box = (await field()) as HTMLInputElement
+    const label = box.labels?.[0]
+
+    expect(label).toBeDefined()
+    expect(label).toHaveTextContent('Search messages')
+    expect(label).toHaveClass('text-ink')
+    expect(label).not.toHaveClass('text-muted-on-ink')
+  })
+})

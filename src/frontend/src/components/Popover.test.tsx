@@ -28,6 +28,13 @@ describe('Popover', () => {
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
   })
 
+  it('sets the paper focus ring', () => {
+    render(<Popover role="menu" aria-label="X" />)
+
+    // A paper island inside the ink sidebar must keep its violet ring (gh-34 decision 12).
+    expect(screen.getByRole('menu', { name: 'X' })).toHaveClass('focus-on-paper')
+  })
+
   it('is a card with the large pop shadow', () => {
     render(<Popover role="menu" aria-label="X" />)
 

@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Channel } from '../../lib/api/messaging'
 import { auth, messaging, requests } from '../../test/api'
+import { avatarTone } from '../../components/avatarTone'
 import { aChannel, aWorkspaceMember, WORKSPACE_ID } from '../../test/factories'
 import { renderWithProviders } from '../../test/render'
 import { useChatStore } from '../../stores/chat'
@@ -106,7 +107,11 @@ describe('DirectMessageList — the rows', () => {
     // Names arrive from the directory: wait for both, so the stub is not what is read.
     await within(section).findByRole('link', { name: 'Alan Turing' })
     const links = within(section).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual(['Alan Turing', 'Grace Hopper'])
+    // By accessible name: each row now starts with an aria-hidden avatar, whose initials
+    // are in the link's textContent but not in its name (gh-34 Req 6).
+    expect(links).toHaveLength(2)
+    expect(links[0]).toHaveAccessibleName('Alan Turing')
+    expect(links[1]).toHaveAccessibleName('Grace Hopper')
     expect(within(section).queryByText(/dm:/)).not.toBeInTheDocument()
     expect(screen.queryByText('general')).not.toBeInTheDocument()
   })
@@ -169,6 +174,48 @@ describe('DirectMessageList — in Pop (gh-31 Req 6, 8)', () => {
     // The pills: the reader's mentions are lime, unread paper — read on the open row's own pills.
     expect(await within(current).findByLabelText('1 mention')).toHaveClass('bg-you')
     expect(within(current).getByLabelText('2 unread messages')).toHaveClass('bg-surface-sunken')
+  })
+
+  it('each DM row starts with a 24px avatar of the other person, toned by their id', async () => {
+    // Channel ids whose tone differs from the partner's, so a build that hashes the channel id
+    // (or the row's name) instead of the person's id gets the wrong colour and fails.
+    const idWithOtherToneThan = (partner: string) => {
+      const found = ['dm-a', 'dm-b', 'dm-c', 'dm-d', 'dm-e', 'dm-f', 'dm-g', 'dm-h'].find(
+        (candidate) => avatarTone(candidate) !== avatarTone(partner),
+      )
+      expect(found).toBeDefined()
+      return found as string
+    }
+    directory()
+    const withGrace = dmWith(GRACE, { id: idWithOtherToneThan(GRACE) })
+    const withAlan = dmWith(ALAN, { id: idWithOtherToneThan(ALAN) })
+    messaging.get('/api/v1/channels', { items: [withGrace, withAlan], nextCursor: null })
+
+    renderSection()
+
+    for (const [name, partner] of [
+      ['Grace Hopper', GRACE],
+      ['Alan Turing', ALAN],
+    ]) {
+      const link = await screen.findByRole('link', { name })
+      const avatar = link.firstElementChild as HTMLElement
+      expect(avatar).toHaveAttribute('aria-hidden', 'true')
+      expect(avatar).toHaveClass('size-6', `bg-avatar-${avatarTone(partner)}`)
+      expect(avatar).toHaveTextContent(name.split(' ').map((word) => word[0]).join(''))
+    }
+  })
+
+  it('the new-DM picker is paper: focus-on-paper', async () => {
+    directory()
+    messaging.get('/api/v1/channels', { items: [], nextCursor: null })
+    const { user } = renderSection()
+    await region()
+
+    await user.click(screen.getByRole('button', { name: 'New direct message' }))
+
+    // The picker is a paper island inside the ink sidebar, so its rings stay violet.
+    const picker = (await screen.findByRole('button', { name: 'Grace Hopper' })).closest('ul')
+    expect(picker).toHaveClass('focus-on-paper')
   })
 
   it('has no gap between its rows', async () => {

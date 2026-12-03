@@ -59,6 +59,9 @@ class SignInPage:
         if self.page.get_by_test_id("workspace-name").inner_text() == name:
             return
 
+        # The options are in a menu the wordmark opens (gh-34 Req 2); on a phone the
+        # wordmark is in the drawer, which is open on arrival at `/`.
+        self.page.get_by_test_id("workspace-menu").click()
         self.page.locator(f"[data-testid='workspace-option'][data-workspace-name='{name}']").click()
 
         expect(self.page.get_by_test_id("workspace-name")).to_have_text(name)

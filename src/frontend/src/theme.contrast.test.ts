@@ -38,6 +38,9 @@ const PAIRS: [text: string, background: string][] = [
   ['muted-on-ink', 'ink'],
   ['surface-sunken', 'ink-raised'],
   ['muted-on-ink', 'ink-raised'],
+  // gh-34 Req 12: the lime ring is drawn on ink and on the user panel's ink-raised.
+  ['you', 'ink'],
+  ['you', 'ink-raised'],
   ['ink', 'avatar-1'],
   ['ink', 'avatar-2'],
   ['ink', 'avatar-3'],

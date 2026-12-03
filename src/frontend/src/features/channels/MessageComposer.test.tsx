@@ -144,15 +144,23 @@ describe('MessageComposer — in Pop (gh-31 Req 4, 7, 8, decision 13)', () => {
     let box: HTMLElement | null = input.parentElement
     while (box && !box.classList.contains('rounded-2xl')) box = box.parentElement
     expect(box).not.toBeNull()
+    // gh-34 Req 10: for the textarea's keyboard focus only, so a button inside it never draws a
+    // second ring on the box beside its own.
     expect(box).toHaveClass(
-      'has-[:focus-visible]:outline-3',
-      'has-[:focus-visible]:outline-accent',
-      'has-[:focus-visible]:outline-offset-2',
+      'has-[textarea:focus-visible]:outline-3',
+      'has-[textarea:focus-visible]:outline-accent',
+      'has-[textarea:focus-visible]:outline-offset-2',
       'border-2',
       'border-ink',
       'rounded-2xl',
       'shadow-pop-md',
       'bg-surface',
     )
+    expect(Array.from((box as HTMLElement).classList).filter((name) => name.startsWith('has-[:focus-visible]'))).toEqual([])
+    // The attach and Send buttons draw their own ring (the global rule) and set none here.
+    for (const name of ['Send', 'Choose files to attach']) {
+      const button = screen.getByRole('button', { name })
+      expect(button.className).not.toMatch(/outline/)
+    }
   })
 })

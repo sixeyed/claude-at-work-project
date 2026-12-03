@@ -84,7 +84,9 @@ describe('ChatLayout — switching workspace', () => {
     const homeSocket = latestSocket()
     expect(homeSocket.accessToken).toBe(tokenFor(HOME))
 
-    await user.click(screen.getByRole('button', { name: 'Away' }))
+    // gh-34 Req 2: switching is a choice in the menu the wordmark opens.
+    await user.click(screen.getByRole('button', { name: 'Home' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Away' }))
 
     await vi.waitFor(() => expect(latestSocket().accessToken).toBe(tokenFor(AWAY)))
     expect(homeSocket.closed).toBe(true)
@@ -104,7 +106,8 @@ describe('ChatLayout — switching workspace', () => {
     const { user } = renderWithProviders(<SignedInShell />)
     await screen.findByRole('link', { name: 'general' })
 
-    await user.click(screen.getByRole('button', { name: 'Away' }))
+    await user.click(screen.getByRole('button', { name: 'Home' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Away' }))
     await vi.waitFor(() => expect(latestSocket().accessToken).toBe(tokenFor(AWAY)))
 
     expect(screen.queryByRole('link', { name: 'general' })).not.toBeInTheDocument()
