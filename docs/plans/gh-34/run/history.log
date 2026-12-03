@@ -25,3 +25,4 @@
 One plan decision changes doc 06's rule that closing the drawer always puts focus on ☰. Without it, `/search`'s field would lose focus on a phone.
 
 No 🔴 register entry is touched; the nearest are D20 and D38.
+02 plan-reviewer changes_requested [6.7m 83 turns $3.24 · opus · default]: changes_requested — 0 critical, 1 major, 3 minor. The major one is a missed ripple: `ChatLayout.attachments.test.tsx:115` clicks a button named 'Away' to switch workspace, and that button moves into the new wordmark menu. No RED task changes this test, so the unit layer would fail at verification. The minors are: `autoFocus` re-firing on every query-string remount on /search; the new-channel dialog or workspace menu left open when the screen crosses to narrow; and the name error losing role="alert". The rest of the plan's claims checked out against the code and the installed jsdom, react-router and Tailwind.
