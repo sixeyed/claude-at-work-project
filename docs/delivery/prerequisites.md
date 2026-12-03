@@ -158,3 +158,43 @@ password `collabhub`, which anyone who reads a public PR can use.
 
 For a run on a laptop, export the same two variables. They stay with the runner: no agent is
 given them.
+
+## Previews on your own domain (optional)
+
+**Set this up if previews keep failing** with `quick tunnel provisioning failed with status
+429: [10000] Tunnelstore request failed` in the tunnel's log, and the acceptance-reviewer
+stopping because the preview never came up. Without it, a preview is public on two anonymous
+Cloudflare quick tunnels (`*.trycloudflare.com`). Cloudflare rate-limits those per IP, and
+GitHub's hosted runners share IPs, so busy days bring 429s. `preview up` already backs off on a
+429 (30, 60, then 120 seconds), which is often enough.
+
+With a Cloudflare account, previews use a **named tunnel** instead: no rate limit, and a stable
+address for each branch — `https://<branch>-collabhub.<domain>`, and `<branch>-collabhub-s3`
+for object storage — that stays the same across reruns. Each `preview up` makes a new tunnel
+and moves the branch's DNS records to it; `preview down` deletes its own tunnel, and the
+records only while they still point at it; and every `up` first sweeps away preview tunnels a
+finished runner left behind.
+
+1. **A domain on Cloudflare.** One you can spare: the preview hostnames sit one level under it,
+   so Cloudflare's free certificate covers them.
+2. **An API token** (My Profile → API Tokens → Create Custom Token) with exactly two
+   permissions and an expiry:
+   - *Account → Cloudflare Tunnel → Edit*
+   - *Zone → DNS → Edit*, for that one zone
+
+   Neither can be scoped tighter: the token can change **any DNS record in the zone** and any
+   tunnel in the account. The code only ever touches `*-collabhub*` records and
+   `collabhub-preview-*` tunnels, but a leaked token is not bound by that — so prefer a zone
+   and an account that hold nothing you'd miss.
+3. **Three secrets and a variable** — all four, or none; some is a mistake the check reports:
+   ```bash
+   gh secret set CLOUDFLARE_API_TOKEN -R OWNER/REPO
+   gh secret set CLOUDFLARE_ACCOUNT_ID -R OWNER/REPO     # the dashboard's Account ID
+   gh secret set CLOUDFLARE_ZONE_ID -R OWNER/REPO        # the zone's Overview page
+   gh variable set PREVIEW_DOMAIN --body example.com -R OWNER/REPO
+   ```
+
+The machine also needs `jq` for named tunnels (the hosted runner has it). The token goes to
+`scripts/deploy.sh preview up` and `down` only — the runner strips it from every agent, and
+`preview url`, which is all an agent runs, needs none. For a run or a preview on a laptop,
+export the same four variables.

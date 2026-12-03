@@ -43,6 +43,12 @@ printf '%s\\n' "$*" >>"$FAKE_CLOUDFLARED_ARGS"
 echo "2026-10-15T10:00:00Z INF Requesting new quick Tunnel on trycloudflare.com..." >&2
 silent="${FAKE_TUNNEL_SILENT:-}"
 [ "$n" -gt "${FAKE_TUNNEL_SILENT_STARTS:-0}" ] || silent=1
+# FAKE_TUNNEL_429_STARTS=N: the first N starts are refused as Cloudflare refuses a runner
+# it is rate-limiting, with the line gh-34's preview logged, and print no URL.
+if [ "$n" -le "${FAKE_TUNNEL_429_STARTS:-0}" ]; then
+    echo "2026-10-15T10:00:01Z ERR quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed" >&2
+    silent=1
+fi
 [ "$silent" = 1 ] ||
     echo "2026-10-15T10:00:01Z INF |  https://fake-$$-tunnel.trycloudflare.com  |" >&2
 while :; do sleep 1; done
@@ -654,8 +660,9 @@ def test_a_tunnel_that_prints_no_url_is_replaced_and_the_other_kept(sb: Sandbox)
     assert app_url != s3_url
 
 
-def test_tunnels_are_tried_three_times_by_default(sb: Sandbox) -> None:
-    """Three attempts a tunnel unless PREVIEW_TUNNEL_ATTEMPTS says otherwise."""
+def test_tunnels_are_tried_four_times_by_default(sb: Sandbox) -> None:
+    """Four attempts a tunnel unless PREVIEW_TUNNEL_ATTEMPTS says otherwise: room for the
+    429 backoff's three waits (ch10 plan 04, Task 7). It was three."""
     directory = sb.state / "preview-t"
 
     done = sb.fn(
@@ -665,8 +672,143 @@ def test_tunnels_are_tried_three_times_by_default(sb: Sandbox) -> None:
     )
 
     assert done.returncode == 1
-    assert len(sb.fake_pids()) == 6
-    assert "3 attempts" in done.stderr
+    assert len(sb.fake_pids()) == 8
+    assert "4 attempts" in done.stderr
+
+
+# --- a quick tunnel refused with a 429 (ch10 plan 04, Task 1) -----------------
+
+WAIT = re.compile(r"waiting (\d+)s before attempt (\d+) of (\d+)")
+
+
+def _waits(stderr: str) -> list[tuple[int, int]]:
+    """Each round's wait and the attempt it comes before, once a round however many
+    tunnels it restarts."""
+    seen: list[tuple[int, int]] = []
+    for wait, attempt, _ in WAIT.findall(stderr):
+        pair = (int(wait), int(attempt))
+        if pair not in seen:
+            seen.append(pair)
+    return seen
+
+
+def test_a_429_waits_longer_each_attempt(sb: Sandbox) -> None:
+    """Retrying a rate limit inside its own window is refused again: gh-34's preview was
+    refused three times, ten seconds apart. Each 429 doubles the wait."""
+    directory = sb.state / "preview-t"
+
+    done = sb.fn(
+        f"preview_start_tunnels {shlex.quote(str(directory))} 1",
+        FAKE_TUNNEL_429_STARTS="99",
+        PREVIEW_TUNNEL_429_WAIT="1",
+        PREVIEW_TUNNEL_RETRY_WAIT="0",
+    )
+
+    assert done.returncode == 1
+    assert "4 attempts" in done.stderr
+    assert _waits(done.stderr) == [(1, 2), (2, 3), (4, 4)]
+
+
+def test_a_miss_without_a_429_keeps_the_short_wait(sb: Sandbox) -> None:
+    """No URL for another reason is not a rate limit: today's short wait, every time."""
+    directory = sb.state / "preview-t"
+
+    done = sb.fn(
+        f"preview_start_tunnels {shlex.quote(str(directory))} 1",
+        FAKE_TUNNEL_SILENT="1",
+        PREVIEW_TUNNEL_429_WAIT="5",
+        PREVIEW_TUNNEL_RETRY_WAIT="0",
+    )
+
+    assert done.returncode == 1
+    assert _waits(done.stderr) == [(0, 2), (0, 3), (0, 4)]
+
+
+def test_a_429_on_one_tunnel_restarts_only_that_one(sb: Sandbox) -> None:
+    """The tunnel that got its URL keeps it while the refused one backs off."""
+    directory = sb.state / "preview-t"
+
+    done = sb.fn(
+        f"preview_start_tunnels {shlex.quote(str(directory))} 2",
+        FAKE_TUNNEL_429_STARTS="1",
+        PREVIEW_TUNNEL_429_WAIT="1",
+        PREVIEW_TUNNEL_RETRY_WAIT="0",
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert _waits(done.stderr) == [(1, 2)]
+    pids = sb.fake_pids()
+    assert len(pids) == 3, "one more tunnel, not two"
+    assert _wait_until(lambda: _gone(pids[0])), "the refused tunnel should be stopped"
+    running = {int((directory / f"{role}.pid").read_text()) for role in ("app", "s3")}
+    assert running == set(pids[1:])
+
+
+# --- named tunnels: hostnames and the mode (ch10 plan 04, Task 2) -------------
+
+
+def test_the_hostname_label_is_the_slug_and_collabhub(sb: Sandbox) -> None:
+    done = sb.fn("preview_host_label feature/gh-34")
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "feature-gh-34-collabhub"
+
+
+def test_a_long_label_is_cut_so_the_s3_label_fits_63(sb: Sandbox) -> None:
+    """`<label>-s3` is a DNS label too: 63 characters at most. One level under the zone,
+    so Cloudflare's free certificate covers it."""
+    branch = "feature/" + "x" * 30 + "/" + "y" * 31  # slug 70
+    done = sb.fn(f"preview_host_label {shlex.quote(branch)}")
+
+    label = done.stdout
+    assert done.returncode == 0, done.stderr
+    assert len(label) <= 60
+    assert len(label + "-s3") <= 63
+    assert label.endswith(f"-{_sha6(branch)}-collabhub")
+    assert "--" not in label
+    assert label.startswith("feature-xxx")
+
+
+def test_a_label_that_fits_is_not_cut(sb: Sandbox) -> None:
+    branch = "f/" + "a" * 48  # slug 50, label 60
+    done = sb.fn(f"preview_host_label {shlex.quote(branch)}")
+
+    assert done.stdout == "f-" + "a" * 48 + "-collabhub"
+
+
+NAMED = {
+    "CLOUDFLARE_API_TOKEN": "cf-token-not-real",
+    "CLOUDFLARE_ACCOUNT_ID": "acct1",
+    "CLOUDFLARE_ZONE_ID": "zone1",
+    "PREVIEW_DOMAIN": "example.test",
+}
+
+
+def test_no_cloudflare_settings_is_quick_tunnels(sb: Sandbox) -> None:
+    done = sb.fn("preview_tunnel_mode")
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "quick"
+
+
+def test_all_four_settings_is_named_tunnels(sb: Sandbox) -> None:
+    done = sb.fn("preview_tunnel_mode", **NAMED)
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "named"
+
+
+@pytest.mark.parametrize("missing", sorted(NAMED))
+def test_some_but_not_all_settings_is_refused_by_name(sb: Sandbox, missing: str) -> None:
+    """As Slack's pair: half set up is a mistake to report, not a mode to guess."""
+    given = {k: v for k, v in NAMED.items() if k != missing}
+
+    done = sb.fn("preview_tunnel_mode", **given)
+
+    assert done.returncode == 1
+    assert missing in done.stderr
+    assert all(name not in done.stderr for name in given)
+    assert "cf-token-not-real" not in done.stderr
 
 
 def test_stopping_stops_cloudflared_and_nothing_else(sb: Sandbox) -> None:
@@ -836,3 +978,20 @@ def test_a_preview_password_without_htpasswd_is_refused(sb: Sandbox) -> None:
 
     assert done.returncode != 0
     assert "'htpasswd' is required" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "ERR quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed",
+        'ERR Error unmarshaling QuickTunnel response: status_code="429 Too Many Requests"',
+    ],
+)
+def test_both_wordings_of_a_429_are_a_rate_limit(sb: Sandbox, line: str) -> None:
+    """gh-34's runner logged the first; older cloudflared versions word it the second way."""
+    log = sb.root / "app.log"
+    log.write_text(f"2026-12-03T10:00:00Z {line}\n")
+
+    done = sb.fn(f"_preview_tunnel_wait {shlex.quote(str(log))}", PREVIEW_TUNNEL_429_WAIT="7")
+
+    assert done.stdout == "7"

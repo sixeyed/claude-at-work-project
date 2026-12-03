@@ -61,13 +61,23 @@ MISSING_TURNS = 20
 #: What no agent or script the runner starts is given.
 RUNNER_ONLY = frozenset({"SLACK_BOT_TOKEN", "SLACK_CHANNEL"})
 
+#: What the deploy script is given and no agent is: named-tunnel previews need the
+#: Cloudflare token in `preview up`, and `preview url` — all an agent runs — needs none.
+DEPLOY_ONLY = frozenset({"CLOUDFLARE_API_TOKEN"})
+
 
 def agent_env(env: Mapping[str, str]) -> dict[str, str]:
-    """The environment an agent or the deploy script runs in: the caller's, minus the
-    virtualenv `uv run` started this runner in. That one is the primary checkout's — its
-    editable installs are main's code, not the branch's — and the worktree has its own.
-    Only an active virtualenv's own `bin` comes off PATH, never anything else. Slack stays
-    with the runner, which does all the posting: a token an agent holds, a tool can print."""
+    """The environment an agent runs in: the deploy script's (`deploy_env`), minus the
+    Cloudflare token. A token an agent holds, a tool can print."""
+    return {k: v for k, v in deploy_env(env).items() if k not in DEPLOY_ONLY}
+
+
+def deploy_env(env: Mapping[str, str]) -> dict[str, str]:
+    """The environment the deploy script runs in: the caller's, minus the virtualenv `uv
+    run` started this runner in. That one is the primary checkout's — its editable
+    installs are main's code, not the branch's — and the worktree has its own. Only an
+    active virtualenv's own `bin` comes off PATH, never anything else. Slack stays with the
+    runner, which does all the posting."""
     env = {k: v for k, v in env.items() if k not in RUNNER_ONLY}
     venv = env.get("VIRTUAL_ENV")
     if not venv:

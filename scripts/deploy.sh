@@ -10,14 +10,24 @@
 #   scripts/deploy.sh down     delete the k3d cluster, its registry and all its data
 #
 #   scripts/deploy.sh preview up    this branch's whole app in namespace preview-<slug>,
-#                              public on two cloudflared quick tunnels (cloudflared
-#                              on PATH): one for the app, one for object storage.
-#                              Builds, pushes and deploys; prints both origins.
-#                              A rerun reuses live tunnels, else starts new ones
-#                              (new URLs, so sign in again; data is kept)
-#   scripts/deploy.sh preview url   print APP_ORIGIN= and OBJECT_STORE_ORIGIN=
-#   scripts/deploy.sh preview down  stop the tunnels, uninstall both releases and
-#                              delete the namespace; the cluster and KEDA stay
+#                              public through cloudflared (on PATH): one origin for
+#                              the app, one for object storage. Builds, pushes and
+#                              deploys; prints both origins. Two modes:
+#                              - quick tunnels (no account): two anonymous
+#                                *.trycloudflare.com URLs, new ones unless the
+#                                running pair is live, so sign in again; a 429 from
+#                                Cloudflare's rate limit backs off and retries.
+#                              - named tunnels, when CLOUDFLARE_API_TOKEN,
+#                                CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_ZONE_ID and
+#                                PREVIEW_DOMAIN are all set (needs jq): stable
+#                                https://<slug>-collabhub.<domain> and its -s3
+#                                twin, on a new tunnel for each up; leftover
+#                                preview tunnels are swept first.
+#   scripts/deploy.sh preview url   print APP_ORIGIN= and OBJECT_STORE_ORIGIN= (no token needed)
+#   scripts/deploy.sh preview down  stop the tunnels (and delete a named one and its
+#                              DNS records, if they are still its own), uninstall
+#                              both releases and delete the namespace; the cluster
+#                              and KEDA stay
 #
 #   BRANCH names the preview (default: the checked-out branch). Two `preview up`
 #   runs at once are unsupported (both upgrade KEDA), as is `up` racing `down`.
@@ -39,6 +49,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/preview.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/preview.sh"
+# shellcheck source=lib/cloudflare.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/cloudflare.sh"
 
 APP_RELEASE=collabhub
 DEPS_RELEASE=collabhub-deps
@@ -245,9 +257,8 @@ preview_guard() {
     [ -z "$OBJECT_STORE_ORIGIN" ] || die "preview sets OBJECT_STORE_ORIGIN itself from its tunnel — unset it"
     [ "$NAMESPACE" = collabhub ] || die "preview names its own namespace — unset NAMESPACE (got '$NAMESPACE')"
     [ "$DEPLOY_ENV" = k3d ] || die "preview runs on k3d values only — DEPLOY_ENV is '$DEPLOY_ENV'"
-    local branch
-    branch="$(preview_branch)"
-    NAMESPACE="$(preview_namespace "$branch")"
+    PREVIEW_BRANCH="$(preview_branch)"
+    NAMESPACE="$(preview_namespace "$PREVIEW_BRANCH")"
     PREVIEW_STATE="$(preview_state_dir "$NAMESPACE")"
 }
 
@@ -256,7 +267,10 @@ cmd_preview_up() {
     # cloudflared first: it is the tool a developer is likeliest not to have.
     require_cmd cloudflared
     require_cmd k3d docker helm kubectl curl
-    log "preview $NAMESPACE"
+    local mode
+    mode="$(preview_tunnel_mode)"
+    [ "$mode" = quick ] || require_cmd jq
+    log "preview $NAMESPACE ($mode tunnels)"
 
     # The cluster comes before the build: build.sh --push pushes to the registry
     # the cluster creates.
@@ -264,9 +278,26 @@ cmd_preview_up() {
     IMAGE_TAG="$(preview_image_tag "$IMAGE_TAG" "$NAMESPACE")"
     IMAGE_TAG="$IMAGE_TAG" "$REPO_ROOT/scripts/build.sh" --push
 
-    if preview_tunnels_live "$PREVIEW_STATE"; then
+    local was
+    was="$(cat "$PREVIEW_STATE/mode" 2>/dev/null)" || was=quick
+    if [ "$was" = "$mode" ] && preview_tunnels_live "$PREVIEW_STATE"; then
         log "reusing the running tunnels for $NAMESPACE"
+    elif [ "$mode" = named ]; then
+        preview_sweep
+        if [ "$was" = named ]; then
+            (preview_stop_named "$PREVIEW_STATE") ||
+                log "warning: couldn't delete the last tunnel — the next sweep will"
+            preview_stop_tunnels "$PREVIEW_STATE" tunnel
+        else
+            preview_stop_tunnels "$PREVIEW_STATE"
+        fi
+        log "starting a named tunnel on $PREVIEW_DOMAIN"
+        preview_start_named "$PREVIEW_STATE" "$PREVIEW_BRANCH"
     else
+        if [ "$was" = named ]; then
+            preview_stop_tunnels "$PREVIEW_STATE" tunnel
+            rm -f "$PREVIEW_STATE/mode" "$PREVIEW_STATE/tunnel.id"
+        fi
         preview_stop_tunnels "$PREVIEW_STATE"
         log "starting two quick tunnels"
         preview_start_tunnels "$PREVIEW_STATE"
@@ -301,6 +332,19 @@ cmd_preview_url() {
 cmd_preview_down() {
     preview_guard
     log "taking down preview $NAMESPACE"
+    if [ "$(cat "$PREVIEW_STATE/mode" 2>/dev/null)" = named ]; then
+        local left
+        left="$(cat "$PREVIEW_STATE/tunnel.id" 2>/dev/null)" || left=""
+        if preview_can_delete_named; then
+            require_cmd jq
+            # A Cloudflare failure is logged; the cluster's half of `down` still runs.
+            (preview_stop_named "$PREVIEW_STATE") ||
+                log "warning: Cloudflare cleanup failed — left tunnel $left for the next preview up's sweep"
+        else
+            log "no Cloudflare token — left tunnel $left and its DNS records for the next preview up's sweep"
+        fi
+        preview_stop_tunnels "$PREVIEW_STATE" tunnel
+    fi
     preview_stop_tunnels "$PREVIEW_STATE"
     if command -v k3d >/dev/null 2>&1 && cluster_exists; then
         require_cmd helm kubectl

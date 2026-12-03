@@ -33,10 +33,14 @@ ANCHORS = (
     "squash-merges-only",
     "the-workflows-on-the-default-branch",
     "slack-optional",
+    "previews-on-your-own-domain-optional",
     "the-delivery-labels",
 )
 CLAUDE_SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 SLACK = ("SLACK_BOT_TOKEN", "SLACK_CHANNEL")
+CLOUDFLARE_SECRETS = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_ZONE_ID")
+PREVIEW_DOMAIN = "PREVIEW_DOMAIN"
+NAMED = ("previews on your own domain", "previews-on-your-own-domain-optional")
 WORKFLOWS = ("deliver.yml", "deliver-on-label.yml", "preview.yml")
 
 
@@ -92,6 +96,16 @@ def github_checks(backend: GitHubBackend) -> list[Check]:
         found += [Check("Slack", MISSING, why, "slack-optional")]
     if names is not None:
         found += [claude_secret(names), slack(names)]
+        try:
+            variables = {
+                v["name"] for v in json.loads(backend.run(variable_list(backend), None) or "[]")
+            }
+        except BackendError as e:
+            found.append(
+                Check(*NAMED[:1], MISSING, f"can't list the repo's variables: {e}", NAMED[1])
+            )
+        else:
+            found.append(named_tunnels(names, variables))
     found.append(
         attempt(
             "Actions may open pull requests",
@@ -125,6 +139,28 @@ def attempt(name: str, anchor: str, check: Callable[[], tuple[str, str]]) -> Che
 
 def secret_list(backend: GitHubBackend) -> list[str]:
     return ["gh", "secret", "list", "--repo", backend.repo, "--json", "name"]
+
+
+def variable_list(backend: GitHubBackend) -> list[str]:
+    return ["gh", "variable", "list", "--repo", backend.repo, "--json", "name"]
+
+
+def named_tunnels(secrets: set[str], variables: set[str]) -> Check:
+    """Optional, and worth it when previews keep failing on Cloudflare's quick-tunnel rate
+    limit. All four, or none: some is a mistake, as Slack's pair is."""
+    wanted = [*CLOUDFLARE_SECRETS, PREVIEW_DOMAIN]
+    have = {
+        *(n for n in CLOUDFLARE_SECRETS if n in secrets),
+        *([PREVIEW_DOMAIN] if PREVIEW_DOMAIN in variables else []),
+    }
+    name, anchor = NAMED
+    if len(have) == len(wanted):
+        return Check(name, OK, "named tunnels — three secrets and the variable are set", anchor)
+    if not have:
+        detail = "not set up — previews use quick tunnels; worth it if they keep failing on a 429"
+        return Check(name, OPTIONAL, detail, anchor)
+    missing = ", ".join(n for n in wanted if n not in have)
+    return Check(name, MISSING, f"partly set up — missing {missing}; set all four, or none", anchor)
 
 
 def repo(backend: GitHubBackend) -> tuple[str, str]:
