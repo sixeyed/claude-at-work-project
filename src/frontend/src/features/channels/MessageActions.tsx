@@ -240,6 +240,7 @@ export function MessageActions({
       <IconButton
         ref={setTrigger}
         label="Message actions"
+        tone="quiet"
         data-testid="message-actions"
         aria-haspopup="menu"
         aria-expanded={open}

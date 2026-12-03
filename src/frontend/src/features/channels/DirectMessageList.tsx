@@ -19,12 +19,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 
+import { Avatar } from '../../components/Avatar'
 import { PlusIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
 import { useChatStore } from '../../stores/chat'
-import { channelLabel, sortedDms } from './directMessages'
+import { channelLabel, partnerOf, sortedDms } from './directMessages'
 import { MentionBadge } from './MentionBadge'
-import { sidebarRow } from './sidebarRow'
+import { SECTION_HEADING, sidebarRow } from './sidebarRow'
 import { UnreadBadge } from './UnreadBadge'
 import { useChannels, useOpenDirectMessage } from './useChannels'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
@@ -77,10 +78,7 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
   return (
     <section aria-labelledby="dm-heading" className="p-2">
       <div className="flex items-center justify-between px-2">
-        <h3
-          id="dm-heading"
-          className="text-xs font-bold uppercase tracking-[0.12em] text-muted-on-ink"
-        >
+        <h3 id="dm-heading" className={SECTION_HEADING}>
           Direct messages
         </h3>
         <IconButton
@@ -95,7 +93,8 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
       </div>
 
       {picking && (
-        <ul className="mt-1 flex flex-col rounded-lg border-2 border-ink bg-surface p-1">
+        // Paper inside the ink sidebar: its focus ring stays violet.
+        <ul className="mt-1 flex flex-col rounded-lg border-2 border-ink bg-surface p-1 focus-on-paper">
           {others.map((member) => (
             <li key={member.user.id}>
               <button
@@ -126,7 +125,10 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
                 onClick={onNavigate}
                 className={({ isActive }) => sidebarRow(isActive, unread)}
               >
-                <span className={unread ? 'font-semibold' : undefined}>{label}</span>
+                <Avatar userId={partnerOf(dm)} name={label} size={24} />
+                <span className={`min-w-0 flex-1 truncate ${unread ? 'font-semibold' : ''}`.trim()}>
+                  {label}
+                </span>
                 {(unread || mentioned) && (
                   <span className="flex items-center gap-1">
                     {mentioned && <MentionBadge count={dm.mentionCount} />}

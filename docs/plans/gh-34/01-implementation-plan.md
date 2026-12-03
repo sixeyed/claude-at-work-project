@@ -471,8 +471,23 @@ The aside, top to bottom (wide; `drawer-close` first when shown):
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Code-writer, round 1:
+
+- **`SearchBox.test.tsx` (two tests) can't pass** — decision 18 puts the box inside `SearchPage`, so the
+  tests that render `SearchBox` beside `SearchPage` find two searchboxes. The plan's "still passes
+  untouched" was wrong. Sent back to the test-writer (`reviews/code-writer-sendback-2.md`); no code
+  change. Pinned by those two tests once fixed.
+- **`DirectMessageList` row markup:** the avatar is the link's *first element child*, with the label a
+  `flex-1 truncate` span after it, not a wrapper span around both (the red report's *For the code-writer*).
+- **`Dialog`'s backdrop is a sibling of the card**, not its parent, so a press on the card never reaches it;
+  the card has `tabIndex={-1}` so it can hold focus when it has no control. No test pins either.
+- **`WorkspaceSwitcher`:** Tab inside the open menu closes it and puts focus on the button (the plan names
+  arrows, Escape, a choice and a press outside only). No test.
+- **`ChatLayout`'s ☰ rule (decision 19)** is in the `[shown]` effect: focus goes to ☰ only when it is on
+  `<body>` or in the sidebar. Pinned by `App.narrow.test.tsx` "picking the Search row…".
+- The first `scripts/test.sh lint unit` showed 3 failures; one passed on rerun (flaky, unidentified).
+- The e2e layer's first run was green: the three page-object paths (dialog over the drawer, menu at
+  sign-in, search with `<main>` not inert) all worked with no code change.
 
 ## Not in this plan
 

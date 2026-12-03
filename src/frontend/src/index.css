@@ -62,6 +62,18 @@
   --pop-lg: 6px;
   --heading-xl: 2rem;
   --gutter: 1.5rem;
+  --focus-ring: var(--color-accent);
+}
+
+/* The ring's colour is one inherited property, and the nearest surface sets it: lime on ink
+   (the sidebar), violet on paper — which a paper island inside the ink (a menu, a dialog)
+   restores for itself. */
+@utility focus-on-ink {
+  --focus-ring: var(--color-you);
+}
+
+@utility focus-on-paper {
+  --focus-ring: var(--color-accent);
 }
 
 /* Set on <html> by App from useNarrow() — never a media query (doc 06 §3), so CSS and
@@ -75,10 +87,10 @@
 }
 
 /* The one focus ring: components never set an outline utility of their own, so a
-   focusable thing added later gets it too. */
+   focusable thing added later gets it too. Its colour is `--focus-ring`. */
 @layer base {
   :focus-visible {
-    outline: 3px solid var(--color-accent);
+    outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
   }
 }

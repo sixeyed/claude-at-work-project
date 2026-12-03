@@ -17,6 +17,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
+import { SearchBox } from './SearchBox'
 import { SearchFilterChips } from './SearchFilterChips'
 import { SearchResult } from './SearchResult'
 import {
@@ -73,14 +74,26 @@ export function SearchPage({ accessToken, workspaceId }: Props) {
     return directory.members.some((m) => m.user.id === userId) ? name : null
   }
 
+  // The field is on the page in every state — blank, pending, failed, results — so the page
+  // never loses the place a search is typed.
+  const box = <SearchBox accessToken={accessToken} workspaceId={workspaceId} autoFocus />
+
   if (q === '' && !hasFilters(filters)) {
     return (
-      <p className="p-6 text-sm text-ink-muted">Type in the search box to find messages.</p>
+      <div className="flex flex-col gap-3 p-6">
+        {box}
+        <p className="text-sm text-ink-muted">Type in the search box to find messages.</p>
+      </div>
     )
   }
 
   if (search.isPending) {
-    return <p className="p-6 text-sm text-ink-muted">Searching…</p>
+    return (
+      <div className="flex flex-col gap-3 p-6">
+        {box}
+        <p className="text-sm text-ink-muted">Searching…</p>
+      </div>
+    )
   }
 
   const warnings = unresolvedWarnings(q)
@@ -109,6 +122,7 @@ export function SearchPage({ accessToken, workspaceId }: Props) {
   if (search.data === undefined) {
     return (
       <div className="flex flex-col items-start gap-3 p-6">
+        {box}
         {header}
         <ProblemBanner error={search.error} />
         <Button onClick={() => void search.refetch()}>Retry</Button>
@@ -118,6 +132,7 @@ export function SearchPage({ accessToken, workspaceId }: Props) {
 
   return (
     <div className="flex flex-col gap-3 p-6">
+      {box}
       {header}
       {results.length === 0 ? (
         <p role="status" data-testid="search-empty" className="text-sm text-ink-muted">

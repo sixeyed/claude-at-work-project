@@ -83,8 +83,9 @@ export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props
       data-testid="thread-composer"
       className="flex flex-col gap-2 border-t-2 border-ink p-3"
     >
-      {/* The box draws the ring, whole, for the textarea that gives its own up (as the channel's does). */}
-      <div className="relative flex items-end gap-2 rounded-2xl border-2 border-ink bg-surface p-2 shadow-pop-md has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-offset-2">
+      {/* The box draws the ring, whole, for the textarea that gives its own up (as the channel's
+          does) — and for the textarea's focus only, so Send keeps just its own ring. */}
+      <div className="relative flex items-end gap-2 rounded-2xl border-2 border-ink bg-surface p-2 shadow-pop-md has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-accent has-[textarea:focus-visible]:outline-offset-2">
         <div className="min-w-0 flex-1">
           {/* No channel title among this composer's props, so the picker has no heading here. */}
           <MentionPicker picker={mentions} />

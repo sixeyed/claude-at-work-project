@@ -25,7 +25,7 @@ export function isDm(channel: Channel): boolean {
 }
 
 /** The partner's id for a DM. A DM the server sent without one is a server bug. */
-function partnerOf(channel: Channel): string {
+export function partnerOf(channel: Channel): string {
   return channel.dmPartnerId ?? channel.id
 }
 

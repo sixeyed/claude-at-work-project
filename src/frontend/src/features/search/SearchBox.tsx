@@ -1,10 +1,11 @@
 /**
- * The sidebar's search box. Enter turns the typed text into `/search?q=…&from=…&in=…`
+ * The search box at the top of `/search` (the sidebar has a Search row that opens that page).
+ * Enter turns the typed text into `/search?q=…&from=…&in=…`
  * (register D52), from any route; a blank box submits nothing — unless the page
  * already holds filters, when it searches those alone.
  *
  * **Names are resolved here**, on submit, against the directory and the channel
- * list the sidebar already caches (`searchSyntax`), because `/search` reads
+ * list the shell already caches (`searchSyntax`), because `/search` reads
  * everything from the URL and a rewrite after the first fetch would send the raw
  * text first. A `from:`/`in:` token the cache cannot resolve — the query has no data
  * yet, or the name is newer than the cache — refetches **both** once, joining a
@@ -52,9 +53,15 @@ interface Props {
    * the second.
    */
   onNavigate?: () => void
+  /**
+   * Focus the field when it mounts. It remounts whenever the query string changes (`key`
+   * below), so it takes focus again after a submit and after a filter chip is removed —
+   * where the chip's own button would otherwise leave focus on the body.
+   */
+  autoFocus?: boolean
 }
 
-export function SearchBox({ accessToken, workspaceId, onNavigate }: Props) {
+export function SearchBox({ accessToken, workspaceId, onNavigate, autoFocus }: Props) {
   const { pathname, search } = useLocation()
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -135,9 +142,8 @@ export function SearchBox({ accessToken, workspaceId, onNavigate }: Props) {
         type="search"
         name="q"
         label="Search messages"
-        // The sidebar is ink, so the label is the muted paper colour.
-        labelClassName="text-muted-on-ink"
         placeholder="Search messages"
+        autoFocus={autoFocus}
         maxLength={MAX_QUERY_LENGTH}
         defaultValue={current}
         data-testid="search-box"

@@ -20,39 +20,33 @@ import {
   useRef,
   useState,
 } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { CloseIcon, MenuIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
 import { Wordmark } from '../../components/Wordmark'
-import * as session from '../../lib/auth/session'
 import type { Session } from '../../lib/auth/session'
 import { useNarrow } from '../../lib/layout/useNarrow'
 import { SocketProvider } from '../../lib/realtime/SocketProvider'
 import { useChannelSocket } from '../../lib/realtime/useChannelSocket'
 import { useAttachmentStore } from '../../stores/attachments'
 import { useChatStore } from '../../stores/chat'
-import { SearchBox } from '../search/SearchBox'
 import { ClockContext } from '../settings/clock'
 import { usePreferences } from '../settings/usePreferences'
 import { cancelAll } from '../attachments/uploads'
 import { MentionDirectoryContext } from '../mentions/MentionContext'
-import { MentionsLink } from '../mentions/MentionsLink'
 import { ChannelList } from './ChannelList'
 import { CreateChannelDialog } from './CreateChannelDialog'
 import { DirectMessageList } from './DirectMessageList'
+import { SidebarNav } from './SidebarNav'
+import { SECTION_HEADING } from './sidebarRow'
+import { UserPanel } from './UserPanel'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 interface Props {
   current: Session
   children: ReactNode
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  connecting: 'Connecting…',
-  connected: 'Live',
-  disconnected: 'Reconnecting…',
 }
 
 const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -68,6 +62,7 @@ export function ChatLayout({ current, children }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const shown = narrow && drawerOpen
   const sidebarId = useId()
+  const channelsHeadingId = useId()
   const sidebar = useRef<HTMLElement>(null)
   const hamburger = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -105,7 +100,13 @@ export function ChatLayout({ current, children }: Props) {
       closeButton.current?.focus()
     } else if (focusHamburger.current) {
       focusHamburger.current = false
-      hamburger.current?.focus()
+      // Only if focus was in the sidebar or has already dropped to the body. A close that
+      // follows a navigation can find focus already placed — `/search`'s field takes it on
+      // arrival, in a child whose effect runs before this one — and ☰ must not take it back.
+      const active = document.activeElement
+      if (active === document.body || active === null || sidebar.current?.contains(active)) {
+        hamburger.current?.focus()
+      }
     }
   }, [shown])
 
@@ -152,8 +153,6 @@ export function ChatLayout({ current, children }: Props) {
   }
 
   const activeChannelId = useChatStore((state) => state.activeChannelId)
-  const connectionStatus = useChatStore((state) => state.connectionStatus)
-  const joinedChannelId = useChatStore((state) => state.joinedChannelId)
 
   // A token is scoped to one workspace, so an upload started under the old one
   // must not carry on and a chip from it must not be offered in the new. The
@@ -250,9 +249,11 @@ export function ChatLayout({ current, children }: Props) {
           aria-label={shown ? 'Sidebar' : undefined}
           onKeyDown={onDrawerKeyDown}
           className={
+            // `focus-on-ink`: the rings drawn on the ink are lime (gh-34 decision 12); paper
+            // islands inside — the workspace menu, the DM picker, the dialog — restore violet.
             narrow
-              ? 'fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r-2 border-ink bg-ink text-surface-sunken'
-              : 'flex flex-col border-r-2 border-ink bg-ink text-surface-sunken'
+              ? 'fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r-2 border-ink bg-ink text-surface-sunken focus-on-ink'
+              : 'flex flex-col border-r-2 border-ink bg-ink text-surface-sunken focus-on-ink'
           }
         >
           {shown && (
@@ -267,79 +268,43 @@ export function ChatLayout({ current, children }: Props) {
               <CloseIcon />
             </IconButton>
           )}
-          <SearchBox
-            accessToken={current.accessToken}
-            workspaceId={current.activeWorkspaceId}
-            onNavigate={closeDrawer}
-          />
           <WorkspaceSwitcher current={current} onNavigate={closeDrawer} />
 
           <nav className="flex-1 overflow-y-auto">
-            <MentionsLink
+            <SidebarNav
               accessToken={current.accessToken}
               workspaceId={current.activeWorkspaceId}
               onNavigate={closeDrawer}
             />
-            <ChannelList
-              accessToken={current.accessToken}
-              workspaceId={current.activeWorkspaceId}
-              onNavigate={closeDrawer}
-            />
+            <section aria-labelledby={channelsHeadingId} className="p-2">
+              <div className="flex items-center justify-between px-2">
+                <h3 id={channelsHeadingId} className={SECTION_HEADING}>
+                  Channels
+                </h3>
+                <CreateChannelDialog
+                  accessToken={current.accessToken}
+                  workspaceId={current.activeWorkspaceId}
+                  onCreated={(channelId) => {
+                    navigate(`/c/${channelId}`)
+                    closeDrawer()
+                  }}
+                />
+              </div>
+              <ChannelList
+                accessToken={current.accessToken}
+                workspaceId={current.activeWorkspaceId}
+                onNavigate={closeDrawer}
+              />
+            </section>
             <DirectMessageList
               accessToken={current.accessToken}
               workspaceId={current.activeWorkspaceId}
               userId={current.profile.id}
               onNavigate={closeDrawer}
             />
-            <NavLink
-              to="/d"
-              data-testid="designs-link"
-              onClick={closeDrawer}
-              className={({ isActive }) =>
-                [
-                  'mx-2 mb-2 flex min-h-11 items-center rounded-lg px-3 text-sm',
-                  isActive
-                    ? 'bg-surface-sunken text-ink shadow-pop-sm'
-                    : 'text-muted-on-ink hover:bg-ink-raised',
-                ].join(' ')
-              }
-            >
-              Designs
-            </NavLink>
           </nav>
 
-          <div className="border-t-2 border-ink-raised">
-            <CreateChannelDialog
-              accessToken={current.accessToken}
-              workspaceId={current.activeWorkspaceId}
-              onCreated={(channelId) => {
-                navigate(`/c/${channelId}`)
-                closeDrawer()
-              }}
-            />
-            <div className="flex items-center justify-between px-3 pb-3">
-              <button
-                type="button"
-                data-testid="sign-out"
-                onClick={() => void session.signOut()}
-                className="min-h-11 text-sm text-muted-on-ink underline hover:text-surface-sunken"
-              >
-                Sign out
-              </button>
-              {/* Read by the live-delivery scenarios, so they wait on an event
-                  rather than a timeout: `data-joined-channel` is set once the
-                  server acknowledges the open channel's join, which is when its
-                  broadcasts start arriving — `connected` alone is too early. */}
-              <span
-                data-testid="connection-status"
-                data-status={connectionStatus}
-                data-joined-channel={joinedChannelId ?? undefined}
-                className="text-xs text-muted-on-ink"
-              >
-                {STATUS_LABEL[connectionStatus]}
-              </span>
-            </div>
-          </div>
+          <UserPanel current={current} onNavigate={closeDrawer} />
         </aside>
 
         <main

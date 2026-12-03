@@ -187,8 +187,10 @@ export function MessageComposer({
         <AttachmentChips channelId={channelId} chips={chips} />
 
         {/* The composer's box. The textarea gives its own outline up, so the ring is drawn
-            here, whole: three classes, because width alone would be an ink ring at offset 0. */}
-        <div className="relative flex items-end gap-2 rounded-2xl border-2 border-ink bg-surface p-2 shadow-pop-md has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-offset-2">
+            here, whole: three classes, because width alone would be an ink ring at offset 0.
+            For the textarea's keyboard focus only — `has-[:focus-visible]` would also draw it
+            round the box when the attach or Send button is focused, doubling that button's own. */}
+        <div className="relative flex items-end gap-2 rounded-2xl border-2 border-ink bg-surface p-2 shadow-pop-md has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-accent has-[textarea:focus-visible]:outline-offset-2">
           <input
             ref={picker}
             type="file"
