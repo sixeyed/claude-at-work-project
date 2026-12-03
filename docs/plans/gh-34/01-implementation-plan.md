@@ -476,7 +476,8 @@ Code-writer, round 1:
 - **`SearchBox.test.tsx` (two tests) can't pass** — decision 18 puts the box inside `SearchPage`, so the
   tests that render `SearchBox` beside `SearchPage` find two searchboxes. The plan's "still passes
   untouched" was wrong. Sent back to the test-writer (`reviews/code-writer-sendback-2.md`); no code
-  change. Pinned by those two tests once fixed.
+  change. Pinned by those two tests once fixed. Round-trip done: the test pair rendered only `SearchPage`
+  in those tests; the whole suite is now 1299 passed.
 - **`DirectMessageList` row markup:** the avatar is the link's *first element child*, with the label a
   `flex-1 truncate` span after it, not a wrapper span around both (the red report's *For the code-writer*).
 - **`Dialog`'s backdrop is a sibling of the card**, not its parent, so a press on the card never reaches it;
