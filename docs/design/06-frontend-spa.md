@@ -36,7 +36,7 @@ login flow (PKCE), and direct-to-Garage uploads.
 | Canvas rendering | `konva` via `react-konva` | 🟢 D21 (2026-12-01). Only `CanvasStage.tsx` imports it. |
 | Auth | *(no library — hand-written)* | See below. |
 | Forms / validation | React Hook Form + Zod | Zod schemas mirror `collabhub-contracts` (Pydantic models). |
-| Styling | **Tailwind CSS v4** | 🟢 Decided 2026-08-15 (D26), via `@tailwindcss/vite`. No `tailwind.config.js` or PostCSS config — the theme is `@theme` tokens in `src/index.css`. **Light palette only** — there is no user-preferences feature to store a theme choice in (§9), so following the OS setting would mean maintaining two schemes for a setting nobody can override. Components use tokens (`text-ink-muted`), never literal colours; that is what keeps adding a dark palette cheap later. [ADR](../adr/260815-tailwind-v4-for-spa-styling.md) |
+| Styling | **Tailwind CSS v4** | 🟢 Decided 2026-08-15 (D26), via `@tailwindcss/vite`. No `tailwind.config.js` or PostCSS config — the theme is `@theme` tokens in `src/index.css`. **Light palette only** — user preferences exist now (§9, D28) but hold no theme key, so there is still nothing to override the OS setting with, and following it would mean maintaining two schemes. The theme is **Pop** (register D55, [doc 08](08-design-system.md)): paper, ink outlines, hard offset shadows, violet for the one primary action and lime for "about you". Six shared components in `src/components/` (`Button`, `IconButton`, `CountPill`, `Avatar`, `TextField`, `Popover`) replace hand-built controls, and the fonts — Bricolage Grotesque and DM Sans, Fontsource variable packages bundled by Vite — are served from our own origin. Components use tokens (`text-ink-muted`), never literal colours. [ADR](../adr/260815-tailwind-v4-for-spa-styling.md), [ADR](../adr/261202-pop-design-system-and-self-hosted-fonts.md) |
 | Acceptance tests | **Gherkin + pytest-bdd + Playwright** | 🟢 Decided 2026-08-15 (D27). Run against `docker compose up`. Selectors are `data-testid` only and live in page objects — a step definition never holds one. [ADR](../adr/260815-pytest-bdd-and-playwright-for-acceptance-tests.md) |
 
 **No OIDC library.** Earlier drafts named `oidc-client-ts`; it was not used, and the reason is
@@ -72,7 +72,7 @@ fewer moving parts than configuring a library out of doing the things it exists 
     /assets       # upload widget, image/file rendering
     /settings     # the Settings page: display name, clock preference (register D28, D46)
   /stores          # Zustand — client state only (register D24)
-  /components      # shared UI
+  /components      # shared UI: Pop's Button, IconButton, CountPill, Avatar, TextField, Popover, icons (doc 08)
   /types           # generated DTO types (register D23) — never hand-edited
 ```
 
@@ -719,7 +719,7 @@ Over `GET /api/v1/search/messages` (doc 02, D8c, D52).
   reached from your name in the sidebar — in the drawer below 768px) offers Automatic / 12-hour / 24-hour and reads the
   profile and preferences from the server on every visit. A theme toggle, a locale and
   notification settings (Worker D18) are each one more validated key — none is built, and the
-  palette is still light-only.
+  palette is light-only: preferences exist and hold no theme (D55, doc 08).
 - **React Native vs. PWA** for mobile — separate codebase vs. shared (the architecture lists
   both). Affects how much of `/lib` is platform-agnostic.
 - ~~**Canvas renderer:** Konva vs. PixiJS/WebGL vs. custom.~~ — 🟢 **Decided 2026-12-01

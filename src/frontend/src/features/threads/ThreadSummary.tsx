@@ -26,14 +26,17 @@ export function ThreadSummary({ replyCount, lastReplyAt, onOpen }: Props) {
       data-testid="thread-summary"
       data-reply-count={replyCount}
       onClick={onOpen}
-      className="flex w-fit items-baseline gap-2 text-xs text-accent hover:underline"
+      // The button is the 44px hit area; the violet pill inside is Pop's 32px look (decision 19).
+      className="flex min-h-11 w-fit cursor-pointer items-center"
     >
-      {replyCount === 1 ? '1 reply' : `${replyCount} replies`}
-      {lastReplyAt && (
-        <span className="text-ink-muted">
-          last reply <time dateTime={lastReplyAt}>{formatTime(lastReplyAt, clock)}</time>
-        </span>
-      )}
+      <span className="flex h-8 items-center gap-2 rounded-full bg-accent px-3 text-[13px] font-bold text-accent-ink">
+        {replyCount === 1 ? '1 reply' : `${replyCount} replies`}
+        {lastReplyAt && (
+          <span>
+            · last reply <time dateTime={lastReplyAt}>{formatTime(lastReplyAt, clock)}</time>
+          </span>
+        )}
+      </span>
     </button>
   )
 }

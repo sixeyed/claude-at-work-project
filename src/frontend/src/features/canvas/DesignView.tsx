@@ -48,9 +48,9 @@ export function DesignView({ accessToken, workspaceId, userId }: Props) {
 
   if (design.error instanceof ProblemError && design.error.status === 404) {
     return (
-      <div className="flex flex-col gap-2 p-6">
+      <div className="flex flex-col gap-2 p-(--gutter)">
         <p className="text-ink">This design doesn't exist, or you can't see it</p>
-        <Link to="/d" className="text-sm text-accent underline">
+        <Link to="/d" className="inline-flex min-h-11 items-center text-sm font-bold text-accent underline">
           Designs
         </Link>
       </div>
@@ -67,7 +67,7 @@ export function DesignView({ accessToken, workspaceId, userId }: Props) {
 
   const { data } = design
   return (
-    <section data-testid="design-view" className="flex h-full flex-col gap-3 p-6">
+    <section data-testid="design-view" className="flex h-full flex-col gap-3 p-(--gutter)">
       <header className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3">
           <DesignTitle accessToken={accessToken} workspaceId={workspaceId} design={data} />

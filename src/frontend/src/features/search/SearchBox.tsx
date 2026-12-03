@@ -25,6 +25,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
+import { TextField } from '../../components/TextField'
 import type { ChannelPage } from '../../lib/api/messaging'
 import type { WorkspaceMember } from '../../lib/auth/api'
 import { channelKeys, useChannels } from '../channels/useChannels'
@@ -129,16 +130,18 @@ export function SearchBox({ accessToken, workspaceId, onNavigate }: Props) {
 
   return (
     <form role="search" aria-label="Search messages" onSubmit={submit} className="p-3">
-      <input
+      <TextField
         key={onSearchPage ? `search:${search}` : 'other'}
         type="search"
         name="q"
-        aria-label="Search messages"
+        label="Search messages"
+        // The sidebar is ink, so the label is the muted paper colour.
+        labelClassName="text-muted-on-ink"
         placeholder="Search messages"
         maxLength={MAX_QUERY_LENGTH}
         defaultValue={current}
         data-testid="search-box"
-        className="w-full rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
+        className="w-full"
       />
     </form>
   )

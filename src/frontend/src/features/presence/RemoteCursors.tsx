@@ -9,6 +9,7 @@
  * directory, never from the payload.
  */
 
+import { textOn } from '../../lib/contrast'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import type { View } from '../canvas/view'
 import { colourFor } from './presence'
@@ -53,8 +54,8 @@ export function RemoteCursors({ store, view, accessToken, workspaceId }: Props) 
               <path d="M1 1l5.5 14 2.2-5.6L14 7.2z" />
             </svg>
             <span
-              className="mt-3 rounded px-1 text-xs text-white"
-              style={{ backgroundColor: colour }}
+              className="mt-3 rounded-sm px-1 text-xs font-bold"
+              style={{ backgroundColor: colour, color: textOn(colour) }}
             >
               {name}
             </span>

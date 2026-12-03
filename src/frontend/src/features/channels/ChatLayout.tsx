@@ -22,6 +22,9 @@ import {
 } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
+import { CloseIcon, MenuIcon } from '../../components/icons'
+import { IconButton } from '../../components/IconButton'
+import { Wordmark } from '../../components/Wordmark'
 import * as session from '../../lib/auth/session'
 import type { Session } from '../../lib/auth/session'
 import { useNarrow } from '../../lib/layout/useNarrow'
@@ -208,21 +211,20 @@ export function ChatLayout({ current, children }: Props) {
         {narrow && (
           <div
             inert={shown}
-            className="flex items-center gap-3 border-b border-border bg-surface px-3 py-2"
+            className="flex items-center gap-3 border-b-2 border-ink bg-surface px-3 py-2"
           >
-            <button
+            <IconButton
               ref={hamburger}
-              type="button"
+              label="Open sidebar"
               data-testid="drawer-open"
-              aria-label="Open sidebar"
               aria-expanded={shown}
               aria-controls={sidebarId}
               onClick={openDrawer}
-              className="rounded px-2 py-1 text-lg text-ink hover:bg-surface-sunken"
             >
-              <span aria-hidden="true">☰</span>
-            </button>
-            <span className="text-sm font-semibold text-ink">CollabHub</span>
+              <MenuIcon />
+            </IconButton>
+            <Wordmark />
+            <span className="font-display text-lg font-extrabold text-ink">CollabHub</span>
           </div>
         )}
         {shown && (
@@ -232,7 +234,7 @@ export function ChatLayout({ current, children }: Props) {
             data-testid="drawer-backdrop"
             aria-label="Dismiss sidebar"
             onClick={closeDrawer}
-            className="fixed inset-0 z-20 bg-black/40"
+            className="fixed inset-0 z-20 bg-ink/40"
           />
         )}
         <aside
@@ -249,21 +251,21 @@ export function ChatLayout({ current, children }: Props) {
           onKeyDown={onDrawerKeyDown}
           className={
             narrow
-              ? 'fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r border-border bg-surface-sunken'
-              : 'flex flex-col border-r border-border bg-surface-sunken'
+              ? 'fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r-2 border-ink bg-ink text-surface-sunken'
+              : 'flex flex-col border-r-2 border-ink bg-ink text-surface-sunken'
           }
         >
           {shown && (
-            <button
+            <IconButton
               ref={closeButton}
-              type="button"
+              tone="ink"
+              label="Close sidebar"
               data-testid="drawer-close"
-              aria-label="Close sidebar"
               onClick={closeDrawer}
-              className="self-end px-3 pt-2 text-xs text-ink-muted underline"
+              className="self-end"
             >
-              Close
-            </button>
+              <CloseIcon />
+            </IconButton>
           )}
           <SearchBox
             accessToken={current.accessToken}
@@ -295,8 +297,10 @@ export function ChatLayout({ current, children }: Props) {
               onClick={closeDrawer}
               className={({ isActive }) =>
                 [
-                  'mx-2 mb-2 block rounded px-2 py-1 text-sm',
-                  isActive ? 'bg-accent text-accent-ink' : 'text-ink hover:bg-surface-sunken',
+                  'mx-2 mb-2 flex min-h-11 items-center rounded-lg px-3 text-sm',
+                  isActive
+                    ? 'bg-surface-sunken text-ink shadow-pop-sm'
+                    : 'text-muted-on-ink hover:bg-ink-raised',
                 ].join(' ')
               }
             >
@@ -304,7 +308,7 @@ export function ChatLayout({ current, children }: Props) {
             </NavLink>
           </nav>
 
-          <div className="border-t border-border">
+          <div className="border-t-2 border-ink-raised">
             <CreateChannelDialog
               accessToken={current.accessToken}
               workspaceId={current.activeWorkspaceId}
@@ -318,7 +322,7 @@ export function ChatLayout({ current, children }: Props) {
                 type="button"
                 data-testid="sign-out"
                 onClick={() => void session.signOut()}
-                className="text-xs text-ink-muted underline"
+                className="min-h-11 text-sm text-muted-on-ink underline hover:text-surface-sunken"
               >
                 Sign out
               </button>
@@ -330,7 +334,7 @@ export function ChatLayout({ current, children }: Props) {
                 data-testid="connection-status"
                 data-status={connectionStatus}
                 data-joined-channel={joinedChannelId ?? undefined}
-                className="text-xs text-ink-muted"
+                className="text-xs text-muted-on-ink"
               >
                 {STATUS_LABEL[connectionStatus]}
               </span>
@@ -341,7 +345,9 @@ export function ChatLayout({ current, children }: Props) {
         <main
           inert={shown}
           className={
-            narrow ? 'min-h-0 overflow-y-auto bg-surface' : 'h-full overflow-y-auto bg-surface'
+            narrow
+              ? 'min-h-0 overflow-y-auto bg-surface-sunken'
+              : 'h-full overflow-y-auto bg-surface-sunken'
           }
         >
           {children}

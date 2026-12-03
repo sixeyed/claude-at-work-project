@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
+import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { SearchFilterChips } from './SearchFilterChips'
@@ -110,13 +111,7 @@ export function SearchPage({ accessToken, workspaceId }: Props) {
       <div className="flex flex-col items-start gap-3 p-6">
         {header}
         <ProblemBanner error={search.error} />
-        <button
-          type="button"
-          onClick={() => void search.refetch()}
-          className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-ink"
-        >
-          Retry
-        </button>
+        <Button onClick={() => void search.refetch()}>Retry</Button>
       </div>
     )
   }
@@ -145,15 +140,15 @@ export function SearchPage({ accessToken, workspaceId }: Props) {
       <ProblemBanner error={search.error} />
 
       {search.hasNextPage && (
-        <button
-          type="button"
+        <Button
+          variant="plain"
           data-testid="search-load-more"
           disabled={search.isFetchingNextPage}
           onClick={() => void search.fetchNextPage()}
-          className="self-start rounded border border-border px-3 py-1 text-sm text-ink"
+          className="self-start"
         >
           Load more
-        </button>
+        </Button>
       )}
     </div>
   )

@@ -19,9 +19,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 
+import { PlusIcon } from '../../components/icons'
+import { IconButton } from '../../components/IconButton'
 import { useChatStore } from '../../stores/chat'
 import { channelLabel, sortedDms } from './directMessages'
 import { MentionBadge } from './MentionBadge'
+import { sidebarRow } from './sidebarRow'
 import { UnreadBadge } from './UnreadBadge'
 import { useChannels, useOpenDirectMessage } from './useChannels'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
@@ -76,24 +79,23 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
       <div className="flex items-center justify-between px-2">
         <h3
           id="dm-heading"
-          className="text-xs font-semibold uppercase tracking-wide text-ink-muted"
+          className="text-xs font-bold uppercase tracking-[0.12em] text-muted-on-ink"
         >
           Direct messages
         </h3>
-        <button
-          type="button"
+        <IconButton
+          tone="ink"
+          label="New direct message"
           data-testid="dm-new"
-          aria-label="New direct message"
           aria-expanded={picking}
           onClick={() => setPicking((value) => !value)}
-          className="rounded px-1.5 text-sm text-ink-muted hover:bg-surface-sunken"
         >
-          +
-        </button>
+          <PlusIcon />
+        </IconButton>
       </div>
 
       {picking && (
-        <ul className="mt-1 flex flex-col gap-0.5 rounded border border-border bg-surface p-1">
+        <ul className="mt-1 flex flex-col rounded-lg border-2 border-ink bg-surface p-1">
           {others.map((member) => (
             <li key={member.user.id}>
               <button
@@ -101,7 +103,7 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
                 data-testid="dm-pick"
                 data-member-name={member.user.displayName}
                 onClick={() => pick(member.user.id)}
-                className="w-full rounded px-2 py-1 text-left text-sm text-ink hover:bg-surface-sunken"
+                className="min-h-10 w-full rounded-md px-2 text-left text-sm text-ink hover:bg-surface-sunken"
               >
                 {member.user.displayName}
               </button>
@@ -110,7 +112,7 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
         </ul>
       )}
 
-      <ul className="mt-1 flex flex-col gap-0.5">
+      <ul className="mt-1 flex flex-col">
         {dms.map((dm) => {
           const label = channelLabel(dm, directory.nameFor)
           const unread = dm.unreadCount > 0 && dm.id !== readingChannelId
@@ -122,12 +124,7 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
                 data-testid="dm-list-item"
                 data-dm-name={label}
                 onClick={onNavigate}
-                className={({ isActive }) =>
-                  [
-                    'flex items-center justify-between gap-2 rounded px-2 py-1 text-sm',
-                    isActive ? 'bg-accent text-accent-ink' : 'text-ink hover:bg-surface-sunken',
-                  ].join(' ')
-                }
+                className={({ isActive }) => sidebarRow(isActive, unread)}
               >
                 <span className={unread ? 'font-semibold' : undefined}>{label}</span>
                 {(unread || mentioned) && (

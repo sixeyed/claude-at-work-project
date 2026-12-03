@@ -5,6 +5,7 @@
  * people with the rest as "+N". A person is one avatar however many tabs they have open.
  */
 
+import { textOn } from '../../lib/contrast'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { colourFor, headerPeople, initials } from './presence'
 import type { PresenceStore } from './presenceStore'
@@ -34,8 +35,9 @@ export function PresenceBar({ store, selfId, accessToken, workspaceId }: Props) 
             title={name}
             data-testid="presence-avatar"
             data-user-id={userId}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium text-white"
-            style={{ backgroundColor: colourFor(userId) }}
+            className="flex size-7 items-center justify-center rounded-full border-2 border-ink text-xs font-bold"
+            // The colour is the person's, unchanged; the text is ink or white, whichever is legible on it.
+            style={{ backgroundColor: colourFor(userId), color: textOn(colourFor(userId)) }}
           >
             {initials(name)}
           </li>
@@ -45,7 +47,7 @@ export function PresenceBar({ store, selfId, accessToken, workspaceId }: Props) 
         <li
           aria-label={`${overflow} more`}
           data-testid="presence-overflow"
-          className="flex h-7 items-center rounded-full bg-surface-sunken px-2 text-xs text-ink"
+          className="flex h-7 items-center rounded-full border-2 border-ink bg-surface-sunken px-2 text-xs font-bold text-ink"
         >
           +{overflow}
         </li>

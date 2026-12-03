@@ -10,6 +10,8 @@
 
 import { useState, type FormEvent } from 'react'
 
+import { Button } from '../../components/Button'
+import { TextField } from '../../components/TextField'
 import { ProblemError } from '../../lib/api/client'
 import type { ChannelKind } from '../../lib/api/messaging'
 import { useCreateChannel } from './useChannels'
@@ -47,9 +49,6 @@ export function CreateChannelDialog({ accessToken, workspaceId, onCreated }: Pro
 
   return (
     <form onSubmit={submit} data-testid="create-channel-form" className="flex flex-col gap-2 p-3">
-      <label htmlFor="channel-name" className="text-xs font-medium text-ink-muted uppercase">
-        New channel
-      </label>
       {/* The API has taken `private` since the channel table existed; until now
           no browser could ask for one, which made every membership rule
           unreachable from the UI. Public and private only — `dm` is a kind the
@@ -61,30 +60,29 @@ export function CreateChannelDialog({ accessToken, workspaceId, onCreated }: Pro
         aria-label="Channel visibility"
         value={kind}
         onChange={(event) => setKind(event.target.value as ChannelKind)}
-        className="rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
+        className="min-h-11 rounded-lg border-2 border-ink bg-surface px-2 text-sm text-ink"
       >
         <option value="public">Public — anyone in the workspace</option>
         <option value="private">Private — invited people only</option>
       </select>
 
-      <div className="flex gap-2">
-        <input
-          id="channel-name"
-          data-testid="create-channel-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="general"
-          autoComplete="off"
-          className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
-        />
-        <button
-          type="submit"
-          data-testid="create-channel-submit"
-          disabled={create.isPending}
-          className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-ink disabled:opacity-60"
-        >
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <TextField
+            id="channel-name"
+            label="New channel"
+            labelClassName="text-muted-on-ink"
+            data-testid="create-channel-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="general"
+            autoComplete="off"
+            className="w-full"
+          />
+        </div>
+        <Button variant="plain" type="submit" data-testid="create-channel-submit" disabled={create.isPending}>
           {create.isPending ? 'Creating…' : 'Create'}
-        </button>
+        </Button>
       </div>
 
       {nameError && (
@@ -96,7 +94,7 @@ export function CreateChannelDialog({ accessToken, workspaceId, onCreated }: Pro
         <p
           data-testid="create-channel-error"
           role="alert"
-          className="rounded bg-danger-surface px-2 py-1 text-sm text-danger"
+          className="rounded-lg border-2 border-danger bg-surface px-2 py-1 text-sm text-danger"
         >
           {bannerError}
         </p>

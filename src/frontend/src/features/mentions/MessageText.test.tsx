@@ -62,6 +62,20 @@ describe('MessageText', () => {
     expect(container.textContent).toBe('plain @Grace Hopper plain')
   })
 
+  it('every mention is a lime chip, whoever it names (gh-31 decision 17)', () => {
+    const { container } = render(
+      <MentionDirectoryContext.Provider value={directory}>
+        <MessageText body={`<@${GRACE}> and <@${STRANGER}>`} />
+      </MentionDirectoryContext.Provider>,
+    )
+
+    for (const id of [GRACE, STRANGER]) {
+      const chip = mentionOf(container, id) as HTMLElement
+      expect(chip).toHaveClass('bg-you', 'text-you-ink', 'font-bold', 'rounded-sm')
+      expect(chip).not.toHaveClass('bg-accent/15')
+    }
+  })
+
   it('an uppercase id is the same person', () => {
     const { container } = render(
       <MentionDirectoryContext.Provider value={directory}>

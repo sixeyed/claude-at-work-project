@@ -23,6 +23,7 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { Button } from '../../components/Button'
 import type { Attachment, Message } from '../../lib/api/messaging'
 import { isPending } from '../channels/useMessages'
 import { formatBytes } from './format'
@@ -110,13 +111,9 @@ function AttachmentImage(props: ItemProps) {
   }
   if (isError || failures >= 2) {
     return (
-      <button
-        type="button"
-        onClick={() => refresh(0)}
-        className="rounded border border-border px-3 py-2 text-xs text-ink-muted underline"
-      >
+      <Button variant="plain" onClick={() => refresh(0)}>
         Couldn’t load — retry
-      </button>
+      </Button>
     )
   }
   if (url === null || refreshing) {
@@ -163,19 +160,19 @@ function AttachmentFile(props: ItemProps) {
     <div
       data-testid="message-attachment-file"
       data-file-name={attachment.fileName}
-      className="flex max-w-full items-center gap-3 rounded border border-border px-3 py-2 text-sm"
+      className="flex max-w-full items-center gap-3 rounded-lg border-2 border-ink bg-surface px-3 py-1 text-sm"
     >
       <span className="min-w-0 truncate text-ink">{attachment.fileName}</span>
       <span className="text-xs text-ink-muted">{formatBytes(attachment.sizeBytes)}</span>
-      <button
-        type="button"
+      <Button
+        variant="plain"
         data-testid="message-attachment-download"
         disabled={isPending(message)}
         onClick={download}
-        className="text-xs text-accent underline disabled:opacity-60"
+        className="px-3 text-sm"
       >
         Download
-      </button>
+      </Button>
       {failed && (
         <span role="alert" className="text-xs text-danger">
           Couldn’t download — try again.
@@ -187,7 +184,7 @@ function AttachmentFile(props: ItemProps) {
 
 function Placeholder({ name, note }: { name: string; note: string }) {
   return (
-    <div className="flex h-16 w-40 items-center justify-center rounded border border-border bg-surface-sunken text-xs text-ink-muted">
+    <div className="flex h-16 w-40 items-center justify-center rounded-lg border-2 border-ink bg-surface-sunken text-xs text-ink-muted">
       <span className="truncate" title={name}>
         {note}
       </span>

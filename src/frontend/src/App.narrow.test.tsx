@@ -542,6 +542,54 @@ describe('the drawer', () => {
   })
 })
 
+/**
+ * `data-narrow` on `<html>` (gh-31 Req 12, decision 14): set by `App` from `useNarrow()`, so every
+ * surface — the portalled "⋯" menu included — sits under it, and CSS can shrink the offsets
+ * without a media query. An attribute on the shell's root would miss the menu, which `createPortal`s
+ * into `document.body`.
+ */
+describe('the page is marked narrow (gh-31)', () => {
+  const html = () => document.documentElement
+  const openFirstMenu = async () => {
+    await screen.findByText('the kettle is on')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Message actions' })[0])
+    return screen.getByRole('menu')
+  }
+
+  it('only while narrow, the open ⋯ menu under it', async () => {
+    aReturningUser()
+    renderApp(`/c/${GENERAL}`, 390)
+
+    const menu = await openFirstMenu()
+
+    expect(menu.closest('[data-narrow]')).toBe(html())
+    expect(html()).toHaveAttribute('data-narrow', '')
+
+    setViewportWidth(1024)
+
+    expect(html()).not.toHaveAttribute('data-narrow')
+  })
+
+  it('and the reverse order, wide first; gone on unmount', async () => {
+    aReturningUser()
+    const { unmount } = renderApp(`/c/${GENERAL}`, 1024)
+
+    const menu = await openFirstMenu()
+
+    expect(html()).not.toHaveAttribute('data-narrow')
+    expect(menu.closest('[data-narrow]')).toBeNull()
+
+    setViewportWidth(390)
+
+    expect(html()).toHaveAttribute('data-narrow', '')
+
+    // A leftover would leak into the next test and the next page.
+    unmount()
+
+    expect(html()).not.toHaveAttribute('data-narrow')
+  })
+})
+
 describe('crossing the breakpoint', () => {
   it('a thread stays open, the same panel, side ⇄ full screen', async () => {
     aReturningUser()

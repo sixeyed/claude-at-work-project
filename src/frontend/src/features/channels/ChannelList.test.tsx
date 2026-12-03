@@ -209,6 +209,50 @@ describe('ChannelList — mention counts (gh-29 Req 6)', () => {
   })
 })
 
+describe('ChannelList — in Pop (gh-31 Req 6, 8, decision 30)', () => {
+  const renderList = (route: string, ...channels: Channel[]) => {
+    messaging.get('/api/v1/channels', { items: channels, nextCursor: null })
+    return renderWithProviders(<ChannelList accessToken="token" workspaceId={WORKSPACE_ID} />, { route })
+  }
+
+  it('the mention pill is lime and the unread pill is paper', async () => {
+    renderList('/', aChannel({ name: 'general', unreadCount: 3, mentionCount: 2 }))
+
+    const mentions = await screen.findByLabelText('2 mentions')
+    const unread = screen.getByLabelText('3 unread messages')
+
+    expect(mentions).toHaveClass('bg-you')
+    expect(mentions).not.toHaveClass('bg-surface-sunken')
+    expect(unread).toHaveClass('bg-surface-sunken')
+    expect(unread).not.toHaveClass('bg-you')
+  })
+
+  it('the open channel is paper with the lime shadow; another read row is muted on ink', async () => {
+    const general = aChannel({ name: 'general' })
+    renderList(`/c/${general.id}`, general, aChannel({ name: 'random' }))
+
+    const open = await screen.findByRole('link', { name: 'general' })
+    const other = screen.getByRole('link', { name: 'random' })
+
+    expect(open).toHaveAttribute('aria-current', 'page')
+    expect(open).toHaveClass('bg-surface-sunken', 'text-ink', 'shadow-pop-sm')
+    expect(other).not.toHaveAttribute('aria-current')
+    expect(other).toHaveClass('text-muted-on-ink')
+    expect(other).not.toHaveClass('shadow-pop-sm')
+    expect(other).not.toHaveClass('bg-surface-sunken')
+  })
+
+  it('rows are at least 40px, in a list with no gap', async () => {
+    renderList('/', aChannel({ name: 'general' }), aChannel({ name: 'random' }))
+
+    const links = await screen.findAllByRole('link')
+    expect(links).toHaveLength(2)
+    for (const link of links) expect(link).toHaveClass('min-h-10')
+    // Pop allows 40px only where nothing separates the rows.
+    expect(screen.getByRole('list').className).not.toMatch(/(?:^|\s)gap-/)
+  })
+})
+
 describe('ChannelList — refreshing the counts', () => {
   const listGets = () =>
     requests().filter((r) => r.method === 'GET' && r.url.pathname === '/api/v1/channels').length

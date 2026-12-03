@@ -9,6 +9,9 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 
+import { Button } from './components/Button'
+import { WarningIcon } from './components/icons'
+import { Wordmark } from './components/Wordmark'
 import { DesignsPage } from './features/canvas/DesignsPage'
 import { DesignView } from './features/canvas/DesignView'
 import { ChannelView } from './features/channels/ChannelView'
@@ -18,6 +21,7 @@ import { SearchPage } from './features/search/SearchPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import * as session from './lib/auth/session'
 import { useSession } from './lib/auth/useSession'
+import { useNarrow } from './lib/layout/useNarrow'
 
 /**
  * Routes and the guard that decides which of them a visitor may see.
@@ -45,22 +49,28 @@ function SignIn() {
   if (state.status === 'signedIn') return <Navigate to="/" replace />
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-4 p-8">
-      <h1 className="text-2xl font-semibold text-ink">CollabHub</h1>
-      <p className="text-ink-muted">Sign in with your CollabHub account.</p>
-      {state.status === 'signedOut' && state.error && (
-        <p data-testid="sign-in-error" role="alert" className="text-sm text-danger">
-          {state.error}
-        </p>
-      )}
-      <button
-        type="button"
-        data-testid="sign-in"
-        onClick={() => void session.signIn('dex', from)}
-        className="rounded bg-accent px-4 py-2 font-medium text-accent-ink"
-      >
-        Sign in
-      </button>
+    <main className="mx-auto flex min-h-full max-w-md flex-col justify-center p-(--gutter)">
+      <div className="flex flex-col gap-4 rounded-xl border-2 border-ink bg-surface p-8 shadow-pop-lg">
+        <div className="flex items-center gap-3">
+          <Wordmark />
+          <h1 className="font-display text-heading-xl font-extrabold tracking-[-0.03em] text-ink">CollabHub</h1>
+        </div>
+        <p className="text-ink-muted">Sign in with your CollabHub account.</p>
+        {state.status === 'signedOut' && state.error && (
+          // Pop's error look, as `ProblemBanner`: an outline and an icon, never a fill alone.
+          <p
+            data-testid="sign-in-error"
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border-2 border-danger bg-surface px-3 py-2 text-sm text-danger"
+          >
+            <WarningIcon />
+            <span>{state.error}</span>
+          </p>
+        )}
+        <Button data-testid="sign-in" onClick={() => void session.signIn('dex', from)}>
+          Sign in
+        </Button>
+      </div>
     </main>
   )
 }
@@ -89,7 +99,7 @@ function Callback() {
 
 function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <p data-testid="app-loading" className="p-8 text-ink-muted">
+    <p data-testid="app-loading" className="p-8 font-bold text-ink-muted">
       {label}
     </p>
   )
@@ -112,14 +122,14 @@ function Protected({ children }: { children: React.ReactNode }) {
 
 function NoChannelSelected() {
   return (
-    <p data-testid="no-channel-selected" className="p-6 text-sm text-ink-muted">
+    <p data-testid="no-channel-selected" className="p-(--gutter) text-sm text-ink-muted">
       Pick a channel, or create one.
     </p>
   )
 }
 
 function NotFound() {
-  return <p className="p-8 text-ink-muted">No such page.</p>
+  return <p className="p-8 font-display text-heading font-extrabold text-ink">No such page.</p>
 }
 
 function ChannelRoute() {
@@ -194,6 +204,17 @@ export function App() {
   useEffect(() => {
     void session.restore()
   }, [])
+
+  // Pop's phone rules (3px shadows, a smaller heading, 16px gutters) hang on one attribute on
+  // <html>, because every surface sits under it — the message menu, which is portalled into
+  // <body>, and sign-in included. `useNarrow` stays the only judge of narrow (doc 06 §3); CSS
+  // reads what it decided, so the two cannot disagree at 767/768.
+  const narrow = useNarrow()
+  useEffect(() => {
+    const html = document.documentElement
+    html.toggleAttribute('data-narrow', narrow)
+    return () => html.removeAttribute('data-narrow')
+  }, [narrow])
 
   return (
     <Routes>

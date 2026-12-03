@@ -5,6 +5,8 @@ import { BrowserRouter } from 'react-router-dom'
 
 import { App } from './App.tsx'
 import { ProblemError } from './lib/api/client.ts'
+import '@fontsource-variable/bricolage-grotesque/opsz.css'
+import '@fontsource-variable/dm-sans/opsz.css'
 import './index.css'
 
 const root = document.getElementById('root')

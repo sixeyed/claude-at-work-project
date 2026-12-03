@@ -128,6 +128,20 @@ describe('the Profile section', () => {
     expect(sessionName()).toBe('Ada Lovelace')
   })
 
+  it('offers no theme (gh-31 Req 2 × D28) — green by design', async () => {
+    // Pop is light only, so the preferences page gains no theme option. Today's page has none:
+    // this guard fails a build that adds one. Its positive half — the Clock group is there —
+    // keeps it from passing on an empty page.
+    await openedPage()
+    expect(radio('Automatic')).toBeInTheDocument()
+    expect(radio('12-hour')).toBeInTheDocument()
+
+    const theme = /theme|dark|appearance/i
+    for (const role of ['radio', 'checkbox', 'switch', 'combobox', 'button', 'group', 'radiogroup', 'heading'] as const) {
+      expect(screen.queryAllByRole(role, { name: theme }), role).toEqual([])
+    }
+  })
+
   it('waits for this visit’s read, not a cached profile', async () => {
     const read = deferred<Profile>()
     auth.meBy(() => read.promise)

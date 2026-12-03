@@ -48,6 +48,9 @@ import {
   useState,
 } from 'react'
 
+import { Button } from '../../components/Button'
+import { PaperclipIcon } from '../../components/icons'
+import { IconButton } from '../../components/IconButton'
 import * as session from '../../lib/auth/session'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useAttachmentStore } from '../../stores/attachments'
@@ -170,7 +173,7 @@ export function MessageComposer({
   }
 
   return (
-    <div className="border-t border-border">
+    <div className="border-t-2 border-ink bg-surface-sunken">
       <TypingIndicator names={typingUserIds.map((id) => directory.nameFor(id))} />
 
       <form
@@ -179,11 +182,13 @@ export function MessageComposer({
         // Without this the browser treats a drop on the box as "open this file".
         onDragOver={(event) => event.preventDefault()}
         data-testid="message-composer"
-        className="flex flex-col gap-2 p-4"
+        className="flex flex-col gap-2 px-(--gutter) py-4"
       >
         <AttachmentChips channelId={channelId} chips={chips} />
 
-        <div className="flex items-end gap-2">
+        {/* The composer's box. The textarea gives its own outline up, so the ring is drawn
+            here, whole: three classes, because width alone would be an ink ring at offset 0. */}
+        <div className="relative flex items-end gap-2 rounded-2xl border-2 border-ink bg-surface p-2 shadow-pop-md has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-offset-2">
           <input
             ref={picker}
             type="file"
@@ -198,18 +203,16 @@ export function MessageComposer({
               event.target.value = ''
             }}
           />
-          <button
-            type="button"
-            aria-label="Choose files to attach"
+          <IconButton
+            label="Choose files to attach"
             title="Attach files"
             disabled={offline}
             onClick={() => picker.current?.click()}
-            className="rounded border border-border px-3 py-2 text-sm text-ink-muted disabled:opacity-60"
           >
-            📎
-          </button>
-          <div className="relative min-w-0 flex-1">
-            <MentionPicker picker={mentions} />
+            <PaperclipIcon />
+          </IconButton>
+          <div className="min-w-0 flex-1">
+            <MentionPicker picker={mentions} heading={`Can see ${channelTitle}`} />
             <textarea
               ref={textarea}
               data-testid="message-composer-input"
@@ -227,17 +230,12 @@ export function MessageComposer({
               disabled={offline}
               aria-label={`Message ${channelTitle}`}
               placeholder={offline ? 'Reconnecting…' : `Message ${channelTitle}`}
-              className="w-full resize-none rounded border border-border bg-surface px-3 py-2 text-sm text-ink disabled:opacity-60"
+              className="w-full resize-none bg-transparent px-2 py-2.5 text-sm text-ink focus-visible:outline-none disabled:opacity-60"
             />
           </div>
-          <button
-            type="submit"
-            data-testid="message-composer-send"
-            disabled={!canSend}
-            className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-60"
-          >
+          <Button type="submit" data-testid="message-composer-send" disabled={!canSend}>
             Send
-          </button>
+          </Button>
         </div>
 
         {offline && (

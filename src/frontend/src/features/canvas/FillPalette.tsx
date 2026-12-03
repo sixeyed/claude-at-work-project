@@ -10,7 +10,8 @@ interface Props {
 
 export function FillPalette({ current, onPick }: Props) {
   return (
-    <div role="group" aria-label="Fill" className="flex gap-1">
+    // Wraps: eight 44px swatches are wider than a 360px phone.
+    <div role="group" aria-label="Fill" className="flex flex-wrap gap-1">
       {PALETTE.map(({ name, hex }) => (
         <button
           key={hex}
@@ -21,7 +22,9 @@ export function FillPalette({ current, onPick }: Props) {
           data-fill={hex}
           onClick={() => onPick(hex)}
           style={{ backgroundColor: hex }}
-          className="h-6 w-6 rounded border border-border aria-pressed:ring-2 aria-pressed:ring-accent"
+          // Pressed adds the lime offset, never an outline: the swatch keeps its own colour and the
+          // global focus ring stays distinguishable from "chosen" (decision 29).
+          className="size-11 cursor-pointer rounded-lg border-2 border-ink aria-pressed:shadow-pop-sm"
         />
       ))}
     </div>

@@ -5,7 +5,7 @@
  * `MessageItem` test.
  */
 
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { aMessage } from '../../test/factories'
@@ -50,6 +50,13 @@ function renderItem(body: string) {
   return { ...view, onEdit, message }
 }
 
+/** One row, rendered by `renderItem` as Ada (the reader) writing `body`. */
+const rowFor = (body: string) => {
+  const view = renderItem(body)
+  const article = screen.getByRole('article')
+  return { article, unmount: view.unmount }
+}
+
 async function openEditor(user: ReturnType<typeof renderItem>['user']) {
   await user.click(screen.getByRole('button', { name: 'Message actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Edit' }))
@@ -57,6 +64,33 @@ async function openEditor(user: ReturnType<typeof renderItem>['user']) {
 }
 
 const list = () => screen.queryByRole('listbox', { name: 'People to mention' })
+
+describe('MessageItem — in Pop (gh-31 Req 6, 11, decisions 16, 18)', () => {
+  it('only a message that mentions the reader is a violet-shadowed card', () => {
+    // The reader is Ada (`userId` is ADA throughout `renderItem`).
+    const mine = rowFor(`<@${ADA}> a word`)
+    expect(mine.article).toHaveClass('shadow-pop-accent', 'border-2', 'border-ink', 'rounded-xl', 'bg-surface')
+    mine.unmount()
+
+    // A mention of someone else: a mention is there, and it is not the reader's.
+    const theirs = rowFor(`<@${GRACE}> a word`)
+    expect(screen.getByText('@Grace Hopper')).toBeInTheDocument()
+    expect(theirs.article).not.toHaveClass('shadow-pop-accent')
+    theirs.unmount()
+
+    const plain = rowFor('a word')
+    expect(plain.article).not.toHaveClass('shadow-pop-accent')
+  })
+
+  it('shows the author’s initials beside the name', () => {
+    const { article } = rowFor('hello')
+
+    const initials = within(article).getByText('AL')
+    expect(initials).toHaveAttribute('aria-hidden', 'true')
+    // The name is its own element, and is exactly the name.
+    expect(within(article).getByText('Ada Lovelace').textContent).toBe('Ada Lovelace')
+  })
+})
 
 describe('MessageItem — mentions', () => {
   it('renders a token as @name', () => {

@@ -157,6 +157,22 @@ describe('MessageItem — the reply summary', () => {
     expect(onOpenThread).toHaveBeenCalledOnce()
   })
 
+  it('the thread link is a violet pill inside a 44px target (gh-31 decision 19)', () => {
+    renderWithProviders(
+      row(aMessage({ replyCount: 2, lastReplyAt: '2026-09-15T10:00:00Z' }), vi.fn()),
+    )
+
+    const summary = screen.getByRole('button', { name: /^2 replies/ })
+    expect(summary).toHaveClass('min-h-11')
+    // The look is a 32px pill drawn inside the button; the button is the hit area.
+    const pill = summary.querySelector('.rounded-full')
+    expect(pill).not.toBeNull()
+    expect(pill).toHaveClass('bg-accent', 'text-accent-ink', 'rounded-full', 'h-8')
+    // The words are unchanged, and the time is still a <time>.
+    expect(summary.textContent).toMatch(/^2 replies/)
+    expect(summary.querySelector('time')).toHaveAttribute('dateTime', '2026-09-15T10:00:00Z')
+  })
+
   it('a deleted root shows its summary and it opens the thread', async () => {
     // R10: the summary is the only way into a deleted root's thread.
     const onOpenThread = vi.fn()

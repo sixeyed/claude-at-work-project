@@ -59,7 +59,7 @@ export function TextEditor({ initial, left, top, width, onCommit, onCancel }: Pr
         }
       }}
       style={{ position: 'absolute', left, top, width }}
-      className="resize-none rounded border border-accent bg-surface px-1 text-sm text-ink"
+      className="resize-none rounded-lg border-2 border-ink bg-surface px-2 text-sm text-ink focus-visible:shadow-pop-focus"
     />
   )
 }

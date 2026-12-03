@@ -52,6 +52,9 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
+import { MoreIcon } from '../../components/icons'
+import { IconButton } from '../../components/IconButton'
+import { Popover } from '../../components/Popover'
 import { useChatStore } from '../../stores/chat'
 import type { MessageAction } from './actionRules'
 import { placeMenu } from './menuPlacement'
@@ -69,8 +72,9 @@ interface Props {
   triggerRef?: Ref<HTMLButtonElement>
 }
 
+// No outline utility: the one global `:focus-visible` rule draws the ring.
 const ITEM_CLASS =
-  'w-full rounded px-2 py-1 text-left text-sm text-ink hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none'
+  'min-h-11 w-full rounded-md px-3 text-left text-sm text-ink hover:bg-surface-sunken focus:bg-surface-sunken'
 
 export function MessageActions({
   actions,
@@ -233,22 +237,25 @@ export function MessageActions({
 
   return (
     <>
-      <button
+      <IconButton
         ref={setTrigger}
-        type="button"
+        label="Message actions"
         data-testid="message-actions"
-        aria-label="Message actions"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={toggle}
-        className="ml-auto rounded px-1.5 text-base leading-none text-ink-muted hover:bg-surface-sunken"
+        className="ml-auto self-center"
       >
-        <span aria-hidden="true">⋯</span>
-      </button>
+        <MoreIcon />
+      </IconButton>
 
       {open &&
         createPortal(
+          // The menu is a plain, square box around Pop's rounded card. A rounded element does not
+          // answer to its own four corners — the 16px curve leaves the page showing through there —
+          // so the browser suite's "the menu is whole" probe (each corner, inset 2px, must hit the
+          // menu) could never pass for a rounded `role="menu"` element.
           <div
             ref={menu}
             id={id}
@@ -258,8 +265,9 @@ export function MessageActions({
             // top and left are set by `place`, before paint.
             style={{ position: 'fixed', top: 0, left: 0 }}
             onKeyDown={onMenuKeyDown}
-            className={`z-50 rounded-md border border-border bg-surface p-1 shadow ${mode === 'emoji' ? 'flex gap-1' : 'flex min-w-40 flex-col'}`}
+            className="z-50"
           >
+          <Popover className={`p-1 ${mode === 'emoji' ? 'flex gap-1' : 'flex min-w-40 flex-col'}`}>
             {mode === 'emoji'
               ? REACTION_EMOJI.map((emoji) => (
                   <button
@@ -270,7 +278,7 @@ export function MessageActions({
                     data-emoji={emoji}
                     aria-label={labelFor(emoji)}
                     onClick={() => choose(() => onReact(emoji))}
-                    className="rounded px-1 text-base hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none"
+                    className="min-h-11 min-w-11 rounded-md px-1 text-base hover:bg-surface-sunken focus:bg-surface-sunken"
                   >
                     <span aria-hidden="true">{glyphFor(emoji)}</span>
                   </button>
@@ -287,6 +295,7 @@ export function MessageActions({
                     {items[action].label}
                   </button>
                 ))}
+          </Popover>
           </div>,
           document.body,
         )}

@@ -99,6 +99,14 @@ describe('ChannelHeader', () => {
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
   })
 
+  it('the name is the display heading, and its text is unchanged (gh-31 Req 3, 12)', () => {
+    renderHeader(aChannel({ name: 'general' }))
+
+    const heading = screen.getByRole('heading', { level: 2 })
+    expect(heading).toHaveClass('font-display', 'font-extrabold', 'text-heading-xl')
+    expect(heading.textContent).toBe('# general')
+  })
+
   describe('for a direct message', () => {
     const partner = 'Grace Hopper'
     const dm = (overrides: Partial<Channel> = {}) =>

@@ -10,6 +10,8 @@
 
 import { Link } from 'react-router-dom'
 
+import { Avatar } from '../../components/Avatar'
+import { Wordmark } from '../../components/Wordmark'
 import * as session from '../../lib/auth/session'
 import type { Session } from '../../lib/auth/session'
 
@@ -23,22 +25,28 @@ export function WorkspaceSwitcher({ current, onNavigate }: Props) {
   const active = current.workspaces.find((w) => w.id === current.activeWorkspaceId)
 
   return (
-    <div className="border-b border-border px-3 py-4">
-      <p data-testid="workspace-name" className="text-sm font-semibold text-ink">
-        {active?.name ?? 'No workspace'}
-      </p>
-      {/* Your name is the way into Settings, where you can change it. */}
-      <Link
-        to="/settings"
-        data-testid="current-user"
-        onClick={onNavigate}
-        className="block text-xs text-ink-muted hover:underline"
-      >
-        {current.profile.displayName}
-      </Link>
+    <div className="px-3 py-4">
+      <div className="flex items-center gap-2">
+        <Wordmark />
+        <p data-testid="workspace-name" className="font-display text-lg font-extrabold text-surface-sunken">
+          {active?.name ?? 'No workspace'}
+        </p>
+      </div>
+      <div className="mt-3 flex items-center gap-2 rounded-xl bg-ink-raised px-3 py-2">
+        <Avatar userId={current.profile.id} name={current.profile.displayName} size={24} />
+        {/* Your name is the way into Settings, where you can change it. */}
+        <Link
+          to="/settings"
+          data-testid="current-user"
+          onClick={onNavigate}
+          className="flex min-h-10 items-center text-sm font-bold text-surface-sunken hover:underline"
+        >
+          {current.profile.displayName}
+        </Link>
+      </div>
 
       {current.workspaces.length > 1 && (
-        <ul data-testid="workspace-switcher" className="mt-2 flex flex-col gap-1">
+        <ul data-testid="workspace-switcher" className="mt-2 flex flex-col">
           {current.workspaces.map((workspace) => (
             <li key={workspace.id}>
               <button
@@ -50,7 +58,7 @@ export function WorkspaceSwitcher({ current, onNavigate }: Props) {
                   void session.changeWorkspace(workspace.id)
                   onNavigate?.()
                 }}
-                className="text-xs text-ink-muted underline disabled:no-underline disabled:opacity-50"
+                className="min-h-10 text-sm text-muted-on-ink underline disabled:no-underline disabled:opacity-50"
               >
                 {workspace.name}
               </button>

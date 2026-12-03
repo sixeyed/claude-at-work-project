@@ -10,6 +10,8 @@
 
 import { useNavigate } from 'react-router-dom'
 
+import { CloseIcon } from '../../components/icons'
+import { IconButton } from '../../components/IconButton'
 import type { SearchFilters } from '../../lib/api/messaging'
 import { formatFilterDate, searchPath } from './searchSyntax'
 
@@ -79,17 +81,16 @@ export function SearchFilterChips({
           key={chip.key}
           data-testid="search-filter"
           data-filter-label={chip.label}
-          className="flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-xs text-ink"
+          className="flex items-center gap-1 rounded-full border-2 border-ink bg-surface pl-3 text-xs text-ink"
         >
           <span>{chip.label}</span>
-          <button
-            type="button"
-            aria-label={`Remove filter ${chip.label}`}
+          <IconButton
+            label={`Remove filter ${chip.label}`}
             onClick={() => navigate(searchPath(q, chip.without))}
-            className="text-ink-muted hover:text-ink"
+            className="border-0 bg-transparent"
           >
-            ×
-          </button>
+            <CloseIcon />
+          </IconButton>
         </li>
       ))}
     </ul>

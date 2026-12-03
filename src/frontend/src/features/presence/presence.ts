@@ -6,6 +6,7 @@
  * these functions answer questions about them.
  */
 
+import { fnv1a32 } from '../../lib/hash'
 import type { Point } from '../canvas/view'
 
 /** How long a peer may stay silent. Mirrors `CANVAS_AWARENESS_TIMEOUT_SECONDS`, which Canvas
@@ -57,12 +58,7 @@ export interface PeerEvent {
 
 /** FNV-1a, 32 bits, over the id's UTF-16 code units: the same colour on every client and visit. */
 export function colourFor(userId: string): string {
-  let hash = 0x811c9dc5
-  for (let index = 0; index < userId.length; index += 1) {
-    hash ^= userId.charCodeAt(index)
-    hash = Math.imul(hash, 0x01000193) >>> 0
-  }
-  return PRESENCE_COLOURS[hash % PRESENCE_COLOURS.length]
+  return PRESENCE_COLOURS[fnv1a32(userId) % PRESENCE_COLOURS.length]
 }
 
 /** The first character of the first and the last word, upper-cased; by code point. */

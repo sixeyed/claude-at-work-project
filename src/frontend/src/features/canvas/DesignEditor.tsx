@@ -20,6 +20,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { Button } from '../../components/Button'
+import { WarningIcon } from '../../components/icons'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { colourFor, selectionsByShape } from '../presence/presence'
 import { PresenceStore } from '../presence/presenceStore'
@@ -225,7 +227,7 @@ export function DesignEditor({
       </div>
 
       {status === 'disconnected' && (
-        <p data-testid="canvas-offline" className="rounded bg-surface-sunken px-3 py-1 text-sm text-ink">
+        <p data-testid="canvas-offline" className="rounded-lg border-2 border-ink bg-surface px-3 py-1 text-sm text-ink">
           {OFFLINE}
         </p>
       )}
@@ -233,12 +235,13 @@ export function DesignEditor({
         <div
           role="alert"
           data-testid="canvas-notice"
-          className="flex items-center gap-3 rounded bg-danger-surface px-3 py-1 text-sm text-danger"
+          className="flex items-center gap-3 rounded-lg border-2 border-danger bg-surface px-3 py-1 text-sm text-danger"
         >
+          <WarningIcon />
           <span>{notice}</span>
-          <button type="button" onClick={dismissNotice} className="underline">
+          <Button variant="plain" onClick={dismissNotice} className="px-3 text-sm">
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
 
@@ -255,7 +258,7 @@ export function DesignEditor({
             )
           }}
           onPointerLeave={() => moveCursor(null)}
-          className="relative min-h-0 flex-1 overflow-hidden rounded border border-border"
+          className="relative min-h-0 flex-1 overflow-hidden rounded-xl border-2 border-ink bg-surface"
         >
           <CanvasStage {...stage} />
           <RemoteCursors

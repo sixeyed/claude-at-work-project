@@ -24,6 +24,7 @@
 
 import { useCallback, useLayoutEffect, useRef } from 'react'
 
+import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import type { Message } from '../../lib/api/messaging'
 import { MessageItem } from '../channels/MessageItem'
@@ -181,19 +182,14 @@ export function ThreadPanel({
       className={
         fullScreen
           ? 'absolute inset-0 z-10 flex w-full flex-col bg-surface'
-          : 'flex w-80 shrink-0 flex-col border-l border-border'
+          : 'flex w-80 shrink-0 flex-col border-l-2 border-ink'
       }
     >
-      <header className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold text-ink">Thread</h2>
-        <button
-          type="button"
-          data-testid="thread-close"
-          onClick={onClose}
-          className="text-xs text-ink-muted underline"
-        >
+      <header className="flex items-center justify-between gap-2 border-b-2 border-ink px-4 py-3">
+        <h2 className="font-display text-heading font-extrabold text-ink">Thread</h2>
+        <Button variant="plain" data-testid="thread-close" onClick={onClose}>
           {fullScreen ? 'Back to channel' : 'Close thread'}
-        </button>
+        </Button>
       </header>
 
       {unavailable ? (
@@ -204,10 +200,10 @@ export function ThreadPanel({
         <p className="p-4 text-sm text-ink-muted">Loading thread…</p>
       ) : (
         <>
-          <div className="max-h-48 shrink-0 overflow-y-auto border-b border-border">{row(root)}</div>
+          <div className="max-h-48 shrink-0 overflow-y-auto border-b-2 border-ink">{row(root)}</div>
 
           {jump.missing && (
-            <p role="status" className="border-b border-border px-4 py-2 text-xs text-ink-muted">
+            <p role="status" className="border-b-2 border-ink px-4 py-2 text-xs text-ink-muted">
               That message isn&apos;t here any more.
             </p>
           )}

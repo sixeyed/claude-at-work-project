@@ -16,6 +16,7 @@
 
 import { useState } from 'react'
 
+import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import type { Channel } from '../../lib/api/messaging'
 import { useAddMember, useChannelMembers, useRemoveMember } from './useMembers'
@@ -50,20 +51,15 @@ export function MemberPanel({ accessToken, workspaceId, channel, onBack }: Props
       className={
         onBack
           ? 'absolute inset-0 z-10 w-full overflow-y-auto bg-surface p-4'
-          : 'w-64 shrink-0 border-l border-border p-4'
+          : 'w-64 shrink-0 border-l-2 border-ink p-4'
       }
     >
       {onBack && (
-        <button
-          type="button"
-          data-testid="members-close"
-          onClick={onBack}
-          className="mb-3 text-xs text-ink-muted underline"
-        >
+        <Button variant="plain" data-testid="members-close" onClick={onBack} className="mb-3">
           Back to channel
-        </button>
+        </Button>
       )}
-      <h3 className="text-xs font-medium tracking-wide text-ink-muted uppercase">Members</h3>
+      <h3 className="text-xs font-bold tracking-[0.12em] text-ink-muted uppercase">Members</h3>
 
       {isPending ? (
         <p className="mt-2 text-sm text-ink-muted">Loading…</p>
@@ -83,16 +79,16 @@ export function MemberPanel({ accessToken, workspaceId, channel, onBack }: Props
                 )}
               </span>
               {isAdmin && (
-                <button
-                  type="button"
+                <Button
+                  variant="danger"
                   data-testid="member-remove"
                   data-member-name={member.name}
                   disabled={remove.isPending}
                   onClick={() => remove.mutate({ userId: member.userId })}
-                  className="text-xs text-danger underline disabled:opacity-60"
+                  className="px-3 text-sm"
                 >
                   Remove
-                </button>
+                </Button>
               )}
             </li>
           ))}
@@ -106,7 +102,7 @@ export function MemberPanel({ accessToken, workspaceId, channel, onBack }: Props
             aria-label="Add someone to this channel"
             value={selected}
             onChange={(event) => setSelected(event.target.value)}
-            className="rounded border border-border bg-surface px-2 py-1 text-sm text-ink"
+            className="min-h-11 rounded-lg border-2 border-ink bg-surface px-2 text-sm text-ink"
           >
             <option value="">Add someone…</option>
             {addable.map((member) => (
@@ -115,17 +111,15 @@ export function MemberPanel({ accessToken, workspaceId, channel, onBack }: Props
               </option>
             ))}
           </select>
-          <button
-            type="button"
+          <Button
             data-testid="member-add-submit"
             disabled={!selected || add.isPending}
             onClick={() =>
               add.mutate({ userId: selected }, { onSuccess: () => setSelected('') })
             }
-            className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-ink disabled:opacity-60"
           >
             Add
-          </button>
+          </Button>
         </div>
       )}
 

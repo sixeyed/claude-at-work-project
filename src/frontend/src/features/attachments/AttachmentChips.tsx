@@ -6,6 +6,8 @@
  * `data-testid`s belong to the acceptance suite, which waits on `data-status`.
  */
 
+import { CloseIcon } from '../../components/icons'
+import { IconButton } from '../../components/IconButton'
 import { useAttachmentStore, type Chip } from '../../stores/attachments'
 import { formatBytes } from './format'
 import { cancel } from './uploads'
@@ -27,24 +29,22 @@ export function AttachmentChips({ channelId, chips }: Props) {
           data-testid="attachment-chip"
           data-file-name={chip.fileName}
           data-status={chip.status}
-          className={`flex max-w-64 flex-col rounded border px-2 py-1 text-xs ${
-            chip.status === 'failed' ? 'border-danger text-danger' : 'border-border text-ink'
+          className={`flex max-w-72 flex-col rounded-lg border-2 bg-surface px-2 py-1 text-xs ${
+            chip.status === 'failed' ? 'border-danger text-danger' : 'border-ink text-ink'
           }`}
         >
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate">{chip.fileName}</span>
             <span className="text-ink-muted">{formatBytes(chip.sizeBytes)}</span>
-            <button
-              type="button"
-              aria-label={`Remove ${chip.fileName}`}
+            <IconButton
+              label={`Remove ${chip.fileName}`}
               onClick={() => {
                 cancel(chip.localId)
                 remove(channelId, chip.localId)
               }}
-              className="text-ink-muted hover:text-ink"
             >
-              ✕
-            </button>
+              <CloseIcon />
+            </IconButton>
           </span>
 
           {chip.status === 'uploading' && (
