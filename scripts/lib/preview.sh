@@ -43,6 +43,42 @@ preview_namespace() {
     printf '%s' "$name"
 }
 
+# The DNS label a named tunnel serves the app on: <slug>-collabhub, one level under
+# PREVIEW_DOMAIN so Cloudflare's free certificate covers it. Object storage is
+# <label>-s3, and a DNS label is 63 characters at most, so a label over 60 has its
+# slug cut and suffixed with the branch's hash. It always ends -collabhub: that is what
+# the sweep and `down` look for before touching a DNS record.
+preview_host_label() {
+    local slug label
+    slug="$(preview_slug "$1")"
+    [ -n "$slug" ] || die "branch '$1' has no letters or digits to name a preview after"
+    label="$slug-collabhub"
+    if [ ${#label} -gt 60 ]; then
+        slug="${slug:0:43}"
+        slug="${slug%-}"
+        label="$slug-$(_preview_hash6 "$1")-collabhub"
+    fi
+    printf '%s' "$label"
+}
+
+# `named` when a Cloudflare account is set up for previews — all four of the settings —
+# and `quick` when none is. Some but not all is a mistake to report, as Slack's pair is.
+preview_tunnel_mode() {
+    local name have=0 missing=""
+    for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_ZONE_ID PREVIEW_DOMAIN; do
+        if [ -n "$(eval "printf '%s' \"\${$name:-}\"")" ]; then
+            have=$((have + 1))
+        else
+            missing="$missing $name"
+        fi
+    done
+    case "$have" in
+        0) printf 'quick' ;;
+        4) printf 'named' ;;
+        *) die "named-tunnel previews need all four Cloudflare settings — missing:$missing" ;;
+    esac
+}
+
 # The tag a preview's images are pushed at. A dirty tag names only the commit, and
 # every worktree branched from one commit shares it — so previews left up side by
 # side would pull each other's images on a restart. The namespace goes in before
@@ -131,11 +167,82 @@ tunnel_url_answers() {
 }
 
 # Both tunnels running, both URLs recorded, and both answering. The cheap process
-# checks come first, so a killed tunnel costs no network round trip.
+# checks come first, so a killed tunnel costs no network round trip. A named tunnel is
+# one process serving both URLs, and needs no token to check: `preview url` is run by
+# the acceptance agent, which is never given one.
 preview_tunnels_live() {
-    tunnel_alive "$1/app.pid" && tunnel_alive "$1/s3.pid" &&
-        _preview_url_in "$1/app.url" && _preview_url_in "$1/s3.url" &&
+    if [ "$(cat "$1/mode" 2>/dev/null)" = named ]; then
+        tunnel_alive "$1/tunnel.pid" || return 1
+    else
+        tunnel_alive "$1/app.pid" && tunnel_alive "$1/s3.pid" || return 1
+    fi
+    _preview_url_in "$1/app.url" && _preview_url_in "$1/s3.url" &&
         tunnel_url_answers "$1/app.url" && tunnel_url_answers "$1/s3.url"
+}
+
+# DIR BRANCH: a named tunnel for this `up` — collabhub-<namespace>-<run>, a new one each
+# time — serving <label>.PREVIEW_DOMAIN and <label>-s3.PREVIEW_DOMAIN, with both CNAMEs
+# moved to it. One cloudflared, given its run token in TUNNEL_TOKEN, never in argv.
+# The tunnel's id is recorded as soon as it exists, so a `down` after a failure can
+# delete it. Waits up to $3 seconds (default 60) for cloudflared to connect.
+preview_start_named() {
+    local dir="$1" branch="$2" seconds="${3:-60}" namespace label app s3 id token waited=0
+    namespace="$(preview_namespace "$branch")"
+    label="$(preview_host_label "$branch")"
+    app="$label.$PREVIEW_DOMAIN"
+    s3="$label-s3.$PREVIEW_DOMAIN"
+    mkdir -p "$dir"
+    rm -f "$dir/app.url" "$dir/s3.url"
+    id="$(cf_tunnel_create "collabhub-$namespace-${GITHUB_RUN_ID:-$(date +%s)}")" || exit 1
+    printf 'named\n' >"$dir/mode"
+    printf '%s\n' "$id" >"$dir/tunnel.id"
+    # Before the CNAMEs move, so a `down` after a failed start finds them.
+    printf '%s\n%s\n' "$app" "$s3" >"$dir/hosts"
+    cf_tunnel_configure "$id" "$app" "$s3" "$K3D_ORIGIN"
+    cf_dns_upsert "$app" "$id"
+    cf_dns_upsert "$s3" "$id"
+    token="$(cf_tunnel_token "$id")" || exit 1
+    TUNNEL_TOKEN="$token" nohup cloudflared tunnel --no-autoupdate run \
+        >"$dir/tunnel.log" 2>&1 </dev/null &
+    echo $! >"$dir/tunnel.pid"
+    token=""
+    until grep -q 'Registered tunnel connection' "$dir/tunnel.log" 2>/dev/null; do
+        if [ "$waited" -ge "$seconds" ] || ! tunnel_alive "$dir/tunnel.pid"; then
+            die "the named tunnel $id did not connect in ${seconds}s — see $dir/tunnel.log"
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    printf 'https://%s\n' "$app" >"$dir/app.url"
+    printf 'https://%s\n' "$s3" >"$dir/s3.url"
+}
+
+# DIR: stops this `up`'s cloudflared, deletes each CNAME only while it still points at
+# this tunnel — a newer `up` may own it now — then the tunnel.
+preview_stop_named() {
+    local dir="$1" id host
+    preview_stop_tunnels "$dir" tunnel
+    id="$(cat "$dir/tunnel.id" 2>/dev/null)" || id=""
+    if [ -n "$id" ]; then
+        for host in $(cat "$dir/hosts" 2>/dev/null); do
+            cf_dns_delete_if_ours "$host" "$id"
+        done
+        cf_tunnel_delete "$id"
+    fi
+    rm -f "$dir/mode" "$dir/tunnel.id" "$dir/hosts" "$dir/app.url" "$dir/s3.url"
+}
+
+# cf_sweep is housekeeping: a refused listing, or a tunnel it can't read, is logged and
+# the preview goes ahead. In a subshell, because the API calls end in `exit`.
+preview_sweep() {
+    (cf_sweep) || log "warning: sweep skipped — the preview goes ahead without it"
+}
+
+# True when a named tunnel can be deleted: the token and both ids. PREVIEW_DOMAIN only
+# names new hostnames, and a `down` must not leave a tunnel because it is missing.
+preview_can_delete_named() {
+    [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] &&
+        [ -n "${CLOUDFLARE_ZONE_ID:-}" ]
 }
 
 # Starts one tunnel to the k3d load balancer. $3 is `>` for a fresh log or `>>` to keep
@@ -153,14 +260,36 @@ _preview_start_tunnel() {
     echo $! >"$dir/$role.pid"
 }
 
+# How long to wait before restarting a tunnel that printed no URL. Cloudflare rate-limits
+# quick tunnels per IP, and hosted runners share IPs: a tunnel refused with a 429 waits
+# PREVIEW_TUNNEL_429_WAIT seconds (default 30), doubled for each 429 its log holds — a
+# retry inside the same window is refused again. Any other miss waits
+# PREVIEW_TUNNEL_RETRY_WAIT (default 10).
+_preview_tunnel_wait() {
+    local log="$1" refused wait
+    # gh-34's runner logged `status 429: [10000] Tunnelstore request failed`; older
+    # cloudflared versions say `status_code="429 Too Many Requests"`.
+    refused="$(grep -cE 'status 429|429 Too Many Requests' "$log" 2>/dev/null)" || refused=0
+    if [ "$refused" -eq 0 ]; then
+        printf '%s' "${PREVIEW_TUNNEL_RETRY_WAIT:-10}"
+        return 0
+    fi
+    wait="${PREVIEW_TUNNEL_429_WAIT:-30}"
+    while [ "$refused" -gt 1 ]; do
+        wait=$((wait * 2))
+        refused=$((refused - 1))
+    done
+    printf '%s' "$wait"
+}
+
 # Starts the two tunnels, each with its own log, and waits up to $2 seconds (default 30)
 # for both URLs. Cloudflare sometimes hands out no quick tunnel, so a tunnel that prints
 # no URL in time is stopped and started again on its own — the other keeps its URL — up
-# to PREVIEW_TUNNEL_ATTEMPTS times (default 3), PREVIEW_TUNNEL_RETRY_WAIT seconds apart
-# (default 10). When the last attempt misses, both stop.
+# to PREVIEW_TUNNEL_ATTEMPTS times (default 4), after the longest wait any missing tunnel
+# asks for (_preview_tunnel_wait). When the last attempt misses, both stop.
 preview_start_tunnels() {
-    local dir="$1" seconds="${2:-30}" attempts="${PREVIEW_TUNNEL_ATTEMPTS:-3}"
-    local pause="${PREVIEW_TUNNEL_RETRY_WAIT:-10}" attempt=1 role waited missing app s3
+    local dir="$1" seconds="${2:-30}" attempts="${PREVIEW_TUNNEL_ATTEMPTS:-4}"
+    local pause attempt=1 role waited missing app s3 wait
     mkdir -p "$dir"
     rm -f "$dir/app.url" "$dir/s3.url"
     for role in app s3; do
@@ -188,9 +317,14 @@ preview_start_tunnels() {
             return 1
         fi
         attempt=$((attempt + 1))
+        pause=0
         for role in $missing; do
-            printf 'warning: no quick-tunnel URL from the %s tunnel in %ss — starting another (attempt %s of %s)\n' \
-                "$role" "$seconds" "$attempt" "$attempts" >&2
+            wait="$(_preview_tunnel_wait "$dir/$role.log")"
+            [ "$wait" -le "$pause" ] || pause="$wait"
+        done
+        for role in $missing; do
+            printf 'warning: no quick-tunnel URL from the %s tunnel in %ss — starting another, waiting %ss before attempt %s of %s\n' \
+                "$role" "$seconds" "$pause" "$attempt" "$attempts" >&2
             preview_stop_tunnels "$dir" "$role"
         done
         sleep "$pause"

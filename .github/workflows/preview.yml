@@ -138,6 +138,11 @@ jobs:
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL: ${{ secrets.SLACK_CHANNEL }}
+          # Named tunnels when all four are set (docs/delivery/prerequisites.md), else quick.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}
         run: |
           set -euo pipefail
           # Random only when Slack can carry it to a person; else the shared `collabhub`.
@@ -205,6 +210,11 @@ jobs:
         env:
           REASON: ${{ steps.hold.outputs.reason }}
           DEPLOYED: ${{ steps.deploy.outcome }}
+          # `down` deletes a named tunnel and its DNS records with these.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}
         run: |
           (cd pr && scripts/deploy.sh preview down) || true
           if [ "$DEPLOYED" = failure ]; then

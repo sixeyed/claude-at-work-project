@@ -84,3 +84,21 @@ def test_a_timed_out_deploy_leaves_no_child_running(tmp_path):
 
 def test_the_default_timeout_is_thirty_minutes():
     assert inspect.signature(deploy_preview).parameters["timeout"].default == 30 * 60
+
+
+def test_the_deploy_is_given_the_cloudflare_token_and_not_slacks(tmp_path, monkeypatch):
+    """Named tunnels need the token in `preview up`; the runner keeps Slack to itself."""
+    seen = tmp_path / "seen"
+    script = tmp_path / "deploy"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s|%s\\n" "${{CLOUDFLARE_API_TOKEN:-}}" "${{SLACK_BOT_TOKEN:-}}" > {seen}\n'
+        "echo APP_ORIGIN=https://x.example\n"
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "cf-1")
+    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-1")
+
+    deploy(tmp_path, str(script))
+
+    assert seen.read_text() == "cf-1|\n"

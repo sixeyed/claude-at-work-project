@@ -22,7 +22,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from delivery.run.invoke import agent_env
+from delivery.run.invoke import deploy_env
 
 _KILL_GRACE = 10.0
 
@@ -73,7 +73,7 @@ def deploy_preview(
                     [deploy, "preview", "up"],
                     cwd=worktree,
                     env={
-                        **agent_env(os.environ),
+                        **deploy_env(os.environ),
                         **({"PREVIEW_PASSWORD": password} if password else {}),
                     },
                     stdin=subprocess.DEVNULL,

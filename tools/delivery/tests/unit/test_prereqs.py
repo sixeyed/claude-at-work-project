@@ -19,6 +19,8 @@ URL = "https://github.com/caw-project/ch09"
 API = "api repos/caw-project/ch09"
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SLACK = ("SLACK_BOT_TOKEN", "SLACK_CHANNEL")
+CLOUDFLARE = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_ZONE_ID")
+NAMED = "previews on your own domain"
 
 
 @pytest.fixture
@@ -28,7 +30,8 @@ def ready(gh):
         {
             "api user": "sixeyed\n",
             "repo view": json.dumps({"hasIssuesEnabled": True, "viewerPermission": "ADMIN"}),
-            "secret list": secrets("CLAUDE_CODE_OAUTH_TOKEN", *SLACK),
+            "secret list": secrets("CLAUDE_CODE_OAUTH_TOKEN", *SLACK, *CLOUDFLARE),
+            "variable list": json.dumps([{"name": "PREVIEW_DOMAIN"}]),
             f"{API}/actions/permissions": json.dumps({"enabled": True}),
             f"{API}/actions/permissions/workflow": json.dumps(
                 {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": True}
@@ -85,6 +88,7 @@ def test_a_repo_with_everything_in_place_passes_every_check(ready):
         "Actions": "ok",
         "Claude's secret": "ok",
         "Slack": "ok",
+        NAMED: "ok",
         "Actions may open pull requests": "ok",
         "squash merges only": "ok",
         "the workflows, on the default branch": "ok",
@@ -176,6 +180,29 @@ def test_no_slack_is_optional(ready):
 
     assert (state, anchor) == ("optional", "slack-optional")
     assert "collabhub" in detail
+
+
+def test_no_cloudflare_account_is_optional_and_says_when_to_bother(ready):
+    ready.answers["secret list"] = secrets("CLAUDE_CODE_OAUTH_TOKEN", *SLACK)
+    ready.answers["variable list"] = json.dumps([])
+
+    state, detail, anchor = checks(ready)[NAMED]
+
+    assert (state, anchor) == ("optional", "previews-on-your-own-domain-optional")
+    assert "429" in detail
+
+
+@pytest.mark.parametrize("missing", [*CLOUDFLARE, "PREVIEW_DOMAIN"])
+def test_some_of_the_cloudflare_setup_fails_and_names_what_is_missing(ready, missing):
+    given = [n for n in CLOUDFLARE if n != missing]
+    ready.answers["secret list"] = secrets("CLAUDE_CODE_OAUTH_TOKEN", *SLACK, *given)
+    domain = [] if missing == "PREVIEW_DOMAIN" else [{"name": "PREVIEW_DOMAIN"}]
+    ready.answers["variable list"] = json.dumps(domain)
+
+    state, detail, _ = checks(ready)[NAMED]
+
+    assert state == "missing"
+    assert missing in detail
 
 
 @pytest.mark.parametrize("one", SLACK)
@@ -357,11 +384,13 @@ def test_the_command_exits_0_when_only_optional_checks_are_missing(
     monkeypatch.setattr("delivery.prereqs.runs_quietly", lambda args: True)
     (tmp_path / ".env.example").write_text("")
     ready.answers["secret list"] = secrets("ANTHROPIC_API_KEY")
+    ready.answers["variable list"] = json.dumps([])
 
     code, out = prereqs(capsys, tmp_path, ready, *GITHUB)
 
     assert code == 0
     assert "○ Slack" in out
+    assert f"○ {NAMED}" in out
     assert "✔ the machine" in out
 
 

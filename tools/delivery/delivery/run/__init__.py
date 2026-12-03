@@ -156,6 +156,9 @@ the agent exists.
   SLACK_BOT_TOKEN          a Slack bot token (chat:write); with SLACK_CHANNEL, the run
                            reports to Slack and previews get their own password
   SLACK_CHANNEL            the channel's ID, C…
+  CLOUDFLARE_API_TOKEN     with CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_ZONE_ID and PREVIEW_DOMAIN,
+                           previews use named tunnels on <branch>-collabhub.<domain>
+                           instead of quick tunnels; the deploy gets the token, no agent does
   DELIVER_PERMISSION_MODE  default: dontAsk — anything a stage is not allowed (rules.TOOLS)
                            is refused, never prompted for; each refusal is counted in its
                            history.log line and written out in run/refused.log

@@ -1,6 +1,6 @@
 # Preview environments are a k3d namespace per branch, public on two cloudflared quick tunnels
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR 261203](261203-previews-on-named-tunnels-when-an-account-is-set.md) — named tunnels when a Cloudflare account is set up, and a backoff on a 429
 - **Date:** 2026-10-15
 
 ## Context
