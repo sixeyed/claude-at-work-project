@@ -33,3 +33,31 @@ def test_the_slack_token_stays_with_the_runner():
     env = {"PATH": "/usr/bin", "SLACK_BOT_TOKEN": "xoxb-1", "SLACK_CHANNEL": "C0DELIVER"}
 
     assert agent_env(env) == {"PATH": "/usr/bin"}
+
+
+def test_agents_get_no_cloudflare_token():
+    # An agent may run `scripts/deploy.sh preview url`, which needs no token; a token in
+    # its environment is one a tool call can print. The rest is not secret.
+    env = {
+        "PATH": "/usr/bin",
+        "CLOUDFLARE_API_TOKEN": "cf-1",
+        "CLOUDFLARE_ACCOUNT_ID": "acct1",
+        "CLOUDFLARE_ZONE_ID": "zone1",
+        "PREVIEW_DOMAIN": "example.test",
+        "SLACK_BOT_TOKEN": "xoxb-1",
+    }
+
+    assert agent_env(env) == {
+        "PATH": "/usr/bin",
+        "CLOUDFLARE_ACCOUNT_ID": "acct1",
+        "CLOUDFLARE_ZONE_ID": "zone1",
+        "PREVIEW_DOMAIN": "example.test",
+    }
+
+
+def test_the_deploy_gets_the_cloudflare_token_but_not_slack():
+    from delivery.run.invoke import deploy_env
+
+    env = {"PATH": "/usr/bin", "CLOUDFLARE_API_TOKEN": "cf-1", "SLACK_BOT_TOKEN": "xoxb-1"}
+
+    assert deploy_env(env) == {"PATH": "/usr/bin", "CLOUDFLARE_API_TOKEN": "cf-1"}

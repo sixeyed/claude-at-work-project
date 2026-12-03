@@ -292,7 +292,7 @@ nothing rewrites it; `docker compose down -v` starts fresh.
 | `scripts/deploy.sh app` | Installs `charts/collabhub` at the current tag. Migrations run as Helm hook Jobs before any pod rolls |
 | `scripts/deploy.sh` | All three, in order. Idempotent — re-run it to upgrade |
 | `scripts/deploy.sh status` / `down` | What is running / delete the cluster, its registry and **all its data** |
-| `scripts/deploy.sh preview up` / `url` / `down` | This branch's app in `preview-<slug>`, public on two quick tunnels — see *Preview environments* |
+| `scripts/deploy.sh preview up` / `url` / `down` | This branch's app in `preview-<slug>`, public on quick tunnels, or on named tunnels with a Cloudflare account — see *Preview environments* |
 | `NAMESPACE=… APP_ORIGIN=… scripts/deploy.sh` | Another instance on the same cluster, e.g. `NAMESPACE=collabhub-a APP_ORIGIN=http://a.localhost:8080`. `*.localhost` needs no DNS |
 
 `scripts/deploy.sh infra -- <helm args>` and `app -- <helm args>` pass arguments to that
@@ -384,9 +384,11 @@ scripts/deploy.sh preview down   # stops the tunnels, uninstalls, deletes the na
 - A rerun reuses live tunnels. If either has died, `up` starts two new ones: the URLs change,
   so everyone signs in again, but the data is kept.
 - Cloudflare sometimes hands out no quick tunnel. A tunnel that prints no URL in 30 seconds is
-  stopped and started again on its own, up to 3 times, 10 seconds apart
+  stopped and started again on its own, up to 4 times, 10 seconds apart
   (`PREVIEW_TUNNEL_ATTEMPTS`, `PREVIEW_TUNNEL_RETRY_WAIT`); the other tunnel and the deploy
-  carry on.
+  carry on. A tunnel Cloudflare refuses with a **429** — its quick-tunnel rate limit, per IP —
+  waits 30, then 60, then 120 seconds instead (`PREVIEW_TUNNEL_429_WAIT`), because a retry
+  inside the same window is refused again.
 - **A quick tunnel does not survive the machine sleeping.** When its connection drops for long
   enough, Cloudflare deletes the tunnel; `cloudflared` keeps running and logs `Tunnel not found`
   for ever. `up` and `url` ask each URL as well as each process, so they see this as dead. Keep
@@ -397,6 +399,16 @@ scripts/deploy.sh preview down   # stops the tunnels, uninstalls, deletes the na
 - **Accepted risk:** anyone with a preview URL can sign in as the demo users
   (`ada@collabhub.example`). The sign-in page no longer shows the credentials; the URL is the secret.
 - A `~/.cloudflared/config.yml` written for a named tunnel is not meant for these quick tunnels.
+
+**Named tunnels, with a Cloudflare account.** Export `CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` and `PREVIEW_DOMAIN` — all four, or none — and
+`up` uses a named tunnel instead: `https://<slug>-collabhub.<domain>` and
+`https://<slug>-collabhub-s3.<domain>`, the same on every rerun, with no rate limit. Each `up`
+makes a new tunnel and moves the branch's DNS records to it, after sweeping preview tunnels
+older runs left behind; `down` deletes its tunnel, and the records while they are still its
+own. It needs `jq`. `url` needs no token. The token, its two permissions and the risk are in
+[`docs/delivery/prerequisites.md`](docs/delivery/prerequisites.md#previews-on-your-own-domain-optional);
+see [ADR 261203](docs/adr/261203-previews-on-named-tunnels-when-an-account-is-set.md).
 
 ### Deploying to the lab
 
