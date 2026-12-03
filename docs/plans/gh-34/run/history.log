@@ -26,3 +26,12 @@ One plan decision changes doc 06's rule that closing the drawer always puts focu
 
 No 🔴 register entry is touched; the nearest are D20 and D38.
 02 plan-reviewer changes_requested [6.7m 83 turns $3.24 · opus · default]: changes_requested — 0 critical, 1 major, 3 minor. The major one is a missed ripple: `ChatLayout.attachments.test.tsx:115` clicks a button named 'Away' to switch workspace, and that button moves into the new wordmark menu. No RED task changes this test, so the unit layer would fail at verification. The minors are: `autoFocus` re-firing on every query-string remount on /search; the new-channel dialog or workspace menu left open when the screen crosses to narrow; and the name error losing role="alert". The rest of the plan's claims checked out against the code and the installed jsdom, react-router and Tailwind.
+03 plan-writer done [1.4m 29 turns $0.91 · opus · default]: I reworked the gh-34 plan for the second review round and answered all four round-1 findings in a Review responses section. The plan rebuilds the SPA sidebar as Pop draws it: a wordmark with a workspace menu, the Mentions, Search and Designs rows, a + that opens a new-channel dialog, DM avatars and a user panel with a status dot. Search moves onto /search, the ⋯ gets quieter, and rings inside the sidebar turn lime. The test approach is TDD, because the issue rules out a new journey and every rule can be proven in Vitest; the e2e suite only needs its page objects updated.
+
+Changes this round:
+- **The major finding:** the plan had missed an existing test that the change breaks, `ChatLayout.attachments.test.tsx`. It is now a RED task: the test switches workspace through the new menu.
+- **Search focus:** decision 18 records how "focused on arrival" is read: the field takes focus every time it remounts.
+- **Window resized with the menu or dialog open:** new decision 32 leaves both as they are.
+- **Screen-reader announcement:** decision 23 gives the text field's error message `role="alert"`, so it is read out when it appears. A modified `TextField.test` proves it, and the 409 dialog test now checks there is exactly one alert.
+
+12 decisions are now **assumed**: 13, 15, 16, 18, 20, 21, 24–27, 31 and 32. The record row moved to number 33.

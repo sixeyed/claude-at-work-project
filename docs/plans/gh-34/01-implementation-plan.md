@@ -55,12 +55,12 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 15 | Jump-to lime — **assumed** | `bg-you/40` in place of `bg-accent/15` (`MessageItem.tsx:157`) | Full-strength lime behind body text is loud for 2 s; 40% keeps ink text far above 4.5:1. One class to change |
 | 16 | The Mentions row at rest — **assumed** | A plain ink row like Search and Designs (`text-muted-on-ink`), its total still the lime pill; current-row style on `/mentions` | Req 3 styles the current row as a channel's, which contradicts gh-31's "violet, current or not". Doc 08's "plus … the Mentions entry" is removed in Task 10. Reverting is one class string and one test |
 | 17 | Which route makes a row current | `NavLink`'s own rule: pathname only, so `/search?q=…` matches `/search` and `/d/x` matches `/d` | `react-router/dist/development/chunk-KS7C4IRE.mjs:10609`: `isActive = locationPathname === toPathname \|\| !end && …startsWith(toPathname) && charAt(…) === "/"` |
-| 18 | The `/search` field | `SearchBox` itself, rendered first in `SearchPage` in **every** state (no query, pending, error, results), with a new `autoFocus` prop and the default ink label | Its D52 merge, lookup-again and same-search refetch rules move with it untested-again. `SearchPage` today returns early for a blank query and for pending, which would drop the field |
+| 18 | The `/search` field | `SearchBox` itself, rendered first in `SearchPage` in **every** state (no query, pending, error, results), with a new `autoFocus` prop and the default ink label. **Assumed:** "focused on arrival" is read as *focused whenever the field remounts* — its `TextField` is re-keyed on every query-string change (`SearchBox.tsx:134`), so a submit, a filter chip removed, and `SearchPage`'s filter-dropping `replace` after a workspace switch on `/search` all put focus in the field (the last takes it off the wordmark button decision 20 returned it to) | Its D52 merge, lookup-again and same-search refetch rules move with it untested-again. `SearchPage` today returns early for a blank query and for pending, which would drop the field. A removed chip's button vanishes, so focus would otherwise fall to `<body>`; the field is the better landing. Alternative: focus once per arrival (a ref in `SearchPage` passing `autoFocus` on its first render only) — one ref and one test. No test pins the remount cases, so either reading passes Task 3 |
 | 19 | Focus after a navigation closes the drawer | `ChatLayout` puts focus on ☰ only if focus is in the sidebar or on `<body>` when the drawer has closed | Otherwise the drawer's effect (parent) runs after `SearchPage`'s `autoFocus` (child) and takes focus to ☰ — breaking Req 4's "focused on arrival" on a phone. Every existing close still lands on ☰, because focus is in the sidebar then. Corrects doc 06 §3 (Task 10) |
 | 20 | The workspace menu's semantics — **assumed** in part | Button `aria-haspopup="menu"` `aria-expanded`, named by its content (the workspace name; the `Wordmark` is `aria-hidden`); a `Popover` `role="menu"` of `role="menuitemradio"`, `aria-checked` on the current one. Opening focuses the first item; ArrowDown/ArrowUp move and wrap; Escape, a choice or a pointer-down outside closes, focus back on the button. **Choosing the current workspace closes the menu and sends nothing** (assumed) | WAI-ARIA menu button, as `MessageActions` is. Today the current one is `disabled`; a disabled item in a menu can't be reached by arrow keys. Changing the assumed part is one branch |
 | 21 | The new-channel dialog — **assumed** copy | Dialog title "New channel"; the name field's label becomes **"Channel name"** (was "New channel"); "Channel visibility" kept; initial focus on the name field | The **+**'s accessible name is "New channel" (Req 5), so the title matches it, and a field labelled the same would make `getByLabelText('New channel')` ambiguous with the dialog. One string |
 | 22 | Which errors go under the field | `fieldError('name')`, else a **409**'s `detail` — both through `TextField`'s `error`; anything else stays in the `create-channel-error` banner | Req 5 names "a duplicate or invalid name". Today the 409 is a banner (`CreateChannelDialog.tsx:32-34`) |
-| 23 | Keeping `create-channel-name-error` | `TextField` gains `errorTestId?: string`, put on its error `<p>` | "No `data-testid` is renamed or removed". No test reads it (Vitest may not, no step uses it) |
+| 23 | Keeping `create-channel-name-error` and its announcement | `TextField` gains `errorTestId?: string`, put on its error `<p>`; the `<p>` also gains `role="alert"` | "No `data-testid` is renamed or removed". No test reads the id (Vitest may not, no step uses it). Today's `create-channel-name-error` is `role="alert"` (`CreateChannelDialog.tsx:88-91`); `aria-describedby` alone is heard only when the field next takes focus, and focus is already in it on submit. No other caller passes `TextField` an `error` today (Grep of `error={` in `src/frontend/src`), so the role changes nothing elsewhere. Alternative: a live region in the dialog only — a second copy of the words |
 | 24 | After a create — **assumed** | The dialog closes, focus goes back to the **+**, then `onCreated` navigates and closes the drawer (on a phone the drawer then moves focus to ☰, per 19) | The issue's Escape rule: focus returns to what opened the layer. Alternative: focus the new channel's composer — one line |
 | 25 | Form state across opens — **assumed** | The form is a child mounted only while open, so closing drops the typed name, the kind and any error | A reopened dialog showing an old error reads as a new failure |
 | 26 | The Settings control — **assumed** | `IconButton tone="ink" label="Settings"` that calls `navigate('/settings')` and `onNavigate` — a button, as Req 7 and acceptance 5 say | A link would be the more usual role for navigation; the issue says "icon button" twice. Swapping to a `Link` is one element and one query |
@@ -69,7 +69,8 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 29 | New test ids — for the page objects | `search-link` (Search row), `workspace-menu` (the wordmark button), `create-channel-open` (the **+**). `workspace-switcher` moves to the menu | Added, none renamed or removed |
 | 30 | Nav rows' size | 40px `sidebarRow(isActive, false)` rows in a `<ul>` with no gap, an icon then the label | Pop allows 40px rows in a gapless list (doc 08); the same current style as a channel by construction |
 | 31 | Other forms' field errors — **assumed** | Left as they are (`ChannelHeader` rename, `DesignTitle`, Settings) | Req 5 names the create dialog only. Each is a small follow-up |
-| 32 | The record — **assumed** | A note on D55 (assumptions 16 and 24 superseded; follow-ups fixed), docs 06 and 08; no new register entry, no ADR | The issue's *Record in this slice* asks for exactly these |
+| 32 | Crossing the narrow breakpoint with the menu or dialog open — **assumed**: left alone | Nothing closes them on a `useNarrow()` change. The portalled dialog stays open and usable over a closed drawer; on close its focus return targets the **+** inside the now-`hidden` aside, so focus falls to `<body>`. The workspace menu stays open inside the hidden aside and is still open when the drawer next opens | It needs a window resized mid-dialog; nothing is lost and every control still works. Alternative: each of `WorkspaceSwitcher` and `CreateChannelDialog` calls `useNarrow()` and closes on a change — an effect each and a test each with the matchMedia stub `App.narrow.test.tsx` already uses |
+| 33 | The record — **assumed** | A note on D55 (assumptions 16 and 24 superseded; follow-ups fixed), docs 06 and 08; no new register entry, no ADR | The issue's *Record in this slice* asks for exactly these |
 
 Nothing here touches a 🔴 entry. The nearest is **D20** (React Native vs PWA): untouched — no
 manifest, no service worker, the drawer is still D48's responsive web layout. **D38** (sign-out on a
@@ -134,13 +135,13 @@ not run. Counts below are "N or more".
 | File | Change | Responsibility | Task |
 |---|---|---|---|
 | `components/Dialog.test.tsx` | create | the modal | 1 |
-| `components/IconButton.test.tsx` · `Popover.test.tsx` | modify | quiet tone · paper ring | 1 |
+| `components/IconButton.test.tsx` · `Popover.test.tsx` · `TextField.test.tsx` | modify | quiet tone · paper ring · error announced | 1 |
 | `designSystem.test.ts` · `theme.contrast.test.ts` | modify | ring rule and scan · lime-on-ink pairs | 1 |
 | `features/channels/ChatLayout.sidebar.test.tsx` | create | order, rows, headings, panel, dot, ink ring | 2 |
 | `features/channels/WorkspaceSwitcher.test.tsx` | create | wordmark and menu | 2 |
 | `features/channels/CreateChannelDialog.test.tsx` | rewrite | the + dialog | 2 |
 | `features/channels/DirectMessageList.test.tsx` · `features/mentions/MentionsLink.test.tsx` | modify | avatars, picker ring · Mentions row | 2 |
-| `features/channels/ChatLayout.test.tsx` · `App.designs.test.tsx` · `App.narrow.test.tsx` | modify | switch via the menu · Designs' place · drawer paths | 2 |
+| `features/channels/ChatLayout.test.tsx` · `ChatLayout.attachments.test.tsx` · `App.designs.test.tsx` · `App.narrow.test.tsx` | modify | switch via the menu (both shell files) · Designs' place · drawer paths | 2 |
 | `features/search/SearchPage.test.tsx` · `App.test.tsx` | modify | the page's field | 3 |
 | `features/channels/MessageActions.test.tsx` · `MessageComposer.test.tsx` · `MessageItem.test.tsx` · `features/threads/ThreadComposer.test.tsx` | modify | Req 9–11 | 4 |
 | `tests/bdd/pages/chat_page.py` · `tests/bdd/pages/sign_in_page.py` · `tests/bdd/conftest.py` (docstring) | modify | the three page-object changes | 5 |
@@ -191,7 +192,7 @@ export function Dialog(props: {
 }): ReactPortal | null                            // null while closed
 
 // components/IconButton.tsx — tone?: 'paper' | 'ink' | 'quiet'
-// components/TextField.tsx  — errorTestId?: string  (data-testid on the error <p>)
+// components/TextField.tsx  — errorTestId?: string  (data-testid on the error <p>); the <p> is role="alert"
 // components/Popover.tsx    — adds the class `focus-on-paper`
 ```
 
@@ -206,6 +207,7 @@ export function Dialog(props: {
 | · `the card carries focus-on-paper` | violet ring wherever it is | same |
 | `IconButton.test.tsx` · `quiet: borderless, shadowless and ink-muted at rest; a 2px ink border on hover, focus-visible and aria-expanded; still 44px` — classes `border-0 border-ink bg-transparent text-ink-muted hover:border-2 focus-visible:border-2 aria-expanded:border-2 size-11`, and no unprefixed `border-2`, no `shadow-*` | the tone | assertion: the class is the string `undefined` (`TONES['quiet']`); `tsc` also refuses `tone="quiet"` |
 | `Popover.test.tsx` · `sets the paper focus ring` | decision 12 | assertion: no `focus-on-paper` |
+| `TextField.test.tsx` · `an error is text, described and marked invalid` (modify) — add: `getByRole('alert')` is the element holding the error, and is the input's `aria-describedby` target; the existing `with no error, nothing is invalid` adds `queryByRole('alert')` is null (the guard's positive is the first test) | decision 23, finding 4 of review 1 | `Unable to find role="alert"` — the `<p>` has no role |
 | `designSystem.test.ts` · `the focus ring is one global rule` (modify) — the `:focus-visible` rule holds `outline: 3px solid var(--focus-ring)` and `outline-offset: 2px`; the plain `:root` block sets `--focus-ring: var(--color-accent)`; `@utility focus-on-ink` sets `--focus-ring: var(--color-you)` and `@utility focus-on-paper` sets `var(--color-accent)` | Req 12's mechanism | assertion: the rule holds `var(--color-accent)` |
 | · `no suppressed focus ring without a replacement` (modify) — the replacement ring and the exempted variant become `has-[textarea:focus-visible]:outline-3 / outline-accent / outline-offset-2` | Req 10, held source-wide | assertion: `MessageComposer.tsx` and `ThreadComposer.tsx` listed — their `has-[:focus-visible]:outline-*` tokens and their textareas' `focus-visible:outline-none` |
 | `theme.contrast.test.ts` · add pairs `['you', 'ink']`, `['you', 'ink-raised']` | the lime ring clears the ink it sits on | **green at red** — a guard on tokens this change leans on, as the file's other pairs are |
@@ -271,7 +273,7 @@ workspace, a plain `aSession()` (**CollabHub**).
 |---|---|---|
 | `nothing of the form shows until + is pressed; then a modal dialog named "New channel" holds Channel visibility and Channel name, with the name focused` | Req 5 | `Unable to find role="button" and name "New channel"` |
 | `it.each(the eight server reasons, unchanged)` `shows the server's reason for %s under the name field: aria-invalid, described by the reason; the dialog stays open; sent as typed` | Req 5 via `TextField`'s `error` | same |
-| `a name already in use (409) shows under the field, not in a banner` | decision 22 | same |
+| `a name already in use (409) shows under the field, not in a banner` — exactly one `alert`, and it is the field's `aria-describedby` target (decision 23) | decision 22, 23 | same |
 | `any other problem (500) shows in the banner role="alert", the field valid` | decision 22's neighbour | same |
 | `creating closes the dialog, calls onCreated with the new id, and focus is back on +` | Req 5, decision 24 | same |
 | `asks for a private channel when one is chosen` (kept) | kind | same |
@@ -286,6 +288,7 @@ workspace, a plain `aSession()` (**CollabHub**).
 | · `the new-DM picker is paper: focus-on-paper` | Req 12 | assertion |
 | `MentionsLink.test.tsx` · replace `the entry is violet and its total lime…` with `at rest a plain ink row (text-muted-on-ink, no bg-accent) with a lime total; on /mentions aria-current and bg-surface-sunken text-ink shadow-pop-sm` | decision 16, Req 3 | assertion: `bg-accent` present |
 | `ChatLayout.test.tsx` · both tests: open the **Home** button, then choose `menuitemradio` **Away** | Req 2 in the shell's socket tests | `Unable to find role="menuitemradio"` |
+| `ChatLayout.attachments.test.tsx:115` · `clears every channel's chips and stops the upload on a workspace switch`: the same — open the **Home** button, then choose `menuitemradio` **Away**; the rest unchanged | keeps the upload rule reachable through the new switch | `Unable to find role="menuitemradio"` (today **Home** is a disabled button that opens nothing) |
 | `App.designs.test.tsx:171` · `Designs sits below Search and above the Channels heading, and opens the list` | Req 1 | `Unable to find role="link" and name "Search"` |
 | `App.narrow.test.tsx` · **delete** `submitting a search closes it and shows /search`, `submitting the query already on /search closes it`, `a blank search leaves it open` (the box is no longer in the drawer; blank submit stays proven in `SearchBox.test.tsx`) | — | — |
 | · `picking the Search row closes it and /search's field has focus, not ☰` | Paths *phone*, decision 19 | `Unable to find role="link" and name "Search"` |
@@ -363,7 +366,7 @@ feature changes). Run under e2e before Task 7, they would time out on `create-ch
 - [ ] `icons.tsx`: `MentionIcon`, `SearchIcon`, `DesignsIcon`, `SettingsIcon`, `ChevronDownIcon`,
   `CheckIcon` — stroke paths in the existing `Icon` wrapper, no glyphs.
 - [ ] `IconButton` `quiet` tone (decision 14); `Popover` adds `focus-on-paper`; `TextField`
-  `errorTestId`.
+  `errorTestId` and `role="alert"` on its error `<p>` (decision 23).
 - [ ] `Dialog.tsx` to Task 1's interface: portal into `document.body`; a backdrop `div`
   (`fixed inset-0 z-40 bg-ink/40`) whose `pointerdown` on itself calls `onClose`; the card
   `fixed z-50`, `rounded-xl border-2 border-ink bg-surface shadow-pop-lg focus-on-paper`, `role="dialog"
@@ -502,5 +505,24 @@ found, each with the test that now pins it down. Empty until then.*
   `focus-on-ink`/`focus-on-paper` and `--focus-ring` the same in Tasks 1, 6, 10; "Channel name" in
   Tasks 2 and 7.
 - **Known ripple:** every existing test the change breaks is rewritten in Tasks 1–4 (RED):
-  `designSystem`, `IconButton`, `MentionsLink`, `CreateChannelDialog`, `ChatLayout`, `App.designs`,
-  `App.narrow` (three deleted, seven changed or added), `App.test`, `MessageComposer`.
+  `designSystem`, `IconButton`, `TextField`, `MentionsLink`, `CreateChannelDialog`, `ChatLayout`,
+  `ChatLayout.attachments`, `App.designs`, `App.narrow` (three deleted, seven changed or added),
+  `App.test`, `MessageComposer`. Grep of `*.test.tsx` for `name: 'Away'`: the other files that
+  switch workspace (`App.settings`, `App.designs`, `session.test`) call `session.changeWorkspace`
+  directly and are unaffected.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** `ChatLayout.attachments.test.tsx:115` added to the file map, Task 2's modifications
+   (open **Home**, choose `menuitemradio` **Away**, red `Unable to find role="menuitemradio"`) and
+   *Known ripple*.
+2. **Fixed.** Decision 18 now records the reading, **assumed**: the field takes focus on every
+   remount (submit, chip removed, workspace switch on `/search`), with the focus-once alternative
+   and its cost; no test pins the remount cases.
+3. **Fixed.** New decision 32, **assumed**: crossing the breakpoint with the menu or dialog open is
+   left alone, with what a user sees and the cost of closing both on a `useNarrow()` change. The
+   record became 33.
+4. **Fixed.** Decision 23: `TextField`'s error `<p>` gains `role="alert"` (no other caller passes
+   `error` today); a `TextField.test.tsx` modification in Task 1 proves it, and Task 6 builds it.
