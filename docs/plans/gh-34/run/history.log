@@ -1,0 +1,27 @@
+01 plan-writer done [10.8m 87 turns $4.02 · opus · default · 1 refused]: I've written the plan for gh-34 (about 505 lines, self-reviewed). It changes only the SPA. The sidebar is rebuilt from five parts:
+- the wordmark row, with a workspace menu built on `Popover`
+- a new `SidebarNav` holding the Mentions, Search and Designs rows
+- a CHANNELS section whose **+** opens a new shared `Dialog`
+- direct messages with 24px avatars
+- a new `UserPanel` with the connection-status dot, the email, a Settings button and Sign out
+
+`SearchBox` moves to the top of `/search` and keeps its logic. Lime focus rings on the dark sidebar come from a single `--focus-ring` CSS property. The ⋯ button becomes a new quiet `IconButton` tone. The composer's double ring and the violet jump-to highlight are fixed as well.
+
+**Test approach: TDD.** The issue rules out a new BDD journey, and every rule can be proven in Vitest. The plan names the tests that break: three `App.narrow` search tests are deleted, ten other test files are changed, and three are created. The existing e2e suite must pass with the three page-object changes, in `chat_page.py` and `sign_in_page.py`.
+
+**11 decisions are marked assumed.** They cover:
+- the thread composer getting the same ring fix
+- the lime highlight strength (`bg-you/40`)
+- the Mentions row no longer violet at rest
+- choosing your current workspace doing nothing
+- renaming the name field's label to "Channel name"
+- where focus goes after creating a channel
+- clearing the form when the dialog closes
+- Settings as a button rather than a link
+- the status dot's colours
+- leaving other forms' field errors as they are
+- recording this only as a note on D55
+
+One plan decision changes doc 06's rule that closing the drawer always puts focus on ☰. Without it, `/search`'s field would lose focus on a phone.
+
+No 🔴 register entry is touched; the nearest are D20 and D38.
