@@ -1,10 +1,11 @@
 /**
- * The sidebar's search box: what Enter does, what the box shows per route, and
+ * The search box: what Enter does, what the box shows per route, and
  * that submitting the same query again refetches it.
  *
- * `SearchBox` is rendered on its own, matching every route (`path: '*'`), with
- * `SearchPage` beside it only where a test needs results. It reads the location
- * itself, so a test moves it between routes by navigating.
+ * `SearchBox` is rendered on its own, matching every route (`path: '*'`); the
+ * two tests that watch results refetch render `SearchPage` alone, which holds
+ * its own box. It reads the location itself, so a test moves it between routes
+ * by navigating.
  *
  * It also turns the filter syntax (`from:@name`, `in:#channel`, …) into URL
  * parameters (register D52). Names are resolved against the directory and the
@@ -154,11 +155,9 @@ describe('SearchBox', () => {
     messaging.get('/api/v1/search/messages', () =>
       aMessagePage([aMessage({ channelId: 'channel-general', authorId: 'user-ada', body: 'a hit' })]),
     )
+    // `SearchPage` holds the box itself (decision 18): its own field is the one resubmitted.
     const { user, location } = renderWithProviders(
-      <>
-        <SearchBox accessToken="token" workspaceId={WORKSPACE_ID} />
-        <SearchPage accessToken="token" workspaceId={WORKSPACE_ID} />
-      </>,
+      <SearchPage accessToken="token" workspaceId={WORKSPACE_ID} />,
       { route: '/search?q=x', path: '/search' },
     )
     await screen.findByText('a hit')
@@ -266,10 +265,7 @@ describe('SearchBox filters', () => {
     )
     const route = `/search?q=x&from=${GRACE}`
     const { user, location } = renderWithProviders(
-      <>
-        <SearchBox accessToken="token" workspaceId={WORKSPACE_ID} />
-        <SearchPage accessToken="token" workspaceId={WORKSPACE_ID} />
-      </>,
+      <SearchPage accessToken="token" workspaceId={WORKSPACE_ID} />,
       { route, path: '/search' },
     )
     await screen.findByText('a hit')
