@@ -515,6 +515,23 @@ def test_the_sweep_keeps_a_tunnel_whose_age_it_cannot_read(sb: Sandbox, created_
     assert f"/accounts/{ACCT}/cfd_tunnel/a" in deleted, "one bad timestamp must not stop the sweep"
 
 
+def test_a_sweep_that_cannot_read_the_listing_fails_rather_than_sweeping_nothing(
+    sb: Sandbox,
+) -> None:
+    """jq 1.8 once broke the filter and the sweep returned 0, so leftover tunnels piled up
+    with nothing said. A filter that errors is a failed sweep, which `up` logs."""
+    sb.api.route(
+        "GET",
+        f"{TUNNELS}\\?",
+        ok([{"id": "n", "name": 42, "created_at": _iso(timedelta(hours=2)), "connections": []}]),
+    )
+
+    done = sb.fn("cf_sweep; echo after=$?")
+
+    assert "after=0" not in done.stdout
+    assert "can't read the tunnel list" in done.stderr
+
+
 def test_a_failing_sweep_is_logged_and_up_carries_on(sb: Sandbox) -> None:
     """The sweep is housekeeping: a refused listing must not cost a preview."""
     sb.api.route(
