@@ -278,6 +278,16 @@ offline/reconnecting UI.
 - **Rendering.** `<MessageText>` shows a token as `@` + the directory's current name, styled, in
   messages, search results and the Mentions list; an id the directory lacks is `@unknown`.
   `MentionDirectoryContext` is provided once in `ChatLayout`, `MentionChannelContext` by `ChannelView`.
+- **Links (gh-40, D56).** `<MessageText>` renders `segmentBody` (`features/links/`): every `http://` or
+  `https://` URL in the text is a link, shown as written, ended at whitespace and trimmed of trailing
+  punctuation. Triple-backtick blocks and single-backtick pairs on one line keep their URLs as text;
+  a `<@id>` token is a chip everywhere. A URL whose origin is `window.location.origin` is a router
+  `<Link>` to its path (a plain click navigates in place; a ctrl-, cmd- or middle-click is the
+  browser's); any other is `target="_blank" rel="noopener noreferrer"` — including this origin's URL whose
+  path starts `//` (react-router would read that as another host). Search and Mentions rows are
+  no longer anchors, because a URL inside them is one: the meta line is the message's `<Link>` and a
+  plain click elsewhere on the row follows it (`opensRow`); a URL click in a Mentions row posts no
+  "seen".
 - **Counts and entry.** A channel or DM row shows `@N` beside the unread pill, hidden on the channel
   being read. **Mentions** is the first of the sidebar's three rows (with Search and Designs) with the server's total
   (`GET /mentions/count`, polled with the channel list and refetched on a return to the tab).
@@ -623,6 +633,17 @@ Over `GET /api/v1/search/messages` (doc 02, D8c, D52).
   on slow connections.
 - The renderer subscribes to the `Y.Doc` and redraws on change; all editing mutates the
   `Y.Doc`, never local-only state.
+
+**Sharing a design (gh-40, D56).** An open design's header has **Share** and **Copy link**. Copy link
+puts `<origin>/d/<id>` on the clipboard and says "Copied" for two seconds. Share opens a dialog over the
+channel list the sidebar already loads, narrowed to the caller's memberships (`myRole !== null`, because
+`GET /channels` also returns public channels the caller never joined) — channels in server order, then DMs
+by name — with a substring filter and a text box seeded `<name> <absolute link>` when it opens. Ctrl+Enter
+or Cmd+Enter sends, as a top-level message over the live socket (`emitSend`); a socket that is not
+connected refuses at once, so Share says "not connected" while the socket is down rather than waiting
+out the acknowledgement timeout. A person removed from a *public* channel can still share to it: the
+server does not refuse that send. A failure keeps the dialog,
+text and choice; success closes it and says "Shared to <where>", linking to the message, for five seconds.
 
 **As built (gh-16).** `features/canvas/`:
 - **The document** is `doc.getMap('shapes')`: shape id (UUID v7) → a `Y.Map` of `type`

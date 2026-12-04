@@ -387,11 +387,74 @@ describe('SearchPage', () => {
     const { user, location } = renderPage()
     await screen.findByText('find me')
 
-    const link = within((await rows())[0]).getByRole('link')
+    // The message's link is the row's meta line (gh-40 decision 14), named by the channel.
+    const link = within((await rows())[0]).getByRole('link', { name: /#general/ })
 
     expect(link).toHaveAttribute('href', `/c/${GENERAL.id}?message=${message.id}`)
 
     await user.click(link)
+
+    expect(location().pathname).toBe(`/c/${GENERAL.id}`)
+    expect(location().search).toBe(`?message=${message.id}`)
+  })
+})
+
+/*
+ * A URL in a result (gh-40 Req 10): its own link, opening its own target, and the row's
+ * message opens from anywhere else on the row. The markup never nests one anchor in another.
+ */
+describe('SearchPage — URLs in a result', () => {
+  const DESIGN = '0199a000-0000-7000-8000-0000000000d1'
+  const designUrl = () => `${window.location.origin}/d/${DESIGN}`
+  const OTHER_URL = 'https://example.com'
+
+  async function renderWithUrls() {
+    stubSideLookups()
+    const message = hit(`see ${designUrl()} and ${OTHER_URL}`)
+    messaging.get(SEARCH, aMessagePage([message]))
+    const view = renderPage()
+    return { ...view, message, row: (await rows())[0] }
+  }
+
+  it('a URL in a result is its own link, never inside another', async () => {
+    const { row, message } = await renderWithUrls()
+
+    within(row).getByRole('link', { name: designUrl() })
+    within(row).getByRole('link', { name: OTHER_URL })
+    expect(within(row).getByRole('link', { name: /#general/ })).toHaveAttribute(
+      'href',
+      `/c/${GENERAL.id}?message=${message.id}`,
+    )
+    expect(within(row).getAllByRole('link')).toHaveLength(3)
+    expect(row.querySelectorAll('a a')).toHaveLength(0)
+  })
+
+  it('clicking a URL in a result opens the URL, not the message', async () => {
+    const { user, location, row } = await renderWithUrls()
+    const external = within(row).getByRole('link', { name: OTHER_URL })
+    const internal = within(row).getByRole('link', { name: designUrl() })
+    // A new tab is not jsdom's to open: keep the browser's own follow-through out of the test.
+    const stop = (event: Event) => event.preventDefault()
+    document.addEventListener('click', stop)
+
+    await user.click(external)
+    document.removeEventListener('click', stop)
+
+    // The other origin leaves the app where it was, and does not open the row's message either.
+    expect(location().pathname).toBe('/search')
+
+    await user.click(internal)
+
+    expect(location().pathname).toBe(`/d/${DESIGN}`)
+  })
+
+  it('clicking elsewhere on a result opens the message', async () => {
+    const { user, location, row, message } = await renderWithUrls()
+    // The text is not in either URL link — the click below is on the row, not on a link.
+    const words = within(row).getByText(/^see/)
+    expect(within(row).getByRole('link', { name: designUrl() })).not.toContainElement(words)
+
+    await user.click(words)
 
     expect(location().pathname).toBe(`/c/${GENERAL.id}`)
     expect(location().search).toBe(`?message=${message.id}`)

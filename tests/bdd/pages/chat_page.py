@@ -1092,6 +1092,36 @@ class ChatPage:
         self._press(button)
         expect(button).to_have_count(0)
 
+    # --- sharing a design -------------------------------------------------
+
+    def share_design_to(self, name: str) -> None:
+        """From the open design: press Share, choose the channel `name`, press Send.
+
+        Waits for the notice, which shows only once the server has confirmed the
+        message, so what follows reads a message the server holds.
+        """
+        self._press(self.page.get_by_test_id("design-share"))
+        self._press(self.page.locator(f'[data-testid="share-channel"][data-channel-name="{name}"]'))
+        self._press(self.page.get_by_test_id("share-send"))
+        expect(self.page.get_by_test_id("share-notice")).to_be_visible()
+
+    def has_share_notice(self, text: str) -> bool:
+        """Whether the design says it was shared, with exactly `text`, waiting for it."""
+        return _holds(lambda: expect(self.page.get_by_test_id("share-notice")).to_have_text(text))
+
+    def open_link_in(self, body: str) -> None:
+        """Mark the page, then press the link inside the message whose text holds `body`.
+
+        The marker lives on `window`, so a full page load would wipe it:
+        `stayed_in_page` is how the scenario proves the link opened in place.
+        """
+        self.page.evaluate("() => { window.__noReload = true }")
+        self._press(self._item_for(body).get_by_test_id("message-text-link"))
+
+    def stayed_in_page(self) -> bool:
+        """Whether the page is the one `open_link_in` marked: it was never reloaded."""
+        return bool(self.page.evaluate("() => window.__noReload === true"))
+
     # --- attachments ------------------------------------------------------
 
     def attach_files(self, files: list[dict[str, object]]) -> None:

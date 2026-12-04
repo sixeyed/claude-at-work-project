@@ -58,7 +58,11 @@ function renderPage() {
   )
 }
 
-const entries = () => screen.findAllByRole('link')
+// The entries are the list's items: after gh-40 an entry is not itself a link (decision 14).
+const entries = async () => within(await screen.findByRole('list', { name: 'Mentions' })).getAllByRole('listitem')
+// "Elsewhere on the row": a click on the words, which a row-wide link used to catch by bubbling.
+const clickWords = (user: { click: (element: Element) => Promise<void> }, entry: HTMLElement, body: string) =>
+  user.click(within(entry).getByText(body))
 const listGets = () => requests().filter((r) => r.method === 'GET' && r.url.pathname === LIST)
 const seenPosts = () => requests().filter((r) => r.method === 'POST' && r.url.pathname.endsWith('/seen'))
 
@@ -121,13 +125,50 @@ describe('MentionsPage', () => {
     messaging.noContent('post', SEEN)
     const { user, location } = renderPage()
 
-    await user.click((await entries())[0])
+    await clickWords(user, (await entries())[0], newer.body)
 
     await vi.waitFor(() => expect(location().pathname).toBe(`/c/${GENERAL}`))
     expect(location().search).toBe(`?message=${newer.messageId}`)
     expect(seenPosts().map((r) => r.url.pathname)).toEqual([
       `/api/v1/mentions/${newer.messageId}/seen`,
     ])
+  })
+
+  it('the row’s message link posts seen and opens the message', async () => {
+    messaging.get(LIST, aMentionPage([newer]))
+    messaging.noContent('post', SEEN)
+    const { user, location } = renderPage()
+    const [entry] = await entries()
+
+    // The meta line is the anchor: what a middle-click or "open in new tab" takes.
+    const link = await within(entry).findByRole('link', { name: /general/ })
+    expect(link).toHaveAttribute('href', `/c/${GENERAL}?message=${newer.messageId}`)
+    await user.click(link)
+
+    await vi.waitFor(() => expect(location().pathname).toBe(`/c/${GENERAL}`))
+    expect(location().search).toBe(`?message=${newer.messageId}`)
+    // One post: the click on the link also reaches the row, which must not post again.
+    expect(seenPosts().map((r) => r.url.pathname)).toEqual([
+      `/api/v1/mentions/${newer.messageId}/seen`,
+    ])
+  })
+
+  it('a URL in a Mentions row opens its own target and posts no seen', async () => {
+    const DESIGN = '0199a000-0000-7000-8000-0000000000d1'
+    const url = `${window.location.origin}/d/${DESIGN}`
+    messaging.get(LIST, aMentionPage([aMention({ ...newer, body: `see ${url}` })]))
+    messaging.noContent('post', SEEN)
+    const { user, location } = renderPage()
+    const [entry] = await entries()
+    const urlLink = await within(entry).findByRole('link', { name: url })
+    expect(entry.querySelectorAll('a a')).toHaveLength(0)
+
+    await user.click(urlLink)
+
+    await vi.waitFor(() => expect(location().pathname).toBe(`/d/${DESIGN}`))
+    // The post, if one were made, is made on the click itself: give it the time to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(seenPosts()).toHaveLength(0)
   })
 
   it('a reply links through its thread', async () => {
@@ -142,7 +183,7 @@ describe('MentionsPage', () => {
     messaging.noContent('post', SEEN)
     const { user, location } = renderPage()
 
-    await user.click((await entries())[0])
+    await clickWords(user, (await entries())[0], reply.body)
 
     await vi.waitFor(() => expect(location().pathname).toBe(`/c/${GENERAL}`))
     expect(location().search).toBe(`?thread=${reply.threadRootId}&message=${reply.messageId}`)
@@ -154,7 +195,7 @@ describe('MentionsPage', () => {
     messaging.problem('post', SEEN, 404, { title: 'Not found', detail: 'No such mention.' })
     const { user, location } = renderPage()
 
-    await user.click((await entries())[0])
+    await clickWords(user, (await entries())[0], newer.body)
 
     await vi.waitFor(() => expect(location().pathname).toBe(`/c/${GENERAL}`))
     expect(seenPosts()).toHaveLength(1)
