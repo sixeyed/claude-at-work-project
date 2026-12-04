@@ -66,6 +66,10 @@ it (`myRole` is `owner` for the creator, `editor` for anyone else), and a rename
 last-write-wins (D49). A design in another workspace, a missing one and a malformed id are the
 same 404 `"No such design."`.
 
+In the SPA a design's address is `/d/<id>`, and it is shared as that absolute link in an ordinary
+message (gh-40, D56): whoever follows it passes the same workspace check as any open (D49), so another
+workspace's link is the not-found view with no name.
+
 **Internal** (`/api/v1/internal/`, service token only — Conventions §5.5; never reachable
 from the public ingress, and never carrying `require_user`):
 

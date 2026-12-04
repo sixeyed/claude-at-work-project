@@ -17,6 +17,7 @@ import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { formatDateTime, useClock } from '../settings/clock'
+import { designLink } from './designLink'
 import { relativeTime } from './relativeTime'
 import { useCreateDesign, useDesignList } from './useDesigns'
 
@@ -44,7 +45,7 @@ export function DesignsPage({ accessToken, workspaceId }: Props) {
     const startedIn = workspaceId
     create.mutate(undefined, {
       onSuccess: (design) => {
-        if (startedIn === currentWorkspace.current) navigate(`/d/${design.id}`)
+        if (startedIn === currentWorkspace.current) navigate(designLink(design.id))
       },
     })
   }
@@ -67,7 +68,7 @@ export function DesignsPage({ accessToken, workspaceId }: Props) {
           {designs.map((design) => (
             <li key={design.id}>
               <Link
-                to={`/d/${design.id}`}
+                to={designLink(design.id)}
                 data-testid="design-row"
                 data-design-name={design.name}
                 className="flex min-h-11 items-center justify-between gap-3 rounded-xl border-2 border-ink bg-surface px-3 py-2 text-sm text-ink hover:bg-surface-sunken"

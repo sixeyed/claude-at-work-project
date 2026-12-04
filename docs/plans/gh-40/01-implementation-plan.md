@@ -496,8 +496,23 @@ Feature: Sharing a design
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Code-writer, round 1. No bug was found by the journey: `sharing.feature` passed on its first e2e run.
+
+- **`MentionRow` extracted** in `MentionsPage.tsx` (the plan said the `<li>` holds a `div`; a small
+  component keeps `useNavigate`/`useClock` out of the list's map). No behaviour change; pinned by
+  `MentionsPage.test.tsx`.
+- **In-flight flag cleared by a hook-level `onSettled`**, plus in the call's `onSuccess`: a success
+  closes the dialog and unmounts the form, and TanStack runs a `mutate` call's callbacks only while
+  the observer is mounted, so a per-call `onSettled` would leave the flag set for the next open.
+  Pinned by the open → share → open-again path only indirectly ("a second share restarts the notice");
+  no dedicated test.
+- **The flag lives in `ShareDesignDialog`** (the outer, always-mounted part) and is handed to the
+  form, so the dialog's one `onClose` guard (Escape, Close, backdrop) and the form's double-press
+  guard read the same ref.
+- **Two always-mounted `role="status"` spans** in `DesignShareActions` (share and copy), empty until
+  a notice shows, so the live region exists before its text does. The tests find a status by its text.
+- Pre-existing, unrelated: `testkit/tests/unit/test_cloudflare_script.py` fails 4 tests with the
+  tree's date (2026-12-04; fixed 2026-12-03 timestamps in the sweep's fixtures) — untouched by this work.
 
 ## Not in this plan
 

@@ -813,3 +813,18 @@ CollabHub`, `Grace opens the "{name}" channel`. `Ada sees "{body}" highlighted` 
 - `When Grace opens her Mentions` · `When Grace follows the mention "{text}"` · `Then Grace's Mentions list "{text}" as seen`
 - the last `Then`s follow a reload and a different channel, so they show what the server holds (after the
   click Grace is in `general`, where the pill is hidden by design)
+
+## 42. 🟢 Sharing a design — four phrases, one journey (issue gh-40)
+
+`sharing.feature` has one scenario: Ada shares her design to `general`; Grace, looking at the channel,
+sees the message without reloading, opens its link, and the design opens in place with no page load. The
+parser, the dialog's list and keys, and every failure are proven in Vitest. Reused verbatim: `Ada is
+signed in`, `Ada has created a public channel named`, `Grace is looking at the "{name}" channel`, `Ada
+creates a new design`, `Ada renames the design to`, `Grace sees "{body}" in the channel without
+reloading`. New:
+
+- `When Ada shares the design to "{name}"`
+- `Then Ada sees her design was shared to "{name}"` — the `share-notice` reads `Shared to #<name>`
+- `When Grace opens the link in "{body}"` — sets a marker on the page, then follows the link in that message
+- `Then Grace is looking at the design "{name}" without reloading` — the design's title (her own fetch),
+  then the marker still set: a full page load would have wiped it

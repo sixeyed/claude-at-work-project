@@ -23,6 +23,7 @@ import { PresenceBar } from '../presence/PresenceBar'
 import { PresenceStore } from '../presence/presenceStore'
 import { formatDateTime, useClock } from '../settings/clock'
 import { DesignEditor } from './DesignEditor'
+import { DesignShareActions } from './DesignShareActions'
 import { DesignTitle } from './DesignTitle'
 import { relativeTime } from './relativeTime'
 import { useDesign } from './useDesigns'
@@ -71,12 +72,19 @@ export function DesignView({ accessToken, workspaceId, userId }: Props) {
       <header className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3">
           <DesignTitle accessToken={accessToken} workspaceId={workspaceId} design={data} />
-          <PresenceBar
-            store={presence}
-            selfId={userId}
-            accessToken={accessToken}
-            workspaceId={workspaceId}
-          />
+          <div className="flex items-center gap-3">
+            <DesignShareActions
+              accessToken={accessToken}
+              workspaceId={workspaceId}
+              design={{ id: data.id, name: data.name }}
+            />
+            <PresenceBar
+              store={presence}
+              selfId={userId}
+              accessToken={accessToken}
+              workspaceId={workspaceId}
+            />
+          </div>
         </div>
         <p className="flex gap-2 text-sm text-ink-muted">
           <span>{directory.nameFor(data.ownerId)}</span>

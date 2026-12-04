@@ -567,7 +567,7 @@ function restoreRefusedSend(channelId: string, body: string, attachments: Chip[]
 }
 
 /** The field message for a body problem, else the problem's own words. */
-function describeSendError(error: Error): string {
+export function describeSendError(error: Error): string {
   return error instanceof ProblemError ? (error.fieldError('body') ?? error.message) : error.message
 }
 
