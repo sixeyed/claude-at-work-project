@@ -40,13 +40,15 @@ describe('the layout store — reading', () => {
   it('a change in another tab moves nothing here', async () => {
     const newValue = JSON.stringify({ sidebarWidth: 300, rightWidth: 400, sidebarHidden: true })
 
+    // A browser has written the key before it fires `storage`, so a listener that re-reads
+    // storage would find the other tab's layout here, not just in the event.
+    window.localStorage.setItem('collabhub.layout', newValue)
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'collabhub.layout', newValue }))
     })
 
     expect(state()).toMatchObject({ sidebarWidth: 256, rightWidth: 320, sidebarHidden: false })
-    // The positive half: the event's value is a real layout — a tab that opens on it reads it.
-    window.localStorage.setItem('collabhub.layout', newValue)
+    // The positive half: the stored value is a real layout — a tab that opens on it reads it.
     vi.resetModules()
     const fresh = await import('./layout')
     expect(fresh.useLayoutStore.getState().sidebarWidth).toBe(300)

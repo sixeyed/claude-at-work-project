@@ -297,6 +297,28 @@ describe('ChatLayout — narrow, and back to wide', () => {
     expect(columns()).toBe('320px minmax(0, 1fr)')
   })
 
+  it('narrow with the sidebar never hidden has no handle and no Hide, drawer closed or open', async () => {
+    openTab()
+    const { user } = await renderShell()
+    // The positive half: wide, same tab, both are there.
+    expect(handle()).toBeInTheDocument()
+    expect(hide()).toBeInTheDocument()
+
+    setViewportWidth(600)
+
+    expect(handleAnywhere()).not.toBeInTheDocument()
+    expect(hideAnywhere()).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open sidebar' }))
+    expect(screen.getByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument()
+    expect(handleAnywhere()).not.toBeInTheDocument()
+    expect(hideAnywhere()).not.toBeInTheDocument()
+
+    setViewportWidth(1024)
+
+    await waitFor(() => expect(handle()).toBeInTheDocument())
+    expect(hide()).toBeInTheDocument()
+  })
+
   it('a hidden sidebar’s drawer closing into wide hands focus to Show', async () => {
     openTab({ sidebarHidden: true })
     setViewportWidth(600)
