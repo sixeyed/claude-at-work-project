@@ -102,11 +102,12 @@ A delivery is started, and reports, through labels on its issue:
 | `delivery:needs-human` | stopped: answer `needs-human.md` on the branch, then add `delivery:ready` |
 | `delivery:out-of-time` | add `delivery:ready` to carry on |
 | `delivery:failed` | read the run's log before adding `delivery:ready` |
+| `preview:demo` | a person's choice, not the run's: the issue's previews — the runner's and the PR's — run CollabHub in demo mode (`DEMO_MODE=1` to `scripts/deploy.sh preview up`) |
 
 Only someone with write or admin access starts a run; a label added by anyone else, or on a
 closed issue, is taken off again, and `deliver-on-label`'s job summary says why. The runner
 makes a label it is missing as it sets it, but a person needs `delivery:ready` in the label
-picker before any run has happened. Make all eight with:
+picker before any run has happened. Make all nine with:
 
 ```bash
 uv run delivery --backend github --url https://github.com/OWNER/REPO ensure-labels

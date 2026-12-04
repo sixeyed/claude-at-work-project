@@ -8,6 +8,10 @@ hand dispatch reports the same way — and swaps it at the end for the one label
 the run ended. Adding `delivery:ready` again resumes it. Plan: docs/plans/ch09/
 11-delivery-trigger-plan.md.
 
+One label is not the run's: `preview:demo` says the issue's previews run CollabHub in demo
+mode — the runner's before each acceptance pass and the PR's (preview.yml) both pass
+`DEMO_MODE=1` to `scripts/deploy.sh preview up`. Nothing adds or removes it but a person.
+
 Every change removes only labels the issue carries: `gh issue edit --remove-label` refuses a
 label the repo doesn't have.
 """
@@ -25,6 +29,7 @@ ACCEPTED = "delivery:accepted"
 NEEDS_HUMAN = "delivery:needs-human"
 OUT_OF_TIME = "delivery:out-of-time"
 FAILED = "delivery:failed"
+PREVIEW_DEMO = "preview:demo"
 TRIGGERS = (READY, RESTART)
 ENDS = (ACCEPTED, NEEDS_HUMAN, OUT_OF_TIME, FAILED)
 
@@ -38,6 +43,7 @@ LABELS: dict[str, tuple[str, str]] = {
     NEEDS_HUMAN: ("Stopped for a human: answer needs-human.md, then add delivery:ready", "d93f0b"),
     OUT_OF_TIME: ("Ran out of time: add delivery:ready to continue", "c5def5"),
     FAILED: ("The delivery failed: read the run's log before adding delivery:ready", "b60205"),
+    PREVIEW_DEMO: ("This issue's previews run in demo mode: no sign-in, a read-only viewer", "c2e0c6"),
 }
 
 #: The permissions that may start a run, as GitHub's collaborators endpoint names them:
@@ -68,6 +74,11 @@ class Trigger:
     #: One line for the job summary.
     reason: str
     labels: LabelChange
+
+
+def demo_preview(labels: Sequence[str]) -> bool:
+    """Whether the issue's previews are deployed in demo mode: the exact label, nothing like it."""
+    return PREVIEW_DEMO in labels
 
 
 def end_label(status: int) -> str:

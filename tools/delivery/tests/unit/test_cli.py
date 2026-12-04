@@ -349,7 +349,7 @@ def test_trigger_that_cannot_dispatch_exits_1(capsys, issues_root, gh, gh_issue)
     ]  # fmt: skip
 
 
-def test_ensure_labels_makes_all_eight(capsys, issues_root, gh):
+def test_ensure_labels_makes_all_nine(capsys, issues_root, gh):
     code, _, _ = cli(capsys, issues_root, *GITHUB, "ensure-labels", run=gh)
 
     made = [c[0][3] for c in gh.calls if c[0][1:3] == ["label", "create"]]
@@ -364,5 +364,6 @@ def test_ensure_labels_makes_all_eight(capsys, issues_root, gh):
             "delivery:needs-human",
             "delivery:out-of-time",
             "delivery:failed",
+            "preview:demo",
         ]
     )

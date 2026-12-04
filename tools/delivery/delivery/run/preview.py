@@ -50,10 +50,13 @@ def deploy_preview(
     sleep: Callable[[float], None],
     log: Callable[[str], None],
     password: str = "",
+    demo: bool = False,
     timeout: float = 30 * 60,
 ) -> str:
     """Deploys the branch's preview and returns the `Preview:` line's text. A `password`
-    is Dex's for this preview; without one it keeps the k3d values' own. Each try gets
+    is Dex's for this preview; without one it keeps the k3d values' own. `demo` deploys it
+    in demo mode (`DEMO_MODE=1`), which only the issue's `preview:demo` label asks for — a
+    DEMO_MODE in the runner's own environment never reaches the deploy. Each try gets
     `timeout` seconds."""
     rel = f"{evidence}/preview-up.log"
     path = worktree / rel
@@ -73,8 +76,9 @@ def deploy_preview(
                     [deploy, "preview", "up"],
                     cwd=worktree,
                     env={
-                        **deploy_env(os.environ),
+                        **{k: v for k, v in deploy_env(os.environ).items() if k != "DEMO_MODE"},
                         **({"PREVIEW_PASSWORD": password} if password else {}),
+                        **({"DEMO_MODE": "1"} if demo else {}),
                     },
                     stdin=subprocess.DEVNULL,
                     stdout=out,

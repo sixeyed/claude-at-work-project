@@ -189,7 +189,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from delivery.errors import BackendError, ConfigError, RunError
-from delivery.labels import LabelChange, ending, starting
+from delivery.labels import LabelChange, demo_preview, ending, starting
 from delivery.model import Backend, Issue
 from delivery.resolve import BackendConfig
 from delivery.run import preflight as checks
@@ -650,7 +650,8 @@ class Delivery:
         preview, proof_before = "", ""
         if not has_writer(stage):
             # The longest wait in a run: say so before it, not after.
-            self.tell(f"⏳ {stage} · deploying the preview")
+            demo = demo_preview(self.issue.labels) if self.issue else False
+            self.tell(f"⏳ {stage} · deploying the {'demo-mode ' if demo else ''}preview")
             preview = deploy_preview(
                 self.worktree,
                 evidence=self.paths.evidence,
@@ -660,12 +661,16 @@ class Delivery:
                 sleep=sleep,
                 log=log,
                 password=self.password,
+                demo=demo,
             )
-            if self.password and preview.startswith("up at "):
+            if preview.startswith("up at ") and (demo or self.password):
                 origin = preview[len("up at ") :].split(" — ")[0]
                 self.tell(
-                    f"Preview of {self.branch} up at {origin} — sign in as ada@collabhub.example"
-                    f" with password `{self.password}`"
+                    f"Preview of {self.branch} up at {origin} — demo mode: no sign-in, a"
+                    " read-only viewer"
+                    if demo
+                    else f"Preview of {self.branch} up at {origin} — sign in as"
+                    f" ada@collabhub.example with password `{self.password}`"
                 )
             # The proof as it stood before this pass: an approval must leave its own.
             proof_before = content_hash(self.worktree / self.paths.proof)
