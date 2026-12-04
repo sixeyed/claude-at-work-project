@@ -112,12 +112,16 @@ cf_dns_delete_if_ours() {
 cf_sweep() {
     local tunnels records stale id record
     tunnels="$(cf_api GET "$(_cf_tunnels)?is_deleted=false&per_page=100")" || exit 1
+    # `$made` is bound in its own step: jq 1.8 binds `a and b as $x | c` as
+    # `(a and b) as $x`, where 1.7 bound only `b`. A filter that errors fails the sweep —
+    # an empty answer would read as "nothing to sweep".
     stale="$(printf '%s' "$tunnels" | jq -r --argjson age "${CF_SWEEP_MIN_AGE:-1800}" '
-        .[] | select((.name | startswith("collabhub-preview-"))
+        .[]
+        | ((.created_at // "") | try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null) as $made
+        | select((.name | startswith("collabhub-preview-"))
             and ((.connections // []) | length) == 0
-            and ((.created_at // "") | try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null) as $made
-            | $made != null and (now - $made) > $age)
-        | .id')"
+            and $made != null and (now - $made) > $age)
+        | .id')" || die "Cloudflare API: can't read the tunnel list to sweep it"
     [ -n "$stale" ] || return 0
     records="$(cf_api GET "$(_cf_records)?type=CNAME&per_page=100")" || exit 1
     for id in $stale; do

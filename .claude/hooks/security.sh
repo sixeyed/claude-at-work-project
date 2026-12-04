@@ -35,6 +35,12 @@ except (json.JSONDecodeError, ValueError):
 fi
 
 findings=""
+
+# NAME: a fresh temporary file. An explicit XXXXXX template, because GNU mktemp
+# refuses BSD's `mktemp -t NAME` — on Linux that once skipped gitleaks and semgrep
+# while the pass still said clean.
+scratch() { mktemp "${TMPDIR:-/tmp}/$1.XXXXXX"; }
+
 section() {
     [ -n "$2" ] || return 0
     findings="${findings}
@@ -56,24 +62,30 @@ section "CollabHub conventions" "$conv_out"
 # 3. Credentials in the working tree. gitleaks writes its report to a file —
 # --report-path /dev/stdout silently produces nothing — so round-trip it.
 if command -v gitleaks >/dev/null 2>&1; then
-    report=$(mktemp -t gitleaks)
-    gitleaks dir . --no-banner --redact --exit-code 0 \
-        --report-format csv --report-path "$report" >/dev/null 2>&1
-    leaks=$(tail -n +2 "$report" 2>/dev/null | cut -d, -f1,3,7 | sed 's/,/ /g')
-    rm -f "$report"
-    section "gitleaks" "$leaks"
+    if report=$(scratch gitleaks); then
+        gitleaks dir . --no-banner --redact --exit-code 0 \
+            --report-format csv --report-path "$report" >/dev/null 2>&1
+        leaks=$(tail -n +2 "$report" 2>/dev/null | cut -d, -f1,3,7 | sed 's/,/ /g')
+        rm -f "$report"
+        section "gitleaks" "$leaks"
+    else
+        section "gitleaks" "not run: no temporary file for its report"
+    fi
 fi
 
 # 4. semgrep's Python and secrets rulesets. --metrics=off keeps it local.
 if command -v uvx >/dev/null 2>&1; then
-    raw=$(mktemp -t semgrep)
-    uvx --quiet --from semgrep semgrep \
-        --config p/python --config p/secrets \
-        --metrics=off --quiet --no-git-ignore \
-        --json src/services >"$raw" 2>/dev/null
-    sem=$(python3 "$REPO/.claude/hooks/checks/semgrep_report.py" "$raw" 2>/dev/null)
-    rm -f "$raw"
-    section "semgrep" "$sem"
+    if raw=$(scratch semgrep); then
+        uvx --quiet --from semgrep semgrep \
+            --config p/python --config p/secrets \
+            --metrics=off --quiet --no-git-ignore \
+            --json src/services >"$raw" 2>/dev/null
+        sem=$(python3 "$REPO/.claude/hooks/checks/semgrep_report.py" "$raw" 2>/dev/null)
+        rm -f "$raw"
+        section "semgrep" "$sem"
+    else
+        section "semgrep" "not run: no temporary file for its report"
+    fi
 fi
 
 if [ -z "$findings" ]; then
