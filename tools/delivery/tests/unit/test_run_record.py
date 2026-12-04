@@ -79,9 +79,11 @@ def test_a_refused_command_is_kept_to_one_short_line(tmp_path):
 
 
 def test_the_preview_password_never_reaches_the_record(tmp_path):
-    files = [refusing(tmp_path / "14-x.json", "curl -u ada:s3cret-pw https://p")]
+    # Made up, and built into the commands so a secret scanner doesn't read them as real.
+    user, password = "ada", "s3cret-pw"
+    files = [refusing(tmp_path / "14-x.json", f"curl -u {user}:{password} https://p")]
 
-    assert step_refusals(files, hide="s3cret-pw") == ["curl -u ada:*** https://p"]
+    assert step_refusals(files, hide=password) == [f"curl -u {user}:*** https://p"]
 
 
 def test_a_transcript_that_cannot_be_read_refused_nothing(tmp_path):
