@@ -11,7 +11,8 @@ PageUp/PageDown/Home/End scroll whichever list has focus — from the composers 
 
 **Architecture:** A new Zustand store, `stores/layout.ts`, holds the two widths and the hidden flag
 (client state, D24), read from `localStorage["collabhub.layout"]` once when the module loads and
-written only on a commit (release, a key, a reset, hide/show). Pure rules in `lib/layout/panels.ts`
+written only on a commit (release, a key, a reset, hide/show). A drag in progress lives in a separate
+`live` field that is never written, so no other commit can save it. Pure rules in `lib/layout/panels.ts`
 clamp each width to its limits and fit both into the window so `<main>` keeps 320px. One
 `ResizeHandle` component (a focusable `role="separator"`) serves both edges. `ChatLayout` takes the
 sidebar width as an inline `gridTemplateColumns`; `ChannelView` gives the thread and member panels one
@@ -47,11 +48,12 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 8 | Units | Pixels everywhere in code and storage: sidebar 192–384 (256), right 256–640 (320), main 320, step 16 | 1rem = 16px: `index.css` sets no root `font-size` (checked). Keys and drags are pixel events; rem only in the docs |
 | 9 | Storage shape | key `collabhub.layout`, JSON `{"sidebarWidth":n,"rightWidth":n,"sidebarHidden":b}`; each field validated alone (bad → default, out of range → clamped); the whole object written on each commit | Per-field so one corrupt value doesn't lose the others. **Assumed:** two tabs each committing write whole objects, last write wins — the issue rules out sync. Changing to per-field writes later is one function |
 | 10 | Fitting the window (Req 2) | **assumed:** the right column gives way first, down to 256; then the sidebar, down to 192. A hidden sidebar or absent right column takes no room | The issue says only that both shrink toward their minimums. Right-first keeps the navigation steady and makes a drag follow the pointer (row 11). The alternative, shrinking both in proportion, is one function (`fitPanels`) and its tests |
-| 11 | How far a drag or key may go | **assumed:** to the Req 2 limits *and* to what fits now: sidebar ≤ `window − 320 − (256 if a right column shows)`, right ≤ `window − 320 − shown sidebar width`. What is saved is what is shown | Otherwise a drag in a tight window saves a width nobody saw and the panel stops following the pointer. `aria-valuemax` is this reach |
+| 11 | How far a drag or key may go | **assumed:** to the Req 2 limits *and* to what fits now: sidebar ≤ `window − 320 − (256 if a right column shows)`, right ≤ `window − 320 − shown sidebar width`. What is saved is what is shown — **and only when it differs from what was shown**: an arrow at the reach, Enter at the default, or a release where the drag began saves nothing | Otherwise a drag in a tight window saves a width nobody saw and the panel stops following the pointer. `aria-valuemax` is this reach. **Assumed:** without the "only when it differs" rule, Right at a window-made reach (saved 384, shown 324) would save 324 although nothing moved, against *Where the rules meet* ("the saved values don't change"). Changing it is one comparison in `ResizeHandle` and two tests |
 | 12 | Saving | Release saves; Escape and `pointercancel` restore the starting width and save nothing; each arrow press and each reset (Enter, double-click) saves at once; hide/show saves | Req 4 and 7. **Assumed** for `pointercancel` (a touch drag taken over by the browser) — it is a drag that never ended, like Escape |
+| 12a | A drag cut short, or another commit during one | The dragged width lives in the store's `live: { panel, px } \| null`, apart from the saved `sidebarWidth`/`rightWidth`; `writeLayout` serialises only the saved fields. A handle that unmounts mid-drag — Ctrl/Cmd+\ hiding the sidebar, a DM's thread closing (live delete, Back), crossing below 768px — cancels as Escape does: `live` is cleared, the width shown is the start width again, nothing saved. Another commit during a drag (the chord, the other panel's arrow) saves the saved fields and leaves the drag running | **Assumed.** Req 4 saves on release only; a release never came. The alternative — saving the dragged width on unmount — is a one-line change in `ResizeHandle`'s unmount effect and two tests |
 | 13 | How the grid takes the widths | Inline style: `gridTemplateColumns: "<n>px minmax(0, 1fr)"` wide-shown, `"minmax(0, 1fr)"` wide-hidden; thread and member panels `style={{ width: n }}` when not covering | Tailwind can't take a runtime value. The narrow classes stay as they are |
-| 14 | The handle's drawing | A transparent 44px-wide (`w-11`) target centred on the panel's existing `border-*-2 border-ink` edge, `cursor-col-resize touch-none`; the focus ring is the global one (lime on the ink aside via `focus-on-ink`, violet on paper) | The 2px ink edge already exists; drawing a second one would double it. During a drag `<html data-resizing>` and one `index.css` rule hold `col-resize` and `user-select: none` over everything, so a button under the pointer can't take the cursor back |
-| 15 | Hide and Show controls | `IconButton` with a new `SidebarIcon`: **Hide sidebar** (`tone="ink"`) at the right end of the sidebar's wordmark row; **Show sidebar** (`tone="paper"`) absolutely at `<main>`'s top-left, with `<main>` given `pl-14` while it shows so it covers nothing | **Assumed** for the inset: the issue places the button, not what it may cover. The Hide button shares the wordmark row's line so `ChatLayout.sidebar.test.tsx:65`'s "first child is the wordmark row" still holds |
+| 14 | The handle's drawing and where its target lies | A transparent 44px-wide (`w-11`) target, `cursor-col-resize touch-none`, starting on the panel's existing 2px ink edge and lying **on the side with no scrollbar**: the sidebar's reaches 42px into `<main>` (`absolute inset-y-0 left-[calc(100%-2px)] z-10` inside the `relative` aside); the right column's reaches 42px into the right column (in `ChannelView`'s `relative` row, `style={{ right: right − 44 }}`, `absolute inset-y-0 z-10`). The focus ring is the global one (lime on ink via `focus-on-ink`, violet on paper) | Centred, the strip would lie over the sidebar `<nav>`'s scrollbar and its `+` buttons (`ChatLayout.tsx:273`, `flex-1 overflow-y-auto`) and over the message list's scrollbar (`MessageList.tsx:439`), which classic scrollbars (Windows, most Linux) draw at a scroller's right edge (`index.css` has no `scrollbar-*` rule). `<main>`'s, the message list's, the replies' and the member panel's scrollbars are all at their *right* edges, so these two sides are clear. **Assumed** cost: a press in the first 42px of `<main>` (its 24px `--gutter` and 18px of content) or of the right column (its padding and the start of each row) starts a drag; one that doesn't move saves nothing (decision 11). The alternative, centred with the scrollers given a 22px right margin, narrows the sidebar's content. The 2px ink edge already exists; drawing a second would double it. During a drag `<html data-resizing>` and one `index.css` rule hold `col-resize` and `user-select: none` over everything |
+| 15 | Hide and Show controls | `IconButton` with a new `SidebarIcon`. **Hide sidebar** (`tone="ink"`): `ChatLayout` wraps `<WorkspaceSwitcher>` in a row `div` (`flex items-start`, the switcher in a `min-w-0 flex-1` box) whose last slot is `{!narrow && !sidebarHidden && <IconButton …/>}`; `WorkspaceSwitcher` is unchanged. The row is always rendered, so it stays the aside's first element child wide (the drawer's Close still comes before it narrow, as now) and `ChatLayout.sidebar.test.tsx:68`'s `aside.firstElementChild` holds the workspace name. The sidebar's `ResizeHandle` is the aside's **last** child, after `UserPanel`, positioned absolutely, so it never becomes the first. **Show sidebar** (`tone="paper"`) absolutely at `<main>`'s top-left (`absolute left-2 top-2 z-10`), with `<main>` given `pl-14` while it shows so it covers nothing. **The dot** is `absolute -top-1 -right-1 size-3 rounded-full border-2 border-ink`, filled `bg-you` (lime) or `bg-surface-sunken` (paper): the 2px ink ring is what makes the paper dot visible on the paper button (`IconButton.tsx:15`) | **Assumed** for the inset and the dot's ring: the issue places the button and names the colours, not what it may cover or how paper shows on paper. Wrapping in `ChatLayout` keeps a component with its own tests out of the change |
 | 16 | Focus on the chord (Req 5) | **assumed:** the buttons always move focus as Req 5 says. Ctrl/Cmd+\ moves it only when it would otherwise be lost — hiding while focus is in the sidebar puts it on Show; otherwise focus stays where it was (a composer keeps it) | Req 5's sentence reads as the buttons'. Taking focus out of the composer every time the chord is pressed would make the chord useless while typing. Changing it is one branch in `ChatLayout` and two tests |
 | 17 | The chord | `isSidebarChord`: `key === "\\"`, Ctrl **or** Meta, no Alt, no Shift, not a repeat; on any platform; `preventDefault`; a window `keydown` listener only while wide | No platform sniffing to get wrong. **Assumed** (the issue's own assumption): Chrome, Firefox and Safari bind neither chord by default — no installed browser here to check; the acceptance-reviewer tries it on the preview. Layouts where `\` needs AltGr are out |
 | 18 | The dot's "unread" | `sidebarDot()`: lime if `useMentionCount` > 0; else paper if any row of `useChannels` (channels and DMs are one list) has `unreadCount > 0` **and is not `readingChannelId`**; else none | The same rule the rows use for their badges (`ChannelList.tsx:67`, `DirectMessageList.tsx:117`), so the dot never claims an unread the sidebar wouldn't show |
@@ -96,10 +98,13 @@ goes down to Vitest. No service changes, so no Python layer.
 | Page keys in the replies and from the thread composer | Vitest | `features/threads/ThreadPanel.keys.test.tsx` |
 | The `data-resizing` CSS rule | Vitest (source) | `designSystem.test.ts` |
 
-**What no test here covers:** the canvas following a hidden or resized sidebar (its `ResizeObserver`
-is stubbed in Vitest — `setup.ts:36`); that the focus ring really draws on the two lists and the
-handles; real pointer capture off the handle; the chords' absence of a browser default. All four are
-the acceptance-reviewer's checks on the preview (issue *Acceptance* 1–8).
+**What no test here covers:** the canvas following a hidden or resized sidebar (`setup.ts:36` mocks
+`CanvasStage`, the only `ResizeObserver` user — `CanvasStage.tsx:41` — so its observer never runs in
+Vitest); that the focus ring really draws on the two lists and the handles; real pointer capture off
+the handle; the chords' absence of a browser default; that both scrollbars beside a handle still drag
+(decision 14 — jsdom draws no scrollbar). The first four are the acceptance-reviewer's checks on the
+preview (issue *Acceptance* 1–8); the scrollbars are Task 10's first real run and the acceptance
+pass.
 
 **Baseline**, from `docs/test-report.md` at `4d5156473f6b`: Unit 2992 passed (frontend Vitest 1299);
 end-to-end 34 passed. Expected counts are "N or more".
@@ -150,7 +155,7 @@ if the build can't, that is a send-back, not a GREEN edit); `App.narrow.test.tsx
 new control); `MessageList.days.test.tsx:82` counts separators in a bare `MessageList`, where no
 handle lives; `tests/bdd/conftest.py` (the journey uses the existing `ada_own_context`, so the shared
 Ada context never carries a hidden sidebar into another scenario); `App.tsx` (every route already
-goes through `ChatLayout`). No sibling branch is in flight (`git branch --no-merged main` is empty);
+goes through `ChatLayout`); `WorkspaceSwitcher.tsx` (`ChatLayout` wraps it, decision 15). No sibling branch is in flight (`git branch --no-merged main` is empty);
 gh-40 touches `MessageText` only.
 
 ## How this plan runs
@@ -202,13 +207,16 @@ export function onListKeyDown(event: React.KeyboardEvent<HTMLElement>): void   /
 export function pageList(event: React.KeyboardEvent, list: HTMLElement | null, pickerOpen: boolean): boolean // composers; true when handled
 
 // stores/layout.ts
-interface LayoutState extends StoredLayout {
+interface LayoutState extends StoredLayout {    // sidebarWidth/rightWidth: the saved widths only
   rightColumn: boolean                        // the open page shows a right column; never stored
-  setWidth(panel: Panel, px: number): void    // memory only, clamped to limits
-  commitWidth(panel: Panel, px: number): void // memory + writeLayout
-  setSidebarHidden(hidden: boolean): void     // memory + writeLayout
+  live: { panel: Panel; px: number } | null   // a drag in progress (decision 12a); never stored
+  setLive(panel: Panel, px: number): void     // memory only, clamped to limits; saved fields untouched
+  clearLive(): void                           // a drag cancelled: the saved width shows again
+  commitWidth(panel: Panel, px: number): void // saved field + writeLayout(saved fields); clears `live` if it is this panel's
+  setSidebarHidden(hidden: boolean): void     // + writeLayout(saved fields); `live` untouched
   setRightColumn(shown: boolean): void
 }
+export function shownWidth(state: LayoutState, panel: Panel): number  // live px for that panel, else the saved one
 export const useLayoutStore  // initial state: { ...readLayout(), rightColumn: false }, read at module load
 
 // features/channels/sidebarDot.ts
@@ -256,8 +264,9 @@ import "./panels"` / `"./keys"` / `"./layout"` / `"./sidebarDot"`. Every test in
 | Test | Proves |
 |---|---|
 | `a tab reads the stored layout when it opens` | seed the literal key, `vi.resetModules()`, `await import('./layout')`: state is the stored values |
-| `setWidth moves the width and writes nothing` | width changes (clamped); `localStorage.getItem('collabhub.layout')` still `null` |
-| `commitWidth writes the whole layout` | stored JSON has the new width and the untouched other two |
+| `setLive shows a dragged width and writes nothing` | `setLive('sidebar', 300)`: `shownWidth(…, 'sidebar')` 300, `sidebarWidth` still 256, storage `null`; `setLive('sidebar', 999)` → 384 (clamped); `clearLive()` → `shownWidth` 256, `live` null |
+| `commitWidth writes the whole layout and ends that panel's drag` | after `setLive('sidebar', 300)`, `commitWidth('sidebar', 300)`: stored `{300, 320, false}`, `live` null |
+| `a commit during a drag saves the saved widths, never the dragged one` | `setLive('sidebar', 300)` then `setSidebarHidden(true)`: stored `{256, 320, true}`, `live` still sidebar 300; then `commitWidth('right', 336)`: stored `{256, 336, true}`, `live` still sidebar 300. Fails a build that writes `shownWidth` or keeps the drag in `sidebarWidth` |
 | `hiding and showing are written, and keep both widths` | `sidebarHidden` true then false in storage; widths unchanged |
 | `a change in another tab moves nothing here` | dispatch a `StorageEvent('storage', { key: 'collabhub.layout', newValue })`: state unchanged; re-import (`resetModules`) does read `newValue` — the event's value is a real layout |
 | `a refused write changes the screen anyway` | `setItem` throws: `commitWidth` and `setSidebarHidden` update state, nothing thrown |
@@ -290,8 +299,9 @@ export interface ResizeHandleProps {
   min: number; max: number      // reach (decision 11); also aria-valuemin/max
   defaultValue: number          // Enter and double-click
   grows: 'right' | 'left'       // sidebar grows rightwards, the right column leftwards
-  onChange: (px: number) => void // live, during a drag; Escape/cancel calls it with the start width
-  onCommit: (px: number) => void // release, an arrow, a reset — the caller saves
+  onChange: (px: number) => void // live, during a drag → the store's setLive
+  onCommit: (px: number) => void // release, an arrow, a reset — only when px !== value (decision 11); the caller saves
+  onCancel: () => void           // Escape, pointercancel, a release where it began, unmount mid-drag → clearLive
   className?: string; style?: CSSProperties; 'data-testid'?: string
 }
 ```
@@ -300,9 +310,11 @@ Renders `<div role="separator" aria-orientation="vertical" aria-label={label} ar
 aria-valuemin={min} aria-valuemax={max} tabIndex={0}>` with `w-11 cursor-col-resize touch-none`. A
 drag: `pointerdown` notes `clientX` and the start width, sets `data-resizing` on
 `document.documentElement`, calls `setPointerCapture?.(pointerId)`; `pointermove` calls
-`onChange(clamp(start ± dx))`; `pointerup` calls `onCommit(last)` and clears `data-resizing`; a window
-`keydown` Escape (capture phase, `preventDefault` + `stopPropagation`) or `pointercancel` calls
-`onChange(start)`, clears it, commits nothing; unmounting mid-drag clears it.
+`onChange(clamp(start ± dx))`; `pointerup` calls `onCommit(last)` if `last !== start`, else
+`onCancel()`, and clears `data-resizing`; a window `keydown` Escape (capture phase, `preventDefault` +
+`stopPropagation`) or `pointercancel` calls `onCancel()`, clears it, commits nothing; unmounting
+mid-drag (an effect cleanup that sees a drag in progress) calls `onCancel()` and clears it
+(decision 12a). An arrow or a reset whose result equals `value` calls nothing.
 
 `test/panels.ts` (imports `stores/layout` and `lib/layout/panels`, so its importers fail to load at red):
 - `openTab(stored?: Partial<StoredLayout> | string)` — writes the key (JSON, or a raw string), then
@@ -318,12 +330,15 @@ doesn't exist at red, and module isolation per file keeps its state from crossin
 |---|---|---|
 | `is a vertical separator in the Tab order, named, with its value and reach` | role, orientation, name, now/min/max, `tabIndex` 0, `w-11`, `cursor-col-resize` | `Failed to resolve import "./ResizeHandle"` (all below too) |
 | `Right and Left move a sidebar edge 16px` · `…a right-column edge the other way` | 256 → `onCommit(272)` / `(240)`; `grows="left"`: Right → 240 | |
-| `an arrow stops at the reach on both ends` | at 384 Right → 384; at 192 Left → 192 | |
-| `Enter and a double-click put the default back` | from 300 → `onCommit(256)` each | |
-| `a drag follows the pointer and saves only on release` | `pointerDown` x=100, `pointerMove` x=140 → `onChange(296)`, `onCommit` not yet; `pointerUp` → `onCommit(296)` once | |
+| `an arrow stops at the reach and saves nothing there` | value 384, max 384: Right → no `onCommit`; Left in the same test → `onCommit(368)`; value 192, min 192: Left → nothing, Right → `onCommit(208)`. Fails a build that commits the clamped value unchanged | |
+| `an arrow at a reach the window set leaves the saved width alone` | value 324, max 324 (a 384 saved, shown narrower): Right → no `onCommit`; Left → `onCommit(308)` | |
+| `Enter and a double-click put the default back` | from 300 → `onCommit(256)` each; at 256, Enter → no `onCommit` | |
+| `a drag follows the pointer and saves only on release` | `pointerDown` x=100, `pointerMove` x=140 → `onChange(296)`, `onCommit` not yet; `pointerUp` → `onCommit(296)` once, `onCancel` never | |
+| `a press that doesn't move saves nothing` | down and up at x=100 → `onCancel` once, no `onCommit`; a move back to the start (x=140 then x=100) then up → the same | |
 | `a drag is held to the reach` | move +500 → `onChange(384)` | |
-| `Escape mid-drag puts the start width back and saves nothing` | after a move, Escape → `onChange(256)`; a later `pointerUp` commits nothing; positive: a second drag then commits | |
-| `a cancelled pointer is an Escape` | `pointerCancel` → `onChange(256)`, no commit | |
+| `Escape mid-drag puts the start width back and saves nothing` | after a move, Escape → `onCancel` once; a later `pointerUp` commits nothing; positive: a second drag then commits | |
+| `a cancelled pointer is an Escape` | `pointerCancel` → `onCancel` once, no commit | |
+| `unmounting mid-drag cancels it; unmounting at rest does not` | down + move, `unmount()` → `onCancel` once, no `onCommit`; a second render with no drag, `unmount()` → `onCancel` not called | |
 | `the page shows resizing only during a drag` | `<html>` has `data-resizing` after down, not after up, not after Escape, not after unmount mid-drag | |
 | `captures the pointer where the browser can` | a `setPointerCapture` spy defined on the element is called with the `pointerId`; without it the drag still commits | |
 | `other keys do nothing` | ArrowUp, Space → no `onCommit` (Right in the same test does) | |
@@ -347,8 +362,8 @@ heading), `aria-valuenow`. Vitest reads no `data-testid` (CLAUDE.md); the ids be
 **Markup Task 7 must match:** `separator` "Resize sidebar" (`data-testid="sidebar-resize"`) inside
 the `<aside>`; `separator` "Resize panel" (`panel-resize`) in `ChannelView`'s row; button "Hide
 sidebar" (`sidebar-hide`) in the `<aside>`; button "Show sidebar…" (`sidebar-show`) inside
-`getByRole('main')`, holding `<span aria-hidden="true" data-dot="mention|unread">` with `bg-you` or
-`bg-surface-sunken` when there is a dot.
+`getByRole('main')`, holding `<span aria-hidden="true" data-dot="mention|unread">` with `border-2
+border-ink` and `bg-you` or `bg-surface-sunken` when there is a dot (decision 15).
 
 `ChatLayout.panels.test.tsx` — expected red for all: `Failed to resolve import "../../test/panels"`
 (its `stores/layout` import). Every test needs the store.
@@ -365,7 +380,8 @@ sidebar" (`sidebar-hide`) in the `<aside>`; button "Show sidebar…" (`sidebar-s
 | `the chord keeps focus where it is, unless the sidebar held it` | focus in a content textbox: chord hides, focus stays; shown again, focus in a sidebar link: chord → focus on Show |
 | `narrow ignores all of it, and wide brings it back` | stored 320 + hidden, `setViewportWidth(600)`: no separator, Hide or Show, ☰ opens the drawer, Ctrl+\ changes nothing; `setViewportWidth(1024)`: hidden again, Show → 320px |
 | `a hidden sidebar's drawer closing into wide hands focus to Show` | hidden, narrow, drawer open with focus inside, cross to wide → Show focused |
-| `the dot: lime for a mention, paper for unread, none for nothing` | stub count 1 → name "Show sidebar, new mentions", `data-dot="mention"`, `bg-you`; count 0 + an unread channel → "…, unread messages", `bg-surface-sunken`; neither → "Show sidebar", no `[data-dot]` |
+| `the chord mid-drag hides the sidebar and saves the width the drag began at` | `pointerDown` on "Resize sidebar", move +40 (grid 296px), Ctrl+\: aside hidden, `storedLayout()` `{256, 320, true}`, `<html>` has no `data-resizing`; Show → 256px. Fails a build that keeps the drag in `sidebarWidth` (stores 296) or leaves `live` set (Show → 296px) |
+| `the dot: lime for a mention, paper for unread, none for nothing` | stub count 1 → name "Show sidebar, new mentions", `data-dot="mention"`, `bg-you`, `border-ink`; count 0 + an unread channel → "…, unread messages", `bg-surface-sunken`, `border-ink`; neither → "Show sidebar", no `[data-dot]` |
 | `a mention arriving while hidden turns the dot lime` | count 0 → name "Show sidebar"; re-stub 1, `latestSocket().serverEmit('mentions_changed')` → name "Show sidebar, new mentions" |
 | `the button reads the sidebar's own queries` | hidden from the start: `requests()` has one `GET /api/v1/channels` and one `GET /api/v1/mentions/count` once both are answered |
 | `hiding, showing and dragging never remount the page` | a child counting its mounts stays at 1 |
@@ -383,9 +399,17 @@ sidebar" (`sidebar-hide`) in the `<aside>`; button "Show sidebar…" (`sidebar-s
 | `a narrow window shrinks the right column first, and a wider one restores it` | `openTab({ sidebarWidth: 384, rightWidth: 640 })`, `setViewportWidth(1000)`: grid 384px, member 296px; 1400 → 640px; `storedLayout()` unchanged |
 | `leaving the channel gives the sidebar its room back` | 800 wide, sidebar 384 stored: in the channel grid 224px; navigate to `/search` → 384px |
 | `a hidden sidebar leaves the right column its full width` | hidden, 1000 wide, right 640 → 640px |
+| `a DM's thread closing mid-drag puts the width back and saves nothing` | DM with `?thread=`: down on "Resize panel", move −40 (thread 360px), navigate to the DM without `?thread=`: no "Resize panel", `storedLayout()` `null`, `<html>` no `data-resizing`; reopen the thread → 320px. Fails a build that saves on unmount or leaves `live` set |
+| `closing a thread over members mid-drag keeps the drag going` | channel with `?thread=`: down, move −40, navigate without `?thread=` → member panel 360px, "Resize panel" still there; `pointerUp` → stored `rightWidth` 360 |
+| `an arrow at a reach the window set keeps the saved width` | `openTab({ sidebarWidth: 384, rightWidth: 640 })`, 900 wide: grid 324px; Right on "Resize sidebar" → still 324px, `storedLayout().sidebarWidth` 384; Left → 308px, stored 308 |
 
-`MessageList.keys.test.tsx` (imports nothing new; `giveLayout` on the list: client 400, height 2000,
-top 1000):
+**Start positions are set after the first load:** a fresh list's first load writes `scrollTop =
+scrollHeight` (`MessageList.tsx:375-384`, `ThreadPanel.tsx:113-114`) and `test/layout.ts` remembers
+writes (`:30-36`, `:72-74`). Client 400, height 2000 throughout; once the rows show, `giveLayout(list,
+{…, scrollTop: 1000 })` (`MessageList.keys`) or `layoutEveryElement` before render and `list.scrollTop =
+1000` after (the other two, and again on a switched-to list). Every number below is from 1000.
+
+`MessageList.keys.test.tsx` (imports nothing new; `giveLayout` on the list once its rows show):
 
 | Test | Proves | Expected red |
 |---|---|---|
@@ -395,22 +419,23 @@ top 1000):
 | `a page key with Shift held does nothing` | Shift+PageDown unchanged; plain → 1350 | the plain half |
 | `Home in an edit box stays in the text` | editing a message, Home → unchanged; focus the list, Home → 0 | the second half |
 
-`ChannelView.keys.test.tsx` (`layoutEveryElement`, since the list mounts in the test):
+`ChannelView.keys.test.tsx` (`layoutEveryElement`, then `scrollTop = 1000` on the list once loaded):
 
 | Test | Proves | Expected red |
 |---|---|---|
-| `PageUp and PageDown in the composer scroll the messages` | PageUp → 1000 − 350; PageDown back; the event `defaultPrevented` | unchanged |
-| `Home and End in the composer stay in the text` | list unchanged, not prevented; then PageUp → scrolls | the second half |
-| `with the picker open its keys win; closed, the list pages` | type `@`, list option shown: PageDown → list unchanged, picker still open; Escape, PageDown → scrolls | the second half |
-| `after switching channel the composer pages the new list` | navigate to another channel; PageUp scrolls the new list | unchanged |
+| `PageUp and PageDown in the composer scroll the messages` | PageUp → 650; PageDown → 1000; the event `defaultPrevented` | stays 1000 |
+| `Home and End in the composer stay in the text` | list stays 1000, not prevented; then PageUp → 650 | the second half |
+| `with the picker open its keys win; closed, the list pages` | type `@`, list option shown: PageDown → list stays 1000, picker still open; Escape, PageDown → 1350 | the second half |
+| `after switching channel the composer pages the new list` | navigate to another channel, set its list to 1000; PageUp → 650 on the new list | stays 1000 |
 
-`ThreadPanel.keys.test.tsx`:
+`ThreadPanel.keys.test.tsx` (`layoutEveryElement`, then `scrollTop = 1000` on the Replies log once
+the replies show):
 
 | Test | Proves | Expected red |
 |---|---|---|
 | `the replies are in the Tab order and the panel is still the fallback` | log "Replies" `tabIndex` 0; the aside keeps `data-focus-fallback`, `tabIndex` -1 | no `tabindex` on the log |
-| `page keys scroll the focused replies` | PageDown, End | unchanged |
-| `PageUp in the thread composer scrolls the replies; Home stays in the text` | PageUp → scrolls, prevented; Home → unchanged | the first half |
+| `page keys scroll the focused replies` | PageDown → 1350, End → 1600 | stays 1000 |
+| `PageUp in the thread composer scrolls the replies; Home stays in the text` | PageUp → 650, prevented; Home → stays 650, not prevented | the first half |
 | `with the picker open in the thread composer its keys win` | as the channel's | the second half |
 
 Leave uncommitted.
@@ -463,10 +488,13 @@ Leave uncommitted.
 
 - [ ] `panels.ts` and `keys.ts` to Task 1's interfaces. `fitPanels` floors, so `sidebar + right +
   320 ≤ window` always holds.
-- [ ] `stores/layout.ts`: initial state `{ ...readLayout(), rightColumn: false }` at module load; no
-  `storage` listener; `commitWidth`/`setSidebarHidden` call `writeLayout` with the whole state.
+- [ ] `stores/layout.ts`: initial state `{ ...readLayout(), rightColumn: false, live: null }` at
+  module load; no `storage` listener; `commitWidth`/`setSidebarHidden` call `writeLayout` with
+  `{ sidebarWidth, rightWidth, sidebarHidden }` picked from the state — never `live`, never
+  `shownWidth` (decision 12a).
 - [ ] `usePanelWidths()`: window width from `useSyncExternalStore` on `resize` reading
-  `window.innerWidth` (what `test/viewport.ts` sets), the store, `fitPanels` and `reach`; returns
+  `window.innerWidth` (what `test/viewport.ts` sets), the store's `shownWidth` for each panel,
+  `fitPanels` and `reach`; returns
   `{ sidebar, right, sidebarReach, rightReach, sidebarHidden, rightColumn }`.
 - [ ] `sidebarDot.ts`. Task 1: all pass.
 - [ ] Leave uncommitted.
@@ -488,11 +516,14 @@ Leave uncommitted.
 ## Task 7: The shell and the right column (GREEN)
 
 - [ ] `ChatLayout`: wide grid takes `style={{ gridTemplateColumns }}` (decision 13); the aside gets
-  `relative`, and `hidden={(narrow && !shown) || (!narrow && sidebarHidden)}`. Inside it, wide only:
-  `ResizeHandle` at its right edge (`absolute inset-y-0 -right-[22px] z-10`; `grows="right"`,
-  `onChange` → `setWidth`, `onCommit` → `commitWidth`), and **Hide sidebar** on the wordmark row
-  (decision 15). In `<main>` (`relative`, `pl-14` while it shows): `{!narrow && sidebarHidden &&
-  <ShowSidebarButton …/>}` as the slot before `{children}`.
+  `relative`, and `hidden={(narrow && !shown) || (!narrow && sidebarHidden)}`. `<WorkspaceSwitcher>`
+  goes inside the always-rendered row `div` with the **Hide sidebar** slot (decision 15). After
+  `<UserPanel>`, as the aside's last child: `{!narrow && !sidebarHidden && <ResizeHandle …/>}`
+  (`absolute inset-y-0 left-[calc(100%-2px)] z-10`, decision 14; `grows="right"`, `onChange` →
+  `setLive('sidebar', px)`, `onCommit` → `commitWidth('sidebar', px)`, `onCancel` → `clearLive`).
+  Conditional on `!sidebarHidden` so the chord mid-drag unmounts it and cancels (decision 12a). In
+  `<main>` (`relative`, `pl-14` while it shows): `{!narrow && sidebarHidden && <ShowSidebarButton
+  …/>}` as the slot before `{children}`.
 - [ ] Focus: Hide → Show and Show → Hide after the commit that renders them (an effect on
   `sidebarHidden`, asked for by the press, as `focusHamburger` does); the chord asks only when focus
   is inside the aside (decision 16); the narrow→wide layout effect moves focus to Show when hidden
@@ -503,7 +534,10 @@ Leave uncommitted.
 - [ ] `ChannelView`: before the early returns, `hasRight = !narrow && channel !== undefined &&
   (threadId !== null || !isDm(channel))`, reported by `useEffect(() => { setRightColumn(hasRight);
   return () => setRightColumn(false) }, [hasRight])`. A `{hasRight && <ResizeHandle label="Resize
-  panel" grows="left" …/>}` slot in the row, absolutely at `right: right − 22px`. `ThreadPanel` and
+  panel" grows="left" …/>}` slot in the row (the row gets `relative`), `absolute inset-y-0 z-10` with
+  `style={{ right: right − 44 }}` so its target starts on the column's `border-l-2` and lies over the
+  column (decision 14); `onChange`/`onCommit`/`onCancel` → `setLive('right', …)`/`commitWidth('right',
+  …)`/`clearLive`. The slot stays mounted while a thread swaps for members. `ThreadPanel` and
   `MemberPanel` take `width?: number`, applied as `style.width` only when not covering; their
   `w-80`/`w-64` classes go.
 - [ ] Task 3's `*.panels` tests and `ChatLayout.sidebar.test.tsx` pass. Leave uncommitted.
@@ -530,7 +564,9 @@ Leave uncommitted.
   the two edges, limits and fit, what saves when, hiding and its focus, the dot, the key and its
   shape, the chord, page keys and decisions 20–22. Threads (`:442`): "20rem wide" → "20rem by
   default, resizable (§3)". §4 (`:153-154`): the correction above.
-- [ ] Doc 08: `ResizeHandle` and the Show sidebar dot in *Components*; `SidebarIcon` in the icon list;
+- [ ] Doc 08: `ResizeHandle` (44px target on the panel's 2px ink edge, lying on the side with no
+  scrollbar — decision 14) and the Show sidebar dot (a 2px ink ring, lime or paper fill — decision
+  15) in *Components*; `SidebarIcon` in the icon list;
   the `data-resizing` rule under *What a test can and cannot see*.
 - [ ] Vocabulary: a §42 *Resizable panels — four phrases, one journey (issue gh-41)*, as §41 is laid out.
 - [ ] Sweep: `grep -rn "w-80\|16rem_1fr\|tabIndex={-1}\|20rem wide\|localStorage" src/frontend/src docs/design`
@@ -546,7 +582,10 @@ Leave uncommitted.
 - [ ] **First real run** on the Compose stack at 1280 wide: drag both edges; arrow and Enter on each;
   open a thread over members and back; hide with Ctrl+\ and with the button; reload; at 1000px with
   both panels wide; at 600px and back; PageDown in a 40-reply thread and PageUp from both composers;
-  a design page with the sidebar hidden (the canvas follows). Expect this to find something the tests
+  a design page with the sidebar hidden (the canvas follows); where scrollbars are drawn
+  (classic scrollbars, a channel list long enough to scroll), drag the sidebar `<nav>`'s and the
+  message list's scrollbars and click the Channels `+` — none starts a resize (decision 14); the
+  unread dot visible on the paper Show button. Expect this to find something the tests
   didn't; fix it with a test and record it below.
 - [ ] Fill in *Found while building*. Leave the worktree dirty and report.
 
@@ -581,3 +620,15 @@ found, each with the test that now pins it down. Empty until then.*
 - **Names:** `collabhub.layout`, `useLayoutStore`, `ResizeHandle`, `sidebar-resize`/`panel-resize`/
   `sidebar-hide`/`sidebar-show` the same in Tasks 2–4 and 7.
 - **Known ripple:** `setup.ts` is a test helper, so its one line is RED work (Task 2).
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. Fixed — the drag lives in the store's never-serialised `live` field (decision 12a); unmount mid-drag calls `onCancel`. Tests: store `a commit during a drag…`, handle `unmounting mid-drag…`, shell `the chord mid-drag…`, ChannelView `a DM's thread closing mid-drag…`, `closing a thread over members mid-drag…`.
+2. Fixed — decision 14 puts each target on the side with no scrollbar (sidebar's into `<main>`, the right column's into the column), the cost recorded as assumed; Task 10 and *What no test covers* check the scrollbars.
+3. Fixed — every `*.keys` test sets `scrollTop = 1000` after the first load (reason and `test/layout.ts` lines in Task 3); numbers reworked from it.
+4. Fixed — decision 15: `ChatLayout` wraps the unchanged `WorkspaceSwitcher` in an always-rendered row with the Hide slot; the handle is the aside's last child.
+5. Fixed — the dot has a 2px ink ring on both fills (decision 15, Task 3 markup and dot test, Task 9).
+6. Fixed — commit only on change (decision 11, assumed); handle tests at the reach, a still press, and ChannelView `an arrow at a reach the window set…`.
+7. Fixed — `setup.ts:36` cited as the `CanvasStage` mock; `CanvasStage.tsx:41` is the observer.
