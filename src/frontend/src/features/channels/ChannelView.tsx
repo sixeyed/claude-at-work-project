@@ -9,9 +9,12 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { ResizeHandle } from '../../components/ResizeHandle'
 import { getChannel } from '../../lib/api/messaging'
+import { RIGHT } from '../../lib/layout/panels'
+import { usePanelWidths } from '../../lib/layout/usePanelWidths'
 import { useNarrow } from '../../lib/layout/useNarrow'
 import { MentionChannelContext } from '../mentions/MentionContext'
 import { ThreadPanel } from '../threads/ThreadPanel'
@@ -24,6 +27,7 @@ import { channelLabel, channelTitle, isDm } from './directMessages'
 import { channelKeys } from './useChannels'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
 import { useChatStore } from '../../stores/chat'
+import { useLayoutStore } from '../../stores/layout'
 
 interface Props {
   accessToken: string
@@ -70,6 +74,17 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
     }
   })
 
+  // The right column's width is one saved value for the thread and the members alike (D57).
+  // `ChannelView` tells the store whether a right column shows, so the sidebar's fit knows;
+  // leaving the channel clears it. Layout effect, so the first paint already has it.
+  const widths = usePanelWidths()
+  const setRightColumn = useLayoutStore((state) => state.setRightColumn)
+  const setLive = useLayoutStore((state) => state.setLive)
+  const clearLive = useLayoutStore((state) => state.clearLive)
+  const commitWidth = useLayoutStore((state) => state.commitWidth)
+  // The message list's scroller, which the composer pages with PageUp and PageDown.
+  const listScroller = useRef<HTMLDivElement | null>(null)
+
   // Opening a channel refetches the list: the sidebar's counts are the
   // server's, and the user has just changed what they are looking at.
   useEffect(() => {
@@ -89,6 +104,13 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
     queryFn: () => getChannel(accessToken, channelId as string),
     enabled: Boolean(channelId),
   })
+
+  // A DM has no member list, so its right column is only ever a thread.
+  const hasRight = !narrow && channel !== undefined && (threadId !== null || !isDm(channel))
+  useLayoutEffect(() => {
+    setRightColumn(hasRight)
+    return () => setRightColumn(false)
+  }, [hasRight, setRightColumn])
 
   if (isPending) {
     return (
@@ -153,6 +175,7 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
             lastReadId={channel.lastReadId ?? null}
             channelFetching={isFetching}
             onOpenThread={openThread}
+            scrollerRef={listScroller}
           />
           {/* Enabled for any channel this view can render: visibility is the
               write test as well as the read one, so someone who can see a
@@ -168,6 +191,7 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
             channelId={channel.id}
             channelTitle={channelTitle(channel, directory.nameFor)}
             userId={userId}
+            pageScroller={listScroller}
           />
         </div>
 
@@ -187,6 +211,7 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
             // **Close thread** go through `closeThread` untouched.
             onClose={narrow ? backToChannel : closeThread}
             fullScreen={narrow}
+            width={widths.right}
           />
         ) : (
           canListMembers &&
@@ -196,8 +221,29 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
               workspaceId={workspaceId}
               channel={channel}
               onBack={narrow ? backToChannel : undefined}
+              width={widths.right}
             />
           )
+        )}
+
+        {/* One slot for the thread and the members, so a thread swapping for the members never
+            remounts the handle or ends a drag in progress. Its 44px target starts on the column's
+            2px edge and lies over the column, away from the message list's scrollbar (D57). */}
+        {hasRight && (
+          <ResizeHandle
+            label="Resize panel"
+            data-testid="panel-resize"
+            value={widths.right}
+            min={widths.rightReach.min}
+            max={widths.rightReach.max}
+            defaultValue={RIGHT.default}
+            grows="left"
+            onChange={(px) => setLive('right', px)}
+            onCommit={(px) => commitWidth('right', px)}
+            onCancel={clearLive}
+            className="absolute inset-y-0 z-10"
+            style={{ right: widths.right - 44 }}
+          />
         )}
       </div>
     </section>
