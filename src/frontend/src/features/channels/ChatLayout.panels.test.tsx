@@ -248,6 +248,19 @@ describe('ChatLayout — Ctrl+\\ and Cmd+\\', () => {
     await waitFor(() => expect(show()).toHaveFocus())
   })
 
+  it('showing with focus on Show moves it to Hide, not to the page body', async () => {
+    openTab()
+    const { aside, user } = await renderShell()
+    await user.click(hide())
+    await waitFor(() => expect(show()).toHaveFocus())
+
+    chord(show())
+
+    expect(isHidden(aside)).toBe(false)
+    await waitFor(() => expect(hide()).toHaveFocus())
+    expect(document.body).not.toHaveFocus()
+  })
+
   it('mid-drag hides the sidebar and saves the width the drag began at', async () => {
     openTab()
     const { aside } = await renderShell()

@@ -90,5 +90,9 @@ the stored layout never reaches another feature.
 - **Store.** `commitWidth`/`setSidebarHidden` always write all three saved fields; `live` is never written; `setRightColumn` writes nothing.
 - **The page keys** need `MessageList` to expose `role="region" aria-label="Messages"`, `tabIndex 0`, still `data-focus-fallback`; the Replies `log` `tabIndex 0`; the composers take the list through the plan's props (`scrollerRef`, `pageScroller`).
 
+## Review responses (round 3, to `code-reviewer-sendback-3.md`)
+1. **Fixed — added** `ChatLayout.panels.test.tsx` · `showing with focus on Show moves it to Hide, not to the page body`: Hide, wait for Show to hold focus, chord on Show, expect shown and Hide focused. Run against the built code, the other 20 tests in the file pass and this one fails: `expect(element).toHaveFocus()` — Expected `<button aria-label="Hide sidebar">`, Received `<body>`. It fails a build whose chord-show doesn't move focus off the unmounting Show button.
+2. **Sent back to the plan-writer** (`reviews/test-writer-sendback-3.md`): it needs decision 10/15 settled. `ChannelView.panels.test.tsx` · `a hidden sidebar leaves the right column its full width` is left as it is until then; under (a) it changes to 624px and gains an 800px case (424px, `aria-valuemax` 424).
+
 ## Not run, and why
 The seven load-failing files, and the whole BDD journey. They can't run at red. Open risks the reviewer's sketch will show: (1) `ChannelView.panels` and `ChatLayout.panels` depend on the shell's real queries all settling — I wait for the headings and the 25 ms settles, not on fixed counts; (2) `refuseStorage` spies on `Storage.prototype`, which `sessionStorage` shares — nothing in these shells reads it; (3) the Escape-mid-drag test dispatches on `document.body`; a build listening on `window` in the capture phase is reached either way.
