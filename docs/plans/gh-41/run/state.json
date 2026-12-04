@@ -1,8 +1,8 @@
 {
-  "stage": "plan-writer",
+  "stage": "plan-reviewer",
   "status": "running",
-  "step": 11,
-  "review": "docs/plans/gh-41/reviews/test-writer-sendback-3.md",
+  "step": 12,
+  "review": "",
   "rounds": {
     "plan": 3,
     "test": 3,

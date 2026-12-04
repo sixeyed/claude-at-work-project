@@ -47,14 +47,14 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 7 | Where layout state lives | A Zustand store `useLayoutStore` (`stores/layout.ts`) with hand-written load/save, **not** zustand's `persist` middleware | The issue leaves it to the plan. `persist` writes on every `set`, and Req 4 saves only on release — a live drag would write on every move. A hook-only state would need a provider to share the width between `ChatLayout` and `ChannelView` |
 | 8 | Units | Pixels everywhere in code and storage: sidebar 192–384 (256), right 256–640 (320), main 320, step 16 | 1rem = 16px: `index.css` sets no root `font-size` (checked). Keys and drags are pixel events; rem only in the docs |
 | 9 | Storage shape | key `collabhub.layout`, JSON `{"sidebarWidth":n,"rightWidth":n,"sidebarHidden":b}`; each field validated alone (bad → default, out of range → clamped); the whole object written on each commit | Per-field so one corrupt value doesn't lose the others. **Assumed:** two tabs each committing write whole objects, last write wins — the issue rules out sync. Changing to per-field writes later is one function |
-| 10 | Fitting the window (Req 2) | **assumed:** the right column gives way first, down to 256; then the sidebar, down to 192. A hidden sidebar or absent right column takes no room | The issue says only that both shrink toward their minimums. Right-first keeps the navigation steady and makes a drag follow the pointer (row 11). The alternative, shrinking both in proportion, is one function (`fitPanels`) and its tests |
+| 10 | Fitting the window (Req 2) | **assumed:** the right column gives way first, down to 256; then the sidebar, down to 192. An absent right column takes no room; a hidden sidebar's grid column takes none, **but its Show inset does**: while hidden, `usePanelWidths` fits and reaches against `windowWidth − 56` (`SHOW_INSET`, the `pl-14` decision 15 gives `<main>`). `fitPanels` and `reach` are unchanged — the hook passes the smaller window | The issue says only that both shrink toward their minimums. Right-first keeps the navigation steady and makes a drag follow the pointer (row 11). The alternative, shrinking both in proportion, is one function (`fitPanels`) and its tests. The inset follows from Req 2 ("never narrower than 20rem") and decision 15 (round 3, the code-reviewer's finding): not counted, a hidden sidebar left a 264px pane at 800 wide. The alternative — dropping the inset so Show overlays `<main>` — reverses decision 15's recorded cost (it covers the header's start) |
 | 11 | How far a drag or key may go | **assumed:** to the Req 2 limits *and* to what fits now: sidebar ≤ `window − 320 − (256 if a right column shows)`, right ≤ `window − 320 − shown sidebar width`. What is saved is what is shown — **and only when it differs from what was shown**: an arrow at the reach, Enter at the default, or a release where the drag began saves nothing | Otherwise a drag in a tight window saves a width nobody saw and the panel stops following the pointer. `aria-valuemax` is this reach. **Assumed:** without the "only when it differs" rule, Right at a window-made reach (saved 384, shown 324) would save 324 although nothing moved, against *Where the rules meet* ("the saved values don't change"). Changing it is one comparison in `ResizeHandle` and two tests |
 | 12 | Saving | Release saves; Escape and `pointercancel` restore the starting width and save nothing; each arrow press and each reset (Enter, double-click) saves at once; hide/show saves | Req 4 and 7. **Assumed** for `pointercancel` (a touch drag taken over by the browser) — it is a drag that never ended, like Escape |
 | 12a | A drag cut short, or another commit during one | The dragged width lives in the store's `live: { panel, px } \| null`, apart from the saved `sidebarWidth`/`rightWidth`; `writeLayout` serialises only the saved fields. A handle that unmounts mid-drag — Ctrl/Cmd+\ hiding the sidebar, a DM's thread closing (live delete, Back), crossing below 768px — cancels as Escape does: `live` is cleared, the width shown is the start width again, nothing saved. Another commit during a drag (the chord, the other panel's arrow) saves the saved fields and leaves the drag running | **Assumed.** Req 4 saves on release only; a release never came. The alternative — saving the dragged width on unmount — is a one-line change in `ResizeHandle`'s unmount effect and two tests |
 | 13 | How the grid takes the widths | Inline style: `gridTemplateColumns: "<n>px minmax(0, 1fr)"` wide-shown, `"minmax(0, 1fr)"` wide-hidden; thread and member panels `style={{ width: n }}` when not covering | Tailwind can't take a runtime value. The narrow classes stay as they are |
 | 14 | The handle's drawing and where its target lies | A transparent 44px-wide (`w-11`) target, `cursor-col-resize touch-none`, starting on the panel's existing 2px ink edge and lying **on the side with no scrollbar**: the sidebar's reaches 42px into `<main>` (`absolute inset-y-0 left-[calc(100%-2px)] z-10` inside the `relative` aside); the right column's reaches 42px into the right column (in `ChannelView`'s `relative` row, `style={{ right: right − 44 }}`, `absolute inset-y-0 z-10`). The focus ring is the global one (lime on ink via `focus-on-ink`, violet on paper) | Centred, the strip would lie over the sidebar `<nav>`'s scrollbar and its `+` buttons (`ChatLayout.tsx:273`, `flex-1 overflow-y-auto`) and over the message list's scrollbar (`MessageList.tsx:439`), which classic scrollbars (Windows, most Linux) draw at a scroller's right edge (`index.css` has no `scrollbar-*` rule). `<main>`'s, the message list's, the replies' and the member panel's scrollbars are all at their *right* edges, so these two sides are clear. **Assumed** cost: a press in the first 42px of `<main>` (its 24px `--gutter` and 18px of content) or of the right column (its padding and the start of each row) starts a drag; one that doesn't move saves nothing (decision 11). The alternative, centred with the scrollers given a 22px right margin, narrows the sidebar's content. The 2px ink edge already exists; drawing a second would double it. During a drag `<html data-resizing>` and one `index.css` rule hold `col-resize` and `user-select: none` over everything |
 | 15 | Hide and Show controls | `IconButton` with a new `SidebarIcon`. **Hide sidebar** (`tone="ink"`): `ChatLayout` wraps `<WorkspaceSwitcher>` in a row `div` (`flex items-start`, the switcher in a `min-w-0 flex-1` box) whose last slot is `{!narrow && !sidebarHidden && <IconButton …/>}`; `WorkspaceSwitcher` is unchanged. The row is always rendered, so it stays the aside's first element child wide (the drawer's Close still comes before it narrow, as now) and `ChatLayout.sidebar.test.tsx:68`'s `aside.firstElementChild` holds the workspace name. The sidebar's `ResizeHandle` is the aside's **last** child, after `UserPanel`, positioned absolutely, so it never becomes the first. **Show sidebar** (`tone="paper"`) absolutely at `<main>`'s top-left (`absolute left-2 top-2 z-10`), with `<main>` given `pl-14` while it shows so it covers nothing. **The dot** is `absolute -top-1 -right-1 size-3 rounded-full border-2 border-ink`, filled `bg-you` (lime) or `bg-surface-sunken` (paper): the 2px ink ring is what makes the paper dot visible on the paper button (`IconButton.tsx:15`) | **Assumed** for the inset and the dot's ring: the issue places the button and names the colours, not what it may cover or how paper shows on paper. Wrapping in `ChatLayout` keeps a component with its own tests out of the change |
-| 16 | Focus on the chord (Req 5) | **assumed:** the buttons always move focus as Req 5 says. Ctrl/Cmd+\ moves it only when it would otherwise be lost — hiding while focus is in the sidebar puts it on Show; otherwise focus stays where it was (a composer keeps it) | Req 5's sentence reads as the buttons'. Taking focus out of the composer every time the chord is pressed would make the chord useless while typing. Changing it is one branch in `ChatLayout` and two tests |
+| 16 | Focus on the chord (Req 5) | **assumed:** the buttons always move focus as Req 5 says. Ctrl/Cmd+\ moves it only when it would otherwise be lost — hiding while focus is in the sidebar puts it on Show; showing while focus is on Show (it unmounts) puts it on Hide; otherwise focus stays where it was (a composer keeps it) | Req 5's sentence reads as the buttons'. Taking focus out of the composer every time the chord is pressed would make the chord useless while typing. Changing it is one branch in `ChatLayout` and two tests |
 | 17 | The chord | `isSidebarChord`: `key === "\\"`, Ctrl **or** Meta, no Alt, no Shift, not a repeat; on any platform; `preventDefault`; a window `keydown` listener only while wide | No platform sniffing to get wrong. **Assumed** (the issue's own assumption): Chrome, Firefox and Safari bind neither chord by default — no installed browser here to check; the acceptance-reviewer tries it on the preview. Layouts where `\` needs AltGr are out |
 | 18 | The dot's "unread" | `sidebarDot()`: lime if `useMentionCount` > 0; else paper if any row of `useChannels` (channels and DMs are one list) has `unreadCount > 0` **and is not `readingChannelId`**; else none | The same rule the rows use for their badges (`ChannelList.tsx:67`, `DirectMessageList.tsx:117`), so the dot never claims an unread the sidebar wouldn't show |
 | 19 | Which pages have a right column | Only `ChannelView`'s thread/member column. `ChannelView` reports it to the store (`setRightColumn`) so the sidebar's fit knows | The design editor's layers panel is the editor's own. Leaving a channel clears the flag |
@@ -168,6 +168,12 @@ gh-40 touches `MessageText` only.
 | Finish | 9–10 | code-writer | the record, then verification (the journey's first run) |
 
 One RED phase: nothing here is typed from a generated contract.
+
+**Round 3 (after the code-reviewer's send-back):** RED — the test-writer changes and adds the two
+`ChannelView.panels` rows marked *round 3* (the chord-from-Show row in `ChatLayout.panels` is already
+written) → test-reviewer gate → GREEN — the code-writer makes Task 5's `usePanelWidths` inset change,
+Task 7's chord focus branch and Task 9's two doc lines, then reruns Task 10's `lint unit` and `e2e`
+(the shell every journey drives changed).
 
 ---
 
@@ -378,6 +384,7 @@ border-ink` and `bg-you` or `bg-surface-sunken` when there is a dot (decision 15
 | `a stored hidden sidebar opens hidden` | `openTab({ sidebarHidden: true })` → Show shown, aside hidden |
 | `Ctrl+\ and Cmd+\ toggle it; a plain backslash types` | Ctrl+\ hides, Meta+\ shows; `\` typed in a content textbox leaves it shown and the text has `\`; Ctrl+Shift+\ does nothing |
 | `the chord keeps focus where it is, unless the sidebar held it` | focus in a content textbox: chord hides, focus stays; shown again, focus in a sidebar link: chord → focus on Show |
+| `showing with focus on Show moves it to Hide, not to the page body` (round 3) | click Hide, Show focused; chord from Show → aside shown, Hide focused. Red against the round-1 build: focus on `<body>` |
 | `narrow ignores all of it, and wide brings it back` | stored 320 + hidden, `setViewportWidth(600)`: no separator, Hide or Show, ☰ opens the drawer, Ctrl+\ changes nothing; `setViewportWidth(1024)`: hidden again, Show → 320px |
 | `a hidden sidebar's drawer closing into wide hands focus to Show` | hidden, narrow, drawer open with focus inside, cross to wide → Show focused |
 | `the chord mid-drag hides the sidebar and saves the width the drag began at` | `pointerDown` on "Resize sidebar", move +40 (grid 296px), Ctrl+\: aside hidden, `storedLayout()` `{256, 320, true}`, `<html>` has no `data-resizing`; Show → 256px. Fails a build that keeps the drag in `sidebarWidth` (stores 296) or leaves `live` set (Show → 296px) |
@@ -398,7 +405,8 @@ border-ink` and `bg-you` or `bg-surface-sunken` when there is a dot (decision 15
 | `narrow: no handle, a full-screen thread, and the width back on return` | 336 stored, thread open, `setViewportWidth(600)`: no "Resize panel", thread has no inline width; back to 1024: 336px and the thread still open |
 | `a narrow window shrinks the right column first, and a wider one restores it` | `openTab({ sidebarWidth: 384, rightWidth: 640 })`, `setViewportWidth(1000)`: grid 384px, member 296px; 1400 → 640px; `storedLayout()` unchanged |
 | `leaving the channel gives the sidebar its room back` | 800 wide, sidebar 384 stored: in the channel grid 224px; navigate to `/search` → 384px |
-| `a hidden sidebar leaves the right column its full width` | hidden, 1000 wide, right 640 → 640px |
+| `a hidden sidebar leaves the right column all but the Show inset` (round 3, was `…its full width`, 640px) | hidden, 1000 wide, right 640 → 624px (`1000 − 56 − 320`). Red against the round-1 build: `640px` |
+| `a hidden sidebar still keeps the pane at 20rem` (round 3) | `openTab({ sidebarHidden: true, rightWidth: 640 })`, 800 wide, a channel with members → member panel 424px, "Resize panel" `aria-valuemax` 424; positive in the same test: 1100 wide → 640px. Red against the round-1 build: 480px and 480. Fails a build that ignores the inset, or subtracts it while shown |
 | `a DM's thread closing mid-drag puts the width back and saves nothing` | DM with `?thread=`: down on "Resize panel", move −40 (thread 360px), navigate to the DM without `?thread=`: no "Resize panel", `storedLayout()` `null`, `<html>` no `data-resizing`; reopen the thread → 320px. Fails a build that saves on unmount or leaves `live` set |
 | `closing a thread over members mid-drag keeps the drag going` | channel with `?thread=`: down, move −40, navigate without `?thread=` → member panel 360px, "Resize panel" still there; `pointerUp` → stored `rightWidth` 360 |
 | `an arrow at a reach the window set keeps the saved width` | `openTab({ sidebarWidth: 384, rightWidth: 640 })`, 900 wide: grid 324px; Right on "Resize sidebar" → still 324px, `storedLayout().sidebarWidth` 384; Left → 308px, stored 308 |
@@ -494,7 +502,8 @@ Leave uncommitted.
   `shownWidth` (decision 12a).
 - [ ] `usePanelWidths()`: window width from `useSyncExternalStore` on `resize` reading
   `window.innerWidth` (what `test/viewport.ts` sets), the store's `shownWidth` for each panel,
-  `fitPanels` and `reach`; returns
+  `fitPanels` and `reach`, both given `windowWidth − (sidebarHidden ? 56 : 0)` (decision 10; a
+  `SHOW_INSET = 56` constant beside the hook, commented as `<main>`'s `pl-14`); returns
   `{ sidebar, right, sidebarReach, rightReach, sidebarHidden, rightColumn }`.
 - [ ] `sidebarDot.ts`. Task 1: all pass.
 - [ ] Leave uncommitted.
@@ -526,7 +535,7 @@ Leave uncommitted.
   …/>}` as the slot before `{children}`.
 - [ ] Focus: Hide → Show and Show → Hide after the commit that renders them (an effect on
   `sidebarHidden`, asked for by the press, as `focusHamburger` does); the chord asks only when focus
-  is inside the aside (decision 16); the narrow→wide layout effect moves focus to Show when hidden
+  is inside the aside, or showing with focus on Show (decision 16); the narrow→wide layout effect moves focus to Show when hidden
   and focus was in the aside.
 - [ ] Chord: a window `keydown` listener while `!narrow`, `isSidebarChord` → `preventDefault`, toggle.
 - [ ] `ShowSidebarButton`: `useMentionCount` and `useChannels` (same keys as the sidebar), the store's
@@ -562,7 +571,8 @@ Leave uncommitted.
   only; after D55.
 - [ ] Doc 06 §3: a subsection *Wide layout: resizable, hideable panels — added 2026-12 (D57)* —
   the two edges, limits and fit, what saves when, hiding and its focus, the dot, the key and its
-  shape, the chord, page keys and decisions 20–22. Threads (`:442`): "20rem wide" → "20rem by
+  shape, the chord, page keys and decisions 20–22; *Fit* and D57 say a hidden sidebar's Show inset
+  counts as taken room, and *Hiding* that the chord from Show puts focus on Hide. Threads (`:442`): "20rem wide" → "20rem by
   default, resizable (§3)". §4 (`:153-154`): the correction above.
 - [ ] Doc 08: `ResizeHandle` (44px target on the panel's 2px ink edge, lying on the side with no
   scrollbar — decision 14) and the Show sidebar dot (a 2px ink ring, lime or paper fill — decision
@@ -646,3 +656,12 @@ Round 1 (`reviews/plan-reviewer-1.md`):
 5. Fixed — the dot has a 2px ink ring on both fills (decision 15, Task 3 markup and dot test, Task 9).
 6. Fixed — commit only on change (decision 11, assumed); handle tests at the reach, a still press, and ChannelView `an arrow at a reach the window set…`.
 7. Fixed — `setup.ts:36` cited as the `CanvasStage` mock; `CanvasStage.tsx:41` is the observer.
+
+Round 3 (`reviews/test-writer-sendback-3.md`, passing on `reviews/code-reviewer-sendback-3.md` finding 2):
+
+1. Fixed — option (a): decision 10 now counts the hidden sidebar's 56px Show inset; `usePanelWidths` gives
+   `fitPanels` and `reach` `windowWidth − 56` while hidden (Task 5), which keeps decision 15. Tests: the
+   `ChannelView.panels` row becomes `…all but the Show inset` (624px at 1000), and `a hidden sidebar still
+   keeps the pane at 20rem` adds 424px / `aria-valuemax` 424 at 800 with a 1100-wide positive. `panels.test.ts`
+   is unchanged. Task 9 records it in doc 06 *Fit* and D57. Code-reviewer finding 1 (the chord from Show)
+   is in decision 16, Task 3's table and Task 7, matching the test the test-writer has already added.
