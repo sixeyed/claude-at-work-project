@@ -50,8 +50,8 @@ export function shareText(name: string, documentId: string, origin?: string): st
  * stored message.
  *
  * `emitSend` says "Not connected" only for no socket at all; a socket that exists but is down
- * buffers the emit and posts it on reconnect, after the five-second error has invited a retry —
- * so one design would be shared twice. Checked here first, nothing is emitted (decision 20).
+ * buffers the emit and waits out the ack timeout before failing. Checked here first, Share says
+ * "not connected" at once while disconnected (decision 20).
  */
 export function shareSend(
   socket: Socket | null,

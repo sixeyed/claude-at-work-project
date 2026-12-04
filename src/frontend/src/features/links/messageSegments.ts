@@ -120,9 +120,17 @@ export function segmentBody(body: string): BodySegment[] {
   return out
 }
 
-/** This app's own link is a router path; any other origin is an address for the browser. */
+/**
+ * This app's own link is a router path; any other origin is an address for the browser.
+ *
+ * A path that still starts `//` once parsed (`https://app//evil.example`, or `/\` which `URL`
+ * normalises) is not a router path: react-router reads a `to` starting `//` as another host. It
+ * stays an external link, whose absolute `href` keeps it on this origin.
+ */
 export function linkTarget(url: string, origin: string = window.location.origin): LinkTarget {
   const parsed = new URL(url)
-  if (parsed.origin !== origin) return { kind: 'external', href: url }
+  if (parsed.origin !== origin || parsed.pathname.startsWith('//')) {
+    return { kind: 'external', href: url }
+  }
   return { kind: 'internal', to: `${parsed.pathname}${parsed.search}${parsed.hash}` }
 }

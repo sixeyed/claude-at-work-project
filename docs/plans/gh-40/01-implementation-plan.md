@@ -511,6 +511,13 @@ Code-writer, round 1. No bug was found by the journey: `sharing.feature` passed 
   guard read the same ref.
 - **Two always-mounted `role="status"` spans** in `DesignShareActions` (share and copy), empty until
   a notice shows, so the live region exists before its text does. The tests find a status by its text.
+- **Round 2 (code-reviewer finding 1, critical):** `linkTarget` treated `https://<origin>//evil.example/x`
+  as internal, and react-router renders a `to` starting `//` as another host's `href` with no `target`.
+  A same-origin URL whose parsed path starts `//` is now `external` (absolute `href`, new tab, `rel`).
+  Pinned by `messageSegments.test.ts` and `MessageText.test.tsx`. Also corrected: the `shareSend` comment
+  and doc 06 gave a double post as decision 20's reason — socket.io drops a timed-out buffered emit; the
+  reason is that Share says "not connected" at once. D56 says "this origin", not `https`; doc 06 and D56
+  note that a person removed from a public channel can still share to it.
 - Pre-existing, unrelated: `testkit/tests/unit/test_cloudflare_script.py` fails 4 tests with the
   tree's date (2026-12-04; fixed 2026-12-03 timestamps in the sweep's fixtures) — untouched by this work.
 

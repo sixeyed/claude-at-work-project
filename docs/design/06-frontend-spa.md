@@ -241,7 +241,8 @@ offline/reconnecting UI.
   punctuation. Triple-backtick blocks and single-backtick pairs on one line keep their URLs as text;
   a `<@id>` token is a chip everywhere. A URL whose origin is `window.location.origin` is a router
   `<Link>` to its path (a plain click navigates in place; a ctrl-, cmd- or middle-click is the
-  browser's); any other is `target="_blank" rel="noopener noreferrer"`. Search and Mentions rows are
+  browser's); any other is `target="_blank" rel="noopener noreferrer"` — including this origin's URL whose
+  path starts `//` (react-router would read that as another host). Search and Mentions rows are
   no longer anchors, because a URL inside them is one: the meta line is the message's `<Link>` and a
   plain click elsewhere on the row follows it (`opensRow`); a URL click in a Mentions row posts no
   "seen".
@@ -597,7 +598,9 @@ channel list the sidebar already loads, narrowed to the caller's memberships (`m
 `GET /channels` also returns public channels the caller never joined) — channels in server order, then DMs
 by name — with a substring filter and a text box seeded `<name> <absolute link>` when it opens. Ctrl+Enter
 or Cmd+Enter sends, as a top-level message over the live socket (`emitSend`); a socket that is not
-connected refuses at once rather than buffer, so a retry cannot post twice. A failure keeps the dialog,
+connected refuses at once, so Share says "not connected" while the socket is down rather than waiting
+out the acknowledgement timeout. A person removed from a *public* channel can still share to it: the
+server does not refuse that send. A failure keeps the dialog,
 text and choice; success closes it and says "Shared to <where>", linking to the message, for five seconds.
 
 **As built (gh-16).** `features/canvas/`:
