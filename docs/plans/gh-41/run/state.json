@@ -1,7 +1,7 @@
 {
-  "stage": "test-writer",
+  "stage": "test-reviewer",
   "status": "running",
-  "step": 13,
+  "step": 14,
   "review": "",
   "rounds": {
     "plan": 3,
@@ -21,8 +21,7 @@
     "code": 0
   },
   "open_sendbacks": {
-    "code-reviewer": "docs/plans/gh-41/reviews/code-reviewer-sendback-3.md",
-    "test-writer": "docs/plans/gh-41/reviews/test-writer-sendback-3.md"
+    "code-reviewer": "docs/plans/gh-41/reviews/code-reviewer-sendback-3.md"
   },
   "pending": {
     "test": "",

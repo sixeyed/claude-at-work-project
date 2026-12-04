@@ -172,12 +172,30 @@ describe('ChannelView — the right column’s width', () => {
     expect(panelHandle()).toBeInTheDocument()
   })
 
-  it('a hidden sidebar leaves the right column its full width', async () => {
+  it('a hidden sidebar leaves the right column all but the Show inset', async () => {
     openTab({ sidebarHidden: true, rightWidth: 640 })
     setViewportWidth(1000)
     await renderChannel(inGeneral())
 
     await screen.findByRole('heading', { name: 'Members' })
+
+    // 1000 − 56 (`<main>`'s pl-14 while Show shows) − 320 (the pane's floor).
+    expect(members().style.width).toBe('624px')
+  })
+
+  it('a hidden sidebar still keeps the pane at 20rem', async () => {
+    openTab({ sidebarHidden: true, rightWidth: 640 })
+    setViewportWidth(800)
+    await renderChannel(inGeneral())
+    await screen.findByRole('heading', { name: 'Members' })
+
+    // 800 − 56 − 320: the inset is taken room, so the pane is never under 320.
+    expect(members().style.width).toBe('424px')
+    expect(panelHandle()).toHaveAttribute('aria-valuemax', '424')
+
+    // The positive half: with room to spare the saved width shows whole, so the
+    // inset is not subtracted from a width that fits anyway.
+    setViewportWidth(1100)
 
     expect(members().style.width).toBe('640px')
   })
