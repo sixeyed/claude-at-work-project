@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `92baed4445ce-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `de45fc0934c3-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `92baed4445ce-dirty` |
-| Unit | ❌ failed | 1733 | 4 | 0 | `92baed4445ce-dirty` |
+| Lint | ✅ passed | | | | `de45fc0934c3-dirty` |
+| Unit | ❌ failed | 1732 | 5 | 0 | `de45fc0934c3-dirty` |
 | Integration | ⚪ not run | | | | |
-| End-to-end | ✅ passed | 35 | 0 | 0 | `92baed4445ce-dirty` |
+| End-to-end | ✅ passed | 35 | 0 | 0 | `de45fc0934c3-dirty` |
 
 ## Failures
 
@@ -38,6 +38,13 @@ assert '/accounts/acct1/cfd_tunnel/a' in []
 ```text
 AssertionError: one bad timestamp must not stop the sweep
 assert '/accounts/acct1/cfd_tunnel/a' in []
+```
+
+### Unit · testkit · `src.services.testkit.tests.unit.test_preview_script::test_a_tunnel_that_prints_no_url_is_replaced_and_the_other_kept`
+
+```text
+AssertionError: assert 'starting another' in ''
+ +  where '' = CompletedProcess(args=['/bin/bash', '-c', 'set -u; . scripts/lib/common.sh; [ ! -f scripts/lib/preview.sh ] || . scrip.../tmp/pytest-of-runner/pytest-3/test_a_tunnel_that_prints_no_u0/state/preview-t 1'], returncode=0, stdout='', stderr='').stderr
 ```
 
 ## Journeys
@@ -227,7 +234,7 @@ assert '/accounts/acct1/cfd_tunnel/a' in []
 | messaging | ✅ 230 passed | — |
 | other | ✅ 971 passed | — |
 | shared | ✅ 107 passed | — |
-| testkit | ❌ 4 of 183 failed | — |
+| testkit | ❌ 5 of 183 failed | — |
 | worker | ✅ 19 passed | — |
 
 ## Coverage

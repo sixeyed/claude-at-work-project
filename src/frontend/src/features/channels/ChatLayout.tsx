@@ -143,7 +143,8 @@ export function ChatLayout({ current, children }: Props) {
   }, [sidebarHidden])
 
   // Ctrl/Cmd+\ toggles the sidebar, wide only (decisions 16, 17, 24). Focus moves only when it
-  // would otherwise be lost: hiding with focus in the sidebar puts it on Show.
+  // would otherwise be lost: hiding with focus in the sidebar puts it on Show, and showing with
+  // focus on Show (which unmounts) puts it on Hide.
   useEffect(() => {
     if (narrow) return
     function onChord(event: globalThis.KeyboardEvent) {
@@ -152,6 +153,8 @@ export function ChatLayout({ current, children }: Props) {
       const hide = !useLayoutStore.getState().sidebarHidden
       if (hide && sidebar.current?.contains(document.activeElement)) {
         focusAfterToggle.current = 'show'
+      } else if (!hide && showButton.current?.contains(document.activeElement)) {
+        focusAfterToggle.current = 'hide'
       }
       useLayoutStore.getState().setSidebarHidden(hide)
     }

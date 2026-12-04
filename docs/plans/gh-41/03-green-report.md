@@ -47,6 +47,12 @@ Also in the plan's *Found while building*.
 - plan-reviewer-2: unmount-cancel effect runs only on unmount — done and tested by two tests; Show button in view in a scrolling main — `fixed` (departure 3).
 - test-reviewer-2 *Left for later*: handle placement and the focus flag — departures 1 and 2; unmount-cancel — as above; Alt/`repeat` pinned in `keys.test` only — built in `isSidebarChord`; BDD drag unrun until now — ran green.
 
+## Review responses (round 2)
+1. Fixed — `onChord` sets `focusAfterToggle = 'hide'` when showing with focus on Show (`ChatLayout.tsx`); doc 06 *Hiding* names both cases. Test: `ChatLayout.panels` chord-from-Show.
+2. Fixed — `usePanelWidths` fits against `innerWidth − 56` while hidden (`SHOW_INSET`, commented); doc 06 *Fit* and D57 say so. Tests: the two round-3 `ChannelView.panels` rows.
+
+Rerun after the fixes: whole Vitest **1401 passed**, typecheck, lint clean; `scripts/test.sh lint unit`: lint passed, Python unit 1732 passed, **5 failed** (cloudflare/preview script tests, untouched by this branch — one more than before, `test_preview_script.py`, same date/environment class); `scripts/test.sh e2e`: passed. Conventions check: no findings.
+
 ## Left for the human
 - A first real run by hand (nothing in jsdom draws a scrollbar or a ring): at 1280 drag both edges, hide with the button and Ctrl+\, reload; at 1000 and at 600 and back; where scrollbars are drawn, drag the sidebar `<nav>`'s and the message list's scrollbars and click Channels `+` — none should start a resize (decision 14); a press in the first 42px of `<main>` or the right column starts a drag (recorded cost); the Show button's paper dot on the paper button; the canvas following a hidden sidebar on `/d`; that Chrome, Firefox and Safari bind neither chord.
 - The four `test_cloudflare_script.py` failures.

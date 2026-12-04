@@ -18,9 +18,14 @@ function subscribe(onChange: () => void): () => void {
 
 const getSnapshot = () => window.innerWidth
 
+// `<main>`'s `pl-14` while the sidebar is hidden: room kept for the Show button, so the fit
+// cannot count it as available (the pane must stay at 20rem).
+const SHOW_INSET = 56
+
 export function usePanelWidths() {
-  const windowWidth = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const innerWidth = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const state = useLayoutStore()
+  const windowWidth = innerWidth - (state.sidebarHidden ? SHOW_INSET : 0)
   const fit: Fit = {
     sidebarWidth: shownWidth(state, 'sidebar'),
     rightWidth: shownWidth(state, 'right'),

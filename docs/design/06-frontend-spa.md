@@ -143,7 +143,8 @@ return to wide. State is `stores/layout.ts` (client state, D24); the rules are p
   own. Code works in pixels (1rem = 16px). `ChatLayout` gives the grid its sidebar width inline, and
   `ChannelView` gives the thread and member panels one inline width.
 - **Fit.** When both do not fit beside `<main>`, the right column gives way first, down to 16rem, then
-  the sidebar down to 12rem (`fitPanels`). That changes only what shows, never what is saved. A drag or a
+  the sidebar down to 12rem (`fitPanels`). While the sidebar is hidden the 3.5rem Show inset on
+  `<main>` counts as taken room, so the pane still keeps 20rem. That changes only what shows, never what is saved. A drag or a
   key goes only as far as fits now (`reach`, also `aria-valuemax`); what is saved is what was shown, and
   only when it changed — an arrow at the reach, Enter at the default and a release where the drag began
   save nothing.
@@ -160,7 +161,8 @@ return to wide. State is `stores/layout.ts` (client state, D24); the rules are p
 - **Hiding.** **Hide sidebar** sits in the sidebar's first row; **Show sidebar** is fixed at the page's
   top-left (so a scrolling page keeps it) and `<main>` takes left padding while it shows. Ctrl or Cmd +
   `\` toggles from anywhere, wide only. The buttons move focus to each other; the chord moves it only
-  when it would be lost (hiding with focus in the sidebar puts it on Show). The sidebar is `hidden`, not
+  when it would be lost (hiding with focus in the sidebar puts it on Show; showing with focus on Show
+  puts it on Hide). The sidebar is `hidden`, not
   removed, so its queries keep running; Show reads the same two, `useMentionCount` and `useChannels`
   (lime dot for a new mention, paper for unread outside the channel being read, none otherwise) and its
   name says which.
