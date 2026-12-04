@@ -170,4 +170,20 @@ describe('linkTarget', () => {
   ])('%s is external, kept as written', (_, url) => {
     expect(linkTarget(url, origin)).toEqual({ kind: 'external', href: url })
   })
+
+  // A path that starts `//` (or `/\`, which `new URL` reads the same) would be taken by the
+  // router for another host; such a URL is opened as an external link, as written.
+  it.each([
+    ['a doubled slash', 'https://collabhub.example//evil.example/x'],
+    ['a slash and a backslash', 'https://collabhub.example/\\evil.example/x'],
+  ])('this origin with %s path is external, kept as written', (_, url) => {
+    expect(linkTarget(url, origin)).toEqual({ kind: 'external', href: url })
+  })
+
+  it('this origin with an ordinary path is still internal (the positive for the two above)', () => {
+    expect(linkTarget('https://collabhub.example/d/a', origin)).toEqual({
+      kind: 'internal',
+      to: '/d/a',
+    })
+  })
 })

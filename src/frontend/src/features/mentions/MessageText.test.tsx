@@ -155,6 +155,22 @@ describe('links', () => {
     expect(location().pathname).toBe(`/d/${DESIGN}`)
   })
 
+  it.each(['//evil.example/x', '/\\evil.example/x'])(
+    "this origin's URL whose path is %s opens in a new tab and never leaves the app in place",
+    (path) => {
+      const url = `${window.location.origin}${path}`
+      renderWithProviders(<MessageText body={`see ${url}`} />)
+
+      const link = screen.getByRole('link', { name: url })
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      // Resolved as the browser would, the href stays on this origin: not `//evil.example/x`.
+      expect(new URL(link.getAttribute('href') ?? '', window.location.href).origin).toBe(
+        window.location.origin,
+      )
+    },
+  )
+
   it.each([{ ctrlKey: true }, { metaKey: true }, { button: 1 }])(
     'a ctrl-, cmd- or middle-click is left to the browser: %o',
     (init) => {
