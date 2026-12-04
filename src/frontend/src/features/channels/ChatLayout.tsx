@@ -22,15 +22,20 @@ import {
 } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import { CloseIcon, MenuIcon } from '../../components/icons'
+import { CloseIcon, MenuIcon, SidebarIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
+import { ResizeHandle } from '../../components/ResizeHandle'
 import { Wordmark } from '../../components/Wordmark'
 import type { Session } from '../../lib/auth/session'
+import { isSidebarChord } from '../../lib/layout/keys'
+import { SIDEBAR } from '../../lib/layout/panels'
+import { usePanelWidths } from '../../lib/layout/usePanelWidths'
 import { useNarrow } from '../../lib/layout/useNarrow'
 import { SocketProvider } from '../../lib/realtime/SocketProvider'
 import { useChannelSocket } from '../../lib/realtime/useChannelSocket'
 import { useAttachmentStore } from '../../stores/attachments'
 import { useChatStore } from '../../stores/chat'
+import { useLayoutStore } from '../../stores/layout'
 import { ClockContext } from '../settings/clock'
 import { usePreferences } from '../settings/usePreferences'
 import { cancelAll } from '../attachments/uploads'
@@ -39,6 +44,7 @@ import { ChannelList } from './ChannelList'
 import { CreateChannelDialog } from './CreateChannelDialog'
 import { DirectMessageList } from './DirectMessageList'
 import { SidebarNav } from './SidebarNav'
+import { ShowSidebarButton } from './ShowSidebarButton'
 import { SECTION_HEADING } from './sidebarRow'
 import { UserPanel } from './UserPanel'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
@@ -116,16 +122,66 @@ export function ChatLayout({ current, children }: Props) {
     if (pathname === '/' && narrowRef.current) setDrawerOpen(true)
   }, [pathname])
 
+  // Wide only (gh-41, D57): the sidebar's width and whether it is hidden. Narrow reads none of
+  // it — the stored values are kept and come back on return to wide.
+  const widths = usePanelWidths()
+  const { sidebarHidden } = widths
+  const setLive = useLayoutStore((state) => state.setLive)
+  const clearLive = useLayoutStore((state) => state.clearLive)
+  const commitWidth = useLayoutStore((state) => state.commitWidth)
+  const setSidebarHidden = useLayoutStore((state) => state.setSidebarHidden)
+  const hideButton = useRef<HTMLButtonElement>(null)
+  const showButton = useRef<HTMLButtonElement>(null)
+
+  // Hide and Show swap places, so focus follows the press — after the commit that renders the
+  // other button, as `focusHamburger` does. The chord asks only when focus was in the sidebar.
+  const focusAfterToggle = useRef<'show' | 'hide' | null>(null)
+  useEffect(() => {
+    if (focusAfterToggle.current === 'show' && sidebarHidden) showButton.current?.focus()
+    if (focusAfterToggle.current === 'hide' && !sidebarHidden) hideButton.current?.focus()
+    focusAfterToggle.current = null
+  }, [sidebarHidden])
+
+  // Ctrl/Cmd+\ toggles the sidebar, wide only (decisions 16, 17, 24). Focus moves only when it
+  // would otherwise be lost: hiding with focus in the sidebar puts it on Show.
+  useEffect(() => {
+    if (narrow) return
+    function onChord(event: globalThis.KeyboardEvent) {
+      if (!isSidebarChord(event)) return
+      event.preventDefault()
+      const hide = !useLayoutStore.getState().sidebarHidden
+      if (hide && sidebar.current?.contains(document.activeElement)) {
+        focusAfterToggle.current = 'show'
+      }
+      useLayoutStore.getState().setSidebarHidden(hide)
+    }
+    window.addEventListener('keydown', onChord)
+    return () => window.removeEventListener('keydown', onChord)
+  }, [narrow])
+
   // Crossing to narrow with focus in the sidebar, which has just become a closed
-  // drawer: put it on ☰ rather than let it drop to the body. Layout effect, so it
+  // drawer: put it on ☰ rather than let it drop to the body. Crossing to wide with the
+  // sidebar hidden and the drawer holding focus: put it on Show. Layout effect, so it
   // reads focus before the browser's own fixup of a hidden element.
+  //
+  // The wide crossing cannot read focus itself: the drawer's Close button is gone in that very
+  // commit, so focus has already dropped to the body. The aside's focus and blur events keep a
+  // flag instead — set on focus inside it, cleared when focus moves to something outside it
+  // (a removed element sends no `relatedTarget`, so its blur leaves the flag set).
   const wasNarrow = useRef(narrow)
+  const drawerHeldFocus = useRef(false)
   useLayoutEffect(() => {
     if (narrow && !wasNarrow.current && sidebar.current?.contains(document.activeElement)) {
       hamburger.current?.focus()
+    } else if (!narrow && wasNarrow.current && sidebarHidden && drawerHeldFocus.current) {
+      showButton.current?.focus()
     }
     wasNarrow.current = narrow
-  }, [narrow])
+    // A change of `sidebarHidden` alone is not a crossing: `wasNarrow` makes it a no-op.
+  }, [narrow, sidebarHidden])
+  useLayoutEffect(() => {
+    if (!shown) drawerHeldFocus.current = false
+  }, [shown])
 
   function onDrawerKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (!shown) return
@@ -201,10 +257,20 @@ export function ChatLayout({ current, children }: Props) {
       <ClockContext.Provider value={preferences.data?.clock}>
       <MentionDirectoryContext.Provider value={mentionDirectory}>
       <div
+        // Wide: the sidebar's width is a runtime value, so it is inline — Tailwind cannot take one.
+        style={
+          narrow
+            ? undefined
+            : {
+                gridTemplateColumns: sidebarHidden
+                  ? 'minmax(0, 1fr)'
+                  : `${widths.sidebar}px minmax(0, 1fr)`,
+              }
+        }
         className={
           narrow
             ? 'grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]'
-            : 'grid h-full grid-cols-[16rem_1fr]'
+            : 'grid h-full'
         }
       >
         {narrow && (
@@ -243,17 +309,26 @@ export function ChatLayout({ current, children }: Props) {
           // Closed is `hidden`, not a class: it takes the drawer's controls out of the
           // tab order and the accessibility tree, and preflight's `[hidden]` is
           // `!important`, so the `flex` below cannot undo it.
-          hidden={narrow && !shown}
+          hidden={narrow ? !shown : sidebarHidden}
           role={shown ? 'dialog' : undefined}
           aria-modal={shown ? true : undefined}
           aria-label={shown ? 'Sidebar' : undefined}
           onKeyDown={onDrawerKeyDown}
+          onFocus={() => {
+            drawerHeldFocus.current = true
+          }}
+          onBlur={(event) => {
+            const to = event.relatedTarget
+            if (to instanceof Node && !event.currentTarget.contains(to)) {
+              drawerHeldFocus.current = false
+            }
+          }}
           className={
             // `focus-on-ink`: the rings drawn on the ink are lime (gh-34 decision 12); paper
             // islands inside — the workspace menu, the DM picker, the dialog — restore violet.
             narrow
               ? 'fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r-2 border-ink bg-ink text-surface-sunken focus-on-ink'
-              : 'flex flex-col border-r-2 border-ink bg-ink text-surface-sunken focus-on-ink'
+              : 'relative flex flex-col border-r-2 border-ink bg-ink text-surface-sunken focus-on-ink'
           }
         >
           {shown && (
@@ -268,7 +343,27 @@ export function ChatLayout({ current, children }: Props) {
               <CloseIcon />
             </IconButton>
           )}
-          <WorkspaceSwitcher current={current} onNavigate={closeDrawer} />
+          {/* Always rendered, so the switcher stays the aside's first element child wide. */}
+          <div className="flex items-start">
+            <div className="min-w-0 flex-1">
+              <WorkspaceSwitcher current={current} onNavigate={closeDrawer} />
+            </div>
+            {!narrow && !sidebarHidden && (
+              <IconButton
+                ref={hideButton}
+                tone="ink"
+                label="Hide sidebar"
+                data-testid="sidebar-hide"
+                className="m-2"
+                onClick={() => {
+                  focusAfterToggle.current = 'show'
+                  setSidebarHidden(true)
+                }}
+              >
+                <SidebarIcon />
+              </IconButton>
+            )}
+          </div>
 
           <nav className="flex-1 overflow-y-auto">
             <SidebarNav
@@ -304,6 +399,26 @@ export function ChatLayout({ current, children }: Props) {
             />
           </nav>
 
+          {/* Absolute, and after the nav so the user panel stays the aside's last child. Gone
+              while hidden, so the chord mid-drag unmounts it, which cancels the drag (12a). */}
+          {!narrow && !sidebarHidden && (
+            <ResizeHandle
+              label="Resize sidebar"
+              data-testid="sidebar-resize"
+              value={widths.sidebar}
+              min={widths.sidebarReach.min}
+              max={widths.sidebarReach.max}
+              defaultValue={SIDEBAR.default}
+              grows="right"
+              onChange={(px) => setLive('sidebar', px)}
+              onCommit={(px) => commitWidth('sidebar', px)}
+              onCancel={clearLive}
+              // The 44px target starts on the sidebar's 2px edge and lies over `<main>`, away
+              // from the nav's scrollbar (decision 14).
+              className="absolute inset-y-0 left-[calc(100%-2px)] z-10"
+            />
+          )}
+
           <UserPanel current={current} onNavigate={closeDrawer} />
         </aside>
 
@@ -312,9 +427,20 @@ export function ChatLayout({ current, children }: Props) {
           className={
             narrow
               ? 'min-h-0 overflow-y-auto bg-surface-sunken'
-              : 'h-full overflow-y-auto bg-surface-sunken'
+              : `relative h-full overflow-y-auto bg-surface-sunken${sidebarHidden ? ' pl-14' : ''}`
           }
         >
+          {!narrow && sidebarHidden && (
+            <ShowSidebarButton
+              accessToken={current.accessToken}
+              workspaceId={current.activeWorkspaceId}
+              buttonRef={showButton}
+              onShow={() => {
+                focusAfterToggle.current = 'hide'
+                setSidebarHidden(false)
+              }}
+            />
+          )}
           {children}
         </main>
       </div>

@@ -86,6 +86,10 @@
   --gutter: 1rem;
 }
 
+/* A drag in progress (ResizeHandle): the cursor holds and no text is selected, over everything —
+   a button under the pointer would otherwise take its own cursor back. */
+:root[data-resizing] * { cursor: col-resize !important; user-select: none !important; }
+
 /* The one focus ring: components never set an outline utility of their own, so a
    focusable thing added later gets it too. Its colour is `--focus-ring`. */
 @layer base {

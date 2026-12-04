@@ -591,8 +591,22 @@ Leave uncommitted.
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Code-writer, round 1:
+
+- **The sidebar's `ResizeHandle` is between `<nav>` and `<UserPanel>`, not last** (plan decision 15 said
+  last). `ChatLayout.sidebar.test.tsx:105` asserts the user panel is the aside's `lastElementChild` and
+  is deliberately unchanged; it failed with the handle after it. Test: that file.
+- **The narrow→wide focus move reads a flag, not `contains(activeElement)`.** The drawer's Close button
+  is removed in the very commit that crosses, so focus is on `<body>` by the layout effect. The aside's
+  `onFocus`/`onBlur` keep `drawerHeldFocus` (a blur to an outside element clears it; a removal sends no
+  `relatedTarget`). Test: `ChatLayout.panels` `a hidden sidebar's drawer closing into wide hands focus to Show`.
+- **Show sidebar is `fixed top-2 left-2`, not `absolute` in `<main>`**, so a page that scrolls inside
+  `<main>` (`/search`, `/d`) keeps it in view (plan-reviewer-2's note). No test: jsdom has no layout.
+- **`setRightColumn` runs in a layout effect**, so the first paint of a channel already has the fit.
+- **`MemberPanel` loses its `w-64`, gets `style.width`**; no other class changed.
+- No real first run by hand was possible (no browser session here); the journey ran green on the Compose stack.
+  Pre-existing, unrelated: `testkit/tests/unit/test_cloudflare_script.py` (4 tests) fails on this date
+  with and without this branch.
 
 ## Not in this issue
 

@@ -66,7 +66,9 @@ All are in `src/frontend/src/components/`; each passes `...rest` (and `ref`) to 
 | `Dialog` | the one modal: a portal into `<body>` over a backdrop, a card named by its title with a Close button. Focus goes in on opening (`initialFocus`, else the first control) and back on closing, Tab wraps, and Escape closes it and goes no further, so a drawer behind it stays open. Not `<dialog>.showModal()`, which jsdom lacks |
 | `ProblemBanner` | the error look, with a warning icon |
 | `Wordmark` | the lime "C" tile, `aria-hidden` |
-| `icons.tsx` | `MenuIcon`, `MoreIcon`, `PaperclipIcon`, `PlusIcon`, `CloseIcon`, `WarningIcon`, `MentionIcon`, `SearchIcon`, `DesignsIcon`, `SettingsIcon`, `ChevronDownIcon`, `CheckIcon` |
+| `ResizeHandle` | a focusable vertical separator (D57): a transparent 44px target starting on a panel's existing 2px ink edge and lying on the side with no scrollbar, `cursor-col-resize touch-none`; the ring is the global one. Controlled: `onChange` live, `onCommit` on release, an arrow or a reset, `onCancel` otherwise |
+| Show sidebar dot | on the **Show sidebar** `IconButton`: a 12px circle with a 2px ink ring, lime (`bg-you`) for a new mention, paper (`bg-surface-sunken`) for unread — the ring is what shows the paper dot on the paper button |
+| `icons.tsx` | `MenuIcon`, `SidebarIcon`, `MoreIcon`, `PaperclipIcon`, `PlusIcon`, `CloseIcon`, `WarningIcon`, `MentionIcon`, `SearchIcon`, `DesignsIcon`, `SettingsIcon`, `ChevronDownIcon`, `CheckIcon` |
 
 Screens use them; none builds its own button, pill, avatar, field or popover. A destructive action is
 `Button variant="danger"`: Pop has no danger button, so this is its error look applied to an action.
@@ -125,7 +127,8 @@ Vitest blanks every CSS import and jsdom has no layout, so a component test sees
 **class** (`bg-you`, `shadow-pop`, `min-h-11`) and behaviour by role and label. `designSystem.test.ts`
 reads `index.css` and every `.tsx` as text and holds the rules no component test can: no default palette
 colour, no 1px border, no soft shadow, no breakpoint variant, no suppressed focus ring, no glyph icon, no
-stray hex. How anything *looks* — computed fonts, shadows, the ring, 44px measured, no sideways scroll at
+stray hex, and the `:root[data-resizing] *` rule that holds `col-resize` and no text selection over
+everything during a panel drag (D57). How anything *looks* — computed fonts, shadows, the ring, 44px measured, no sideways scroll at
 360px — is checked in a browser, on the preview.
 
 ## Recorded exceptions

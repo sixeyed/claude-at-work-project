@@ -1,21 +1,44 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `4d5156473f6b`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `92baed4445ce-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `4d5156473f6b` |
-| Unit | ✅ passed | 2992 | 0 | 0 | `4d5156473f6b` |
+| Lint | ✅ passed | | | | `92baed4445ce-dirty` |
+| Unit | ❌ failed | 1733 | 4 | 0 | `92baed4445ce-dirty` |
 | Integration | ⚪ not run | | | | |
-| End-to-end | ✅ passed | 34 | 0 | 0 | ⚠️ `50b60bafe051-dirty` |
-
-> ⚠️ End-to-end was recorded at another revision.
+| End-to-end | ✅ passed | 35 | 0 | 0 | `92baed4445ce-dirty` |
 
 ## Failures
 
-None.
+### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_deletes_only_old_idle_preview_tunnels`
+
+```text
+AssertionError: assert '/accounts/acct1/cfd_tunnel/a' in []
+```
+
+### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_keeps_a_tunnel_whose_age_it_cannot_read[2026-12-03T10:00:00+00:00]`
+
+```text
+AssertionError: one bad timestamp must not stop the sweep
+assert '/accounts/acct1/cfd_tunnel/a' in []
+```
+
+### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_keeps_a_tunnel_whose_age_it_cannot_read[None]`
+
+```text
+AssertionError: one bad timestamp must not stop the sweep
+assert '/accounts/acct1/cfd_tunnel/a' in []
+```
+
+### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_keeps_a_tunnel_whose_age_it_cannot_read[yesterday]`
+
+```text
+AssertionError: one bad timestamp must not stop the sweep
+assert '/accounts/acct1/cfd_tunnel/a' in []
+```
 
 ## Journeys
 
@@ -151,6 +174,14 @@ None.
 | Ada's delete propagates to Grace live | ✅ passed |
 | The stream recovers after the connection drops | ✅ passed |
 
+### Resizable, hideable panels
+
+1 of 1 passed.
+
+| Scenario | Result |
+|---|---|
+| Ada's wider sidebar stays hidden across a reload and comes back at its width | ✅ passed |
+
 ### Search
 
 2 of 2 passed.
@@ -194,11 +225,10 @@ None.
 | auth | ✅ 116 passed | — |
 | canvas | ✅ 72 passed | — |
 | messaging | ✅ 230 passed | — |
-| other | ✅ 964 passed | — |
+| other | ✅ 971 passed | — |
 | shared | ✅ 107 passed | — |
-| testkit | ✅ 146 passed | — |
+| testkit | ❌ 4 of 183 failed | — |
 | worker | ✅ 19 passed | — |
-| frontend | ✅ 1299 passed | — |
 
 ## Coverage
 
@@ -213,4 +243,3 @@ Unit tests only.
 | messaging | `█████░░░░░` 57% | `███░░░░░░░` 36% |
 | shared | `█████████░` 90% | `███████░░░` 76% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 95% | `████████░░` 88% |

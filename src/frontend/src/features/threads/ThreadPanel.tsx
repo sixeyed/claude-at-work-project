@@ -20,6 +20,10 @@
  * bottom when it is yours, or when the reader was already at the live end —
  * decided before the render that adds it. The root sits above the scroller, not
  * in it, so it stays in view.
+ *
+ * **The replies take focus and page keys** (gh-41, D57): the log is in the Tab order, and PageUp,
+ * PageDown, Home and End scroll it from the log or a button in it; the composer pages it with
+ * PageUp and PageDown. The panel's width is the right column's, given by `ChannelView`.
  */
 
 import { useCallback, useLayoutEffect, useRef } from 'react'
@@ -27,6 +31,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import type { Message } from '../../lib/api/messaging'
+import { onListKeyDown } from '../../lib/layout/keys'
 import { MessageItem } from '../channels/MessageItem'
 import { LOAD_THRESHOLD, STICK_THRESHOLD } from '../channels/MessageList'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
@@ -50,6 +55,8 @@ interface Props {
    * reply draft survive; only the class and the close control's name change.
    */
   fullScreen?: boolean
+  /** The column's width, px, while it sits beside the channel (wide); unused when covering. */
+  width?: number
 }
 
 /** Nothing loaded yet — one array, so the layout effect is not re-run each render. */
@@ -69,6 +76,7 @@ export function ThreadPanel({
   myRole,
   onClose,
   fullScreen = false,
+  width,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const heightBeforePrepend = useRef<number | null>(null)
@@ -179,10 +187,11 @@ export function ThreadPanel({
       // Where focus goes when the row holding it goes away (a live delete).
       data-focus-fallback
       tabIndex={-1}
+      style={fullScreen || width === undefined ? undefined : { width }}
       className={
         fullScreen
           ? 'absolute inset-0 z-10 flex w-full flex-col bg-surface'
-          : 'flex w-80 shrink-0 flex-col border-l-2 border-ink'
+          : 'flex shrink-0 flex-col border-l-2 border-ink'
       }
     >
       <header className="flex items-center justify-between gap-2 border-b-2 border-ink px-4 py-3">
@@ -211,8 +220,10 @@ export function ThreadPanel({
           <div
             ref={scroller}
             onScroll={onScroll}
+            onKeyDown={onListKeyDown}
             role="log"
             aria-label="Replies"
+            tabIndex={0}
             className="min-h-0 flex-1 overflow-y-auto"
           >
             {thread.isFetchingNextPage && (
@@ -227,6 +238,7 @@ export function ThreadPanel({
             channelId={channelId}
             rootId={rootId}
             userId={userId}
+            pageScroller={scroller}
           />
         </>
       )}
