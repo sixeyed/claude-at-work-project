@@ -55,6 +55,8 @@ afterEach(() => {
   resetStage()
   resetPageAttention()
   useChatStore.setState(initialChat, true)
+  // The layout memory (gh-41) is the page's, not the store's: a test's saved widths never reach the next.
+  window.localStorage.clear()
 })
 
 afterAll(() => {

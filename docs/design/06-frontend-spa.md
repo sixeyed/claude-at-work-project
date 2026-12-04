@@ -131,6 +131,47 @@ Responsive web only: no manifest, no service worker (D20 stays open).
   `100dvh`, so the composer stays above an on-screen keyboard. Only a device proves that, and
   a real rotation.
 
+### Wide layout: resizable, hideable panels — added 2026-12 (register D57)
+
+768px and over only; below it nothing here applies, the stored values are kept and come back on
+return to wide. State is `stores/layout.ts` (client state, D24); the rules are pure, in
+`lib/layout/panels.ts`.
+
+- **Two edges.** The sidebar is 12–24rem (default 16rem), the right column 16–40rem (default 20rem),
+  `<main>` never under 20rem. The right column is the thread or the members, **one shared width**, and
+  exists only in a channel (a DM only while a thread is open); the design editor's layers panel is its
+  own. Code works in pixels (1rem = 16px). `ChatLayout` gives the grid its sidebar width inline, and
+  `ChannelView` gives the thread and member panels one inline width.
+- **Fit.** When both do not fit beside `<main>`, the right column gives way first, down to 16rem, then
+  the sidebar down to 12rem (`fitPanels`). While the sidebar is hidden the 3.5rem Show inset on
+  `<main>` counts as taken room, so the pane still keeps 20rem. That changes only what shows, never what is saved. A drag or a
+  key goes only as far as fits now (`reach`, also `aria-valuemax`); what is saved is what was shown, and
+  only when it changed — an arrow at the reach, Enter at the default and a release where the drag began
+  save nothing.
+- **The handle** (`ResizeHandle`) is a focusable `role="separator"`: Left and Right move 16px (the right
+  column's edge the other way), Enter or a double-click puts the default back, a drag follows the
+  pointer and saves on release. Escape, `pointercancel` and unmounting mid-drag put the start width back
+  and save nothing. A drag lives in the store's `live` field, never written, so no other commit can save
+  a width nobody released. During a drag `<html data-resizing>` holds the `col-resize` cursor and stops
+  text selection everywhere.
+- **Memory.** `localStorage["collabhub.layout"]` = `{sidebarWidth, rightWidth, sidebarHidden}`, per
+  browser, read once when the module loads and written on each commit; each field is validated alone;
+  every storage touch is in `try/catch`. No sync between tabs. Storage refused: the defaults, and the
+  controls still work.
+- **Hiding.** **Hide sidebar** sits in the sidebar's first row; **Show sidebar** is fixed at the page's
+  top-left (so a scrolling page keeps it) and `<main>` takes left padding while it shows. Ctrl or Cmd +
+  `\` toggles from anywhere, wide only. The buttons move focus to each other; the chord moves it only
+  when it would be lost (hiding with focus in the sidebar puts it on Show; showing with focus on Show
+  puts it on Hide). The sidebar is `hidden`, not
+  removed, so its queries keep running; Show reads the same two, `useMentionCount` and `useChannels`
+  (lime dot for a new mention, paper for unread outside the channel being read, none otherwise) and its
+  name says which.
+- **Page keys.** The message list (`role="region"`, "Messages") and the replies (`role="log"`) are in the
+  Tab order. PageUp and PageDown move seven-eighths of the height, Home and End the ends, from the list
+  or a button in it — never from a text field, a menu or a dialog, never with a modifier. From a
+  composer PageUp and PageDown scroll the list above it, Home and End stay in the text, and while the
+  `@` picker is open it keeps every key.
+
 ---
 
 ## 4. Auth Flow (OIDC + PKCE)
@@ -151,7 +192,8 @@ Responsive web only: no manifest, no service worker (D20 stays open).
      drops the cookie on a cross-origin call and every renewal fails as though the session
      had expired.
    - Nothing in the SPA may keep a refresh token anywhere. There is no "token store" to
-     write; a signed-in page holds nothing in `localStorage` or `sessionStorage` at all.
+     write; a signed-in page holds no token or secret in `localStorage` or `sessionStorage`.
+     The one `localStorage` entry is `collabhub.layout`, the panel widths (§3, D57).
    - **The SPA and the API must be deployed same-site** — one registrable domain, or one
      origin behind a single ingress. Under `SameSite=Strict` a genuinely cross-site split
      stops the cookie being sent, and the symptom is a silent sign-out rather than an error.
@@ -449,7 +491,7 @@ adopted as it is. The `name` claim in the access token stays stale for up to its
 **Threads — added 2026-10-02** (register D8a, ADR 261002). Single-level; the code
 is in `/features/threads`.
 
-- **The panel** is `<aside aria-label="Thread">`, 20rem wide, in the channel's
+- **The panel** is `<aside aria-label="Thread">`, 20rem by default and resizable (§3), in the channel's
   right column **in place of** the member panel (below 768px it covers the message
   view instead — §3, *Layout below 768px*). It shows the root, the replies
   oldest first, then a composer, and never touches the channel's read state.

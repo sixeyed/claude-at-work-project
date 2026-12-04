@@ -332,6 +332,67 @@ class ChatPage:
             )
         )
 
+    # --- panels -----------------------------------------------------------
+
+    def drag_sidebar_edge(self, dx: int) -> None:
+        """Press on the sidebar's resize handle, move `dx` pixels to the right in steps, release.
+
+        Steps, not one jump: the panel follows `pointermove`, and a single move can
+        outrun a browser that has not yet captured the pointer.
+        """
+        handle = self.page.get_by_test_id("sidebar-resize")
+        box = handle.bounding_box()
+        assert box is not None, "the sidebar has no resize handle to drag"
+        x = box["x"] + box["width"] / 2
+        y = box["y"] + box["height"] / 2
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        self.page.mouse.move(x + dx, y, steps=8)
+        self.page.mouse.up()
+
+    def sidebar_width(self) -> float:
+        """The sidebar's width now, for a failure message."""
+        box = self.page.get_by_test_id("sidebar").bounding_box()
+        return box["width"] if box else 0.0
+
+    def has_sidebar_width(self, px: int, tolerance: int = 2) -> bool:
+        """Whether the sidebar is `px` wide, within `tolerance`, once the layout settles.
+
+        A retrying wait rather than a read: the grid takes the width on the commit
+        after the release, and a reload restores it a moment after the first paint.
+        """
+        try:
+            self.page.wait_for_function(
+                "([id, px, tol]) => {"
+                " const el = document.querySelector(`[data-testid='${id}']`);"
+                " return !!el && el.getBoundingClientRect().width > 0 &&"
+                " Math.abs(el.getBoundingClientRect().width - px) <= tol; }",
+                arg=["sidebar", px, tolerance],
+                timeout=10_000,
+            )
+        except PlaywrightTimeoutError:
+            return False
+        return True
+
+    def hide_sidebar(self) -> None:
+        """Press Hide sidebar and wait until the sidebar is gone and Show is there."""
+        self._press(self.page.get_by_test_id("sidebar-hide"))
+        expect(self.page.get_by_test_id("sidebar-show")).to_be_visible()
+
+    def show_sidebar(self) -> None:
+        """Press Show sidebar and wait until the sidebar is back."""
+        self._press(self.page.get_by_test_id("sidebar-show"))
+        expect(self.page.get_by_test_id("sidebar")).to_be_visible()
+
+    def sidebar_is_hidden(self) -> bool:
+        """Whether the sidebar is out of sight and Show sidebar is offered in its place."""
+        return _holds(
+            lambda: (
+                expect(self.page.get_by_test_id("sidebar")).to_be_hidden(),
+                expect(self.page.get_by_test_id("sidebar-show")).to_be_visible(),
+            )
+        )
+
     # --- session ----------------------------------------------------------
 
     def sign_out(self) -> None:

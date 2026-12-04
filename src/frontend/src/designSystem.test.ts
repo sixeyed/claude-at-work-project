@@ -124,6 +124,14 @@ describe('index.css — the tokens', () => {
     expect(css).not.toMatch(/@media/)
   })
 
+  it('a drag holds the resize cursor and selects no text everywhere', () => {
+    // gh-41 Req 4: `ResizeHandle` marks <html data-resizing> during a drag; this rule is what the mark does.
+    const rule = declarations(/:root\[data-resizing\] \*/)
+
+    expect(rule.get('cursor')).toBe('col-resize !important')
+    expect(rule.get('user-select')).toBe('none !important')
+  })
+
   it('the page is light only', () => {
     // The negative half: no dark palette anywhere.
     expect(css).not.toMatch(/prefers-color-scheme/)

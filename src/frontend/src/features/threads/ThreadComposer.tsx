@@ -15,10 +15,11 @@
  * channel someone is typing a message they are not.
  */
 
-import { type FormEvent, type KeyboardEvent, useContext, useRef } from 'react'
+import { type FormEvent, type KeyboardEvent, type RefObject, useContext, useRef } from 'react'
 
 import { Button } from '../../components/Button'
 import { describeError, ProblemError } from '../../lib/api/client'
+import { pageList } from '../../lib/layout/keys'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useChatStore } from '../../stores/chat'
 import { MentionDirectoryContext } from '../mentions/MentionContext'
@@ -32,9 +33,11 @@ interface Props {
   channelId: string
   rootId: string
   userId: string
+  /** The replies' scroller, which PageUp and PageDown in the box scroll. */
+  pageScroller?: RefObject<HTMLElement | null>
 }
 
-export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props) {
+export function ThreadComposer({ workspaceId, channelId, rootId, userId, pageScroller }: Props) {
   const draft = useChatStore((state) => state.threadDrafts[rootId] ?? '')
   const setThreadDraft = useChatStore((state) => state.setThreadDraft)
   const clearThreadDraft = useChatStore((state) => state.clearThreadDraft)
@@ -71,6 +74,8 @@ export function ThreadComposer({ workspaceId, channelId, rootId, userId }: Props
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // The picker's keys first: Enter picks the highlighted person and never sends.
     if (mentions.onKeyDown(event)) return
+    // PageUp and PageDown scroll the replies above; Home and End stay in the text.
+    if (pageList(event, pageScroller?.current ?? null, mentions.open)) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       submit()

@@ -35,16 +35,30 @@
  * *detached*: Jump to latest shows, nothing is read, and a live message is not
  * added (`upsertMessage` carries that rule). Leaving the channel drops a
  * detached window, so the next visit starts at the newest message (doc 06 §5.2).
+ *
+ * **The list takes focus and page keys** (gh-41, D57): the scroller is a named region in the Tab
+ * order, and PageUp, PageDown, Home and End scroll it from the list or a button in it
+ * (`onListKeyDown`). The composer pages it too, through `scrollerRef`, which `ChannelView` holds.
  */
 
 import { useIsMutating, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { ProblemError } from '../../lib/api/client'
 import type { HistoryPage, Message } from '../../lib/api/messaging'
+import { onListKeyDown } from '../../lib/layout/keys'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useChatStore } from '../../stores/chat'
 import { AttachmentList } from '../attachments/AttachmentList'
@@ -81,6 +95,8 @@ interface Props {
   channelFetching: boolean
   /** Open a message's thread; absent and the rows offer no thread action. */
   onOpenThread?: (rootId: string) => void
+  /** Given the scroller too, so the composer beside the list can page it. */
+  scrollerRef?: RefObject<HTMLDivElement | null>
 }
 
 /** Within this many pixels of the bottom counts as "watching the live end". */
@@ -109,8 +125,17 @@ export function MessageList({
   lastReadId,
   channelFetching,
   onOpenThread,
+  scrollerRef,
 }: Props) {
-  const scroller = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement | null>(null)
+  // One callback ref: the list's own, and the one `ChannelView` holds for the composer.
+  const setScroller = useCallback(
+    (element: HTMLDivElement | null) => {
+      scroller.current = element
+      if (scrollerRef) scrollerRef.current = element
+    },
+    [scrollerRef],
+  )
   const heightBeforePrepend = useRef<number | null>(null)
   const wasAtBottom = useRef(true)
   const previousCount = useRef(0)
@@ -433,13 +458,16 @@ export function MessageList({
     <>
       {notice}
       <div
-        ref={scroller}
+        ref={setScroller}
         onScroll={onScroll}
+        onKeyDown={onListKeyDown}
         data-testid="message-list"
+        role="region"
+        aria-label="Messages"
         className="flex-1 overflow-y-auto px-(--gutter)"
         // Where focus goes when the row holding it goes away (a live delete).
         data-focus-fallback
-        tabIndex={-1}
+        tabIndex={0}
       >
         {isFetchingNextPage && (
           <p data-testid="message-list-older" className="p-2 text-center text-xs text-ink-muted">

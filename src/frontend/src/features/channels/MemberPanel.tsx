@@ -28,9 +28,11 @@ interface Props {
   channel: Channel
   /** Below 768px the panel covers the message column; given, it shows a **Back to channel** control. */
   onBack?: () => void
+  /** The column's width, px, while it sits beside the channel (wide); unused when covering. */
+  width?: number
 }
 
-export function MemberPanel({ accessToken, workspaceId, channel, onBack }: Props) {
+export function MemberPanel({ accessToken, workspaceId, channel, onBack, width }: Props) {
   const [selected, setSelected] = useState('')
 
   const directory = useWorkspaceMembers(accessToken, workspaceId)
@@ -48,10 +50,11 @@ export function MemberPanel({ accessToken, workspaceId, channel, onBack }: Props
   return (
     <aside
       data-testid="member-panel"
+      style={onBack || width === undefined ? undefined : { width }}
       className={
         onBack
           ? 'absolute inset-0 z-10 w-full overflow-y-auto bg-surface p-4'
-          : 'w-64 shrink-0 border-l-2 border-ink p-4'
+          : 'shrink-0 border-l-2 border-ink p-4'
       }
     >
       {onBack && (

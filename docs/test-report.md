@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `0452f0aed151-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `de45fc0934c3-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `0452f0aed151-dirty` |
-| Unit | ❌ failed | 1733 | 4 | 0 | `0452f0aed151-dirty` |
+| Lint | ✅ passed | | | | `de45fc0934c3-dirty` |
+| Unit | ❌ failed | 1732 | 5 | 0 | `de45fc0934c3-dirty` |
 | Integration | ⚪ not run | | | | |
-| End-to-end | ✅ passed | 35 | 0 | 0 | `0452f0aed151-dirty` |
+| End-to-end | ✅ passed | 35 | 0 | 0 | `de45fc0934c3-dirty` |
 
 ## Failures
 
@@ -38,6 +38,13 @@ assert '/accounts/acct1/cfd_tunnel/a' in []
 ```text
 AssertionError: one bad timestamp must not stop the sweep
 assert '/accounts/acct1/cfd_tunnel/a' in []
+```
+
+### Unit · testkit · `src.services.testkit.tests.unit.test_preview_script::test_a_tunnel_that_prints_no_url_is_replaced_and_the_other_kept`
+
+```text
+AssertionError: assert 'starting another' in ''
+ +  where '' = CompletedProcess(args=['/bin/bash', '-c', 'set -u; . scripts/lib/common.sh; [ ! -f scripts/lib/preview.sh ] || . scrip.../tmp/pytest-of-runner/pytest-3/test_a_tunnel_that_prints_no_u0/state/preview-t 1'], returncode=0, stdout='', stderr='').stderr
 ```
 
 ## Journeys
@@ -174,6 +181,14 @@ assert '/accounts/acct1/cfd_tunnel/a' in []
 | Ada's delete propagates to Grace live | ✅ passed |
 | The stream recovers after the connection drops | ✅ passed |
 
+### Resizable, hideable panels
+
+1 of 1 passed.
+
+| Scenario | Result |
+|---|---|
+| Ada's wider sidebar stays hidden across a reload and comes back at its width | ✅ passed |
+
 ### Search
 
 2 of 2 passed.
@@ -201,14 +216,6 @@ assert '/accounts/acct1/cfd_tunnel/a' in []
 | Following a channel link without signing in asks for sign-in | ✅ passed |
 | Ada switches workspace and leaves the demo channels behind | ✅ passed |
 
-### Sharing a design
-
-1 of 1 passed.
-
-| Scenario | Result |
-|---|---|
-| Grace opens the design Ada shared to a channel | ✅ passed |
-
 ### Threads
 
 1 of 1 passed.
@@ -227,7 +234,7 @@ assert '/accounts/acct1/cfd_tunnel/a' in []
 | messaging | ✅ 230 passed | — |
 | other | ✅ 971 passed | — |
 | shared | ✅ 107 passed | — |
-| testkit | ❌ 4 of 183 failed | — |
+| testkit | ❌ 5 of 183 failed | — |
 | worker | ✅ 19 passed | — |
 
 ## Coverage

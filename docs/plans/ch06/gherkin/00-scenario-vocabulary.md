@@ -814,7 +814,20 @@ CollabHub`, `Grace opens the "{name}" channel`. `Ada sees "{body}" highlighted` 
 - the last `Then`s follow a reload and a different channel, so they show what the server holds (after the
   click Grace is in `general`, where the pill is hidden by design)
 
-## 42. 🟢 Sharing a design — four phrases, one journey (issue gh-40)
+## 42. 🟢 Resizable panels — four phrases, one journey (issue gh-41)
+
+`panels.feature` has one scenario: on a wide screen Ada drags the sidebar's edge 64 pixels, hides it,
+reloads and finds it hidden, shows it and finds the width she set. The limits, the window's fit, the
+keyboard, the right column, the dot and the page keys are proven in Vitest. The module gives Ada a
+browser of her own, because what it changes is remembered by the browser. Reused verbatim: `Ada is
+signed in`, `Ada reloads CollabHub`. New:
+
+- `When Ada drags the sidebar's edge {n} pixels to the right`
+- `When Ada hides the sidebar` · `When Ada shows the sidebar`
+- `Then Ada's sidebar is {n} pixels wide` — within 2px, through a retrying wait
+- `Then Ada's sidebar is hidden` — the sidebar not visible and **Show sidebar** visible
+
+## 43. 🟢 Sharing a design — four phrases, one journey (issue gh-40)
 
 `sharing.feature` has one scenario: Ada shares her design to `general`; Grace, looking at the channel,
 sees the message without reloading, opens its link, and the design opens in place with no page load. The

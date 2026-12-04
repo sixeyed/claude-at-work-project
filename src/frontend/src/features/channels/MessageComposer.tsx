@@ -42,6 +42,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  type RefObject,
   useContext,
   useEffect,
   useRef,
@@ -52,6 +53,7 @@ import { Button } from '../../components/Button'
 import { PaperclipIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
 import * as session from '../../lib/auth/session'
+import { pageList } from '../../lib/layout/keys'
 import { useSocket } from '../../lib/realtime/SocketProvider'
 import { useAttachmentStore } from '../../stores/attachments'
 import { useChatStore } from '../../stores/chat'
@@ -74,6 +76,8 @@ interface Props {
   /** What the box is addressed to: `#general`, or the other person's name for a DM. */
   channelTitle: string
   userId: string
+  /** The message list's scroller, which PageUp and PageDown in the box scroll. */
+  pageScroller?: RefObject<HTMLElement | null>
 }
 
 const NO_CHIPS: never[] = []
@@ -84,6 +88,7 @@ export function MessageComposer({
   channelId,
   channelTitle,
   userId,
+  pageScroller,
 }: Props) {
   const draft = useChatStore((state) => state.drafts[channelId] ?? '')
   const setDraft = useChatStore((state) => state.setDraft)
@@ -152,6 +157,8 @@ export function MessageComposer({
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // The picker's keys first: Enter picks the highlighted person and never sends.
     if (mentions.onKeyDown(event)) return
+    // PageUp and PageDown scroll the messages above; Home and End stay in the text.
+    if (pageList(event, pageScroller?.current ?? null, mentions.open)) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       submit()
