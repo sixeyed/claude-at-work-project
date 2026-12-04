@@ -12,20 +12,22 @@ from delivery.labels import (
     MARKER,
     NEEDS_HUMAN,
     OUT_OF_TIME,
+    PREVIEW_DEMO,
     READY,
     RESTART,
     TRIGGERS,
     LabelChange,
     decide_trigger,
+    demo_preview,
     end_label,
     ending,
     starting,
 )
 
 
-def test_there_are_eight_labels_each_with_a_description_and_a_colour():
-    assert set(LABELS) == {MARKER, *TRIGGERS, IN_PROGRESS, *ENDS}
-    assert len(LABELS) == 8
+def test_there_are_nine_labels_each_with_a_description_and_a_colour():
+    assert set(LABELS) == {MARKER, *TRIGGERS, IN_PROGRESS, *ENDS, PREVIEW_DEMO}
+    assert len(LABELS) == 9
     for description, colour in LABELS.values():
         assert description
         assert len(colour) == 6
@@ -45,6 +47,27 @@ def test_the_label_names():
         "delivery:out-of-time",
         "delivery:failed",
     )
+
+
+def test_the_demo_preview_label_is_named_for_the_preview_not_the_delivery():
+    # Not `delivery:*`: it starts nothing and no run takes it off — it says how the issue's
+    # previews are deployed, for as long as the issue carries it.
+    assert PREVIEW_DEMO == "preview:demo"
+
+
+@pytest.mark.parametrize(
+    ("labels", "demo"),
+    [
+        ([MARKER, PREVIEW_DEMO], True),
+        ([PREVIEW_DEMO], True),
+        ([MARKER, READY], False),
+        ([], False),
+        # Exact names only: a near miss is an ordinary preview, never a demo one.
+        (["preview:Demo", "preview:demo-mode", "demo"], False),
+    ],
+)
+def test_only_the_preview_demo_label_asks_for_a_demo_mode_preview(labels, demo):
+    assert demo_preview(labels) is demo
 
 
 # --- end_label ---------------------------------------------------------------

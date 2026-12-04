@@ -50,6 +50,7 @@ jobs:
       branch: ${{ steps.pr.outputs.branch }}
       sha: ${{ steps.pr.outputs.sha }}
       key: ${{ steps.pr.outputs.key }}
+      demo: ${{ steps.pr.outputs.demo }}
     steps:
       - name: Read the PR
         id: pr
@@ -68,11 +69,17 @@ jobs:
           fi
           branch="$(jq -r .headRefName <<<"$pr")"
           state="$(jq -r .state <<<"$pr")"
-          preview=false key=""
+          preview=false key="" demo=false
           if [[ "$branch" =~ ^feature/(gh-[1-9][0-9]*)$ ]] && [ "$(jq -r .isCrossRepository <<<"$pr")" = false ] \
               && [ "$state" = OPEN ] && [ "$(jq -r .isDraft <<<"$pr")" = false ]; then
               key="${BASH_REMATCH[1]}"
               preview=true
+              # The issue's `preview:demo` label deploys the preview in demo mode, as the
+              # runner's own preview was (delivery.labels).
+              if gh issue view "${key#gh-}" --repo "$GITHUB_REPOSITORY" --json labels \
+                  --jq '.labels[].name' | grep -qxF 'preview:demo'; then
+                  demo=true
+              fi
           fi
           echo "PR #$(jq -r .number <<<"$pr"): $branch, $state — preview=$preview"
           {
@@ -81,6 +88,7 @@ jobs:
               echo "branch=$branch"
               echo "sha=$(jq -r .headRefOid <<<"$pr")"
               echo "key=$key"
+              echo "demo=$demo"
           } >>"$GITHUB_OUTPUT"
 
   preview:
@@ -98,6 +106,7 @@ jobs:
       BRANCH: ${{ needs.guard.outputs.branch }}
       SHA: ${{ needs.guard.outputs.sha }}
       KEY: ${{ needs.guard.outputs.key }}
+      DEMO: ${{ needs.guard.outputs.demo }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Mark the preview deploying
@@ -155,8 +164,10 @@ jobs:
           # `preview up` on its own; the whole deploy is tried twice, as the runner's own
           # preview is, for anything else — a quick tunnel's hostname that never resolves, say.
           for attempt in 1 2; do
-              if (cd pr && env -u SLACK_BOT_TOKEN -u SLACK_CHANNEL PREVIEW_PASSWORD="$password" \
-                  scripts/deploy.sh preview up) | tee "$RUNNER_TEMP/preview-up.log"; then
+              demo_mode=""
+              [ "$DEMO" != true ] || demo_mode=1
+              if (cd pr && env -u SLACK_BOT_TOKEN -u SLACK_CHANNEL -u DEMO_MODE PREVIEW_PASSWORD="$password" \
+                  ${demo_mode:+DEMO_MODE=1} scripts/deploy.sh preview up) | tee "$RUNNER_TEMP/preview-up.log"; then
                   break
               fi
               [ "$attempt" = 1 ] || exit 1
@@ -167,10 +178,15 @@ jobs:
           [ -n "$origin" ] || { echo "::error::preview up printed no APP_ORIGIN"; exit 1; }
           echo "origin=$origin" >>"$GITHUB_OUTPUT"
 
+          if [ "$DEMO" = true ]; then
+              access="It runs in demo mode: no sign-in, a read-only viewer."
+          else
+              access="Sign in as \`ada@collabhub.example\` or \`grace@collabhub.example\` with the preview password,
+          which is in the delivery's Slack thread (\`collabhub\` where Slack isn't set up)."
+          fi
           body="$MARKER
           **Preview up** at $origin — \`$BRANCH\` at \`$(git -C pr rev-parse --short HEAD)\`.
-          Sign in as \`ada@collabhub.example\` or \`grace@collabhub.example\` with the preview password,
-          which is in the delivery's Slack thread (\`collabhub\` where Slack isn't set up).
+          $access
           It stays up until this PR is approved or closed, or for about six hours."
           id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
               --jq "[.[] | select(.body | startswith(\"$MARKER\"))][0].id // empty")"
@@ -184,9 +200,14 @@ jobs:
               -f description="up at $origin" -f target_url="$origin" >/dev/null
 
           if [ -n "$password" ]; then
+              if [ "$DEMO" = true ]; then
+                  said="demo mode: no sign-in, a read-only viewer"
+              else
+                  said="sign in as ada@collabhub.example with password \`$password\`"
+              fi
               uv run --quiet --frozen delivery notify \
                   --state "pr/docs/plans/$KEY/run/state.json" --broadcast \
-                  "Preview of PR #$PR ($KEY) up at $origin — sign in as ada@collabhub.example with password \`$password\`"
+                  "Preview of PR #$PR ($KEY) up at $origin — $said"
           fi
 
       - name: Hold for the review
