@@ -1,0 +1,300 @@
+# A test bible: the story's ids, workspaces and channel membership, none of its writing.
+# The real story is a release asset (seed-vN-story.tar.gz), not in the repo.
+start: 2026-06-19
+end: 2026-12-31
+workspaces:
+- id: collabhub
+  name: CollabHub
+- id: northwind
+  name: Northwind Studio
+people:
+- id: petra
+  name: Petra Novák
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  - northwind
+  timezone: Europe/Prague
+- id: rui
+  name: Rui Costa
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  timezone: Europe/Lisbon
+- id: tess
+  name: Tess Okafor
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  timezone: Europe/London
+- id: theo
+  name: Theo Lindqvist
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  timezone: Europe/Stockholm
+- id: cody
+  name: Cody Alvarez
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  timezone: America/Chicago
+- id: cora
+  name: Cora Nakamura
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  timezone: Asia/Tokyo
+- id: asha
+  name: Asha Menon
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  timezone: Asia/Kolkata
+- id: factory-bot
+  name: factory-bot
+  role: team
+  voice: a test voice
+  workspaces:
+  - collabhub
+  timezone: UTC
+- id: ada
+  name: Ada Brennan
+  role: tester
+  voice: a test voice
+  workspaces:
+  - collabhub
+  tester: true
+  dex_username: ada
+  timezone: Europe/London
+- id: grace
+  name: Grace Liu
+  role: tester
+  voice: a test voice
+  workspaces:
+  - collabhub
+  - northwind
+  tester: true
+  dex_username: grace
+  timezone: America/New_York
+- id: alan
+  name: Alan Osei
+  role: tester
+  voice: a test voice
+  workspaces:
+  - collabhub
+  tester: true
+  dex_username: alan
+  timezone: Europe/London
+- id: mira
+  name: Mira Halvorsen
+  role: team
+  voice: a test voice
+  workspaces:
+  - northwind
+  timezone: Europe/Oslo
+- id: jonah
+  name: Jonah Fields
+  role: team
+  voice: a test voice
+  workspaces:
+  - northwind
+  timezone: America/Los_Angeles
+- id: leila
+  name: Leila Haddad
+  role: team
+  voice: a test voice
+  workspaces:
+  - northwind
+  timezone: Europe/Paris
+channels:
+- id: general
+  workspace: collabhub
+  name: general
+  kind: public
+  members: all
+  and announcements: null
+- id: architecture
+  workspace: collabhub
+  name: architecture
+  kind: public
+  members:
+  - petra
+  - rui
+  - tess
+  - theo
+  - cody
+  - cora
+  - asha
+- id: delivery
+  workspace: collabhub
+  name: delivery
+  kind: public
+  members:
+  - petra
+  - rui
+  - tess
+  - theo
+  - cody
+  - cora
+  - asha
+  - factory-bot
+  issues and PRs: null
+- id: incidents
+  workspace: collabhub
+  name: incidents
+  kind: public
+  members:
+  - petra
+  - rui
+  - tess
+  - theo
+  - cody
+  - cora
+  - asha
+- id: frontend
+  workspace: collabhub
+  name: frontend
+  kind: public
+  members:
+  - petra
+  - tess
+  - cody
+  - cora
+  - asha
+- id: platform
+  workspace: collabhub
+  name: platform
+  kind: public
+  members:
+  - petra
+  - rui
+  - theo
+  - cody
+  - cora
+  k3d: null
+  CI: null
+  the cluster: null
+- id: testing
+  workspace: collabhub
+  name: testing
+  kind: public
+  members:
+  - tess
+  - theo
+  - cody
+  - cora
+  - rui
+  BDD: null
+  flakes: null
+- id: roadmap
+  workspace: collabhub
+  name: roadmap
+  kind: public
+  members:
+  - petra
+  - rui
+  - tess
+  - theo
+  - cody
+  - cora
+  - asha
+  and go-live: null
+- id: random
+  workspace: collabhub
+  name: random
+  kind: public
+  members: all
+- id: testers
+  workspace: collabhub
+  name: testers
+  kind: public
+  members:
+  - petra
+  - tess
+  - cody
+  - asha
+  - ada
+  - grace
+  - alan
+- id: leads
+  workspace: collabhub
+  name: leads
+  kind: private
+  members:
+  - petra
+  - rui
+  - asha
+  dates: null
+  the go-live call: null
+- id: dm-petra-rui
+  workspace: collabhub
+  name: dm-petra-rui
+  kind: dm
+  members:
+  - petra
+  - rui
+- id: dm-cody-cora
+  workspace: collabhub
+  name: dm-cody-cora
+  kind: dm
+  members:
+  - cody
+  - cora
+- id: dm-tess-theo
+  workspace: collabhub
+  name: dm-tess-theo
+  kind: dm
+  members:
+  - tess
+  - theo
+- id: dm-asha-petra
+  workspace: collabhub
+  name: dm-asha-petra
+  kind: dm
+  members:
+  - asha
+  - petra
+- id: dm-cody-grace
+  workspace: collabhub
+  name: dm-cody-grace
+  kind: dm
+  members:
+  - cody
+  - grace
+- id: dm-ada-tess
+  workspace: collabhub
+  name: dm-ada-tess
+  kind: dm
+  members:
+  - ada
+  - tess
+- id: nw-general
+  workspace: northwind
+  name: general
+  kind: public
+  members: all
+- id: nw-canvas
+  workspace: northwind
+  name: collabhub-canvas
+  kind: public
+  members:
+  - petra
+  - grace
+  - mira
+  - jonah
+- id: nw-orion
+  workspace: northwind
+  name: client-orion
+  kind: private
+  members:
+  - mira
+  - jonah
+  - leila

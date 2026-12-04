@@ -1,0 +1,387 @@
+"""The loader puts a package into each service's own database and indexes every message."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from seed.ids import uuid7_at
+from seed.load import Dsns, SeedAlreadyLoaded, load
+from seed.model import Bible, SeedMessage, load_yaml
+from seed.package import package, read_package
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+BIBLE = load_yaml(Path(__file__).resolve().parents[1] / "fixtures/story/bible.yaml", Bible)
+T = datetime(2026, 9, 14, 10, tzinfo=UTC)
+
+
+def m(i: int, channel: str, author: str, body: str, root=None, reactions=None) -> SeedMessage:
+    ts = T + timedelta(minutes=i)
+    return SeedMessage(id=uuid7_at(ts), scene="S", channel=channel, author=author, created_at=ts, body=body,
+                       thread_root=root, reactions=reactions or {})  # fmt: skip
+
+
+@pytest.fixture
+def pkg(tmp_path):
+    root = m(0, "architecture", "petra", "Proposal: WebSocket only")
+    messages = [
+        root,
+        m(1, "architecture", "rui", "why not just keep polling?", root=root.id),
+        m(
+            2,
+            "architecture",
+            "asha",
+            "Decided: WebSocket only.",
+            root=root.id,
+            reactions={"thumbsup": ["rui", "petra"]},
+        ),
+        m(3, "general", "ada", "hi all"),
+        m(4, "dm-cody-cora", "cody", "flaky again"),
+    ]
+    return read_package(package(tmp_path, 1, BIBLE, [], [], messages))
+
+
+async def scalar(dsn: str, sql: str, **params):
+    engine = create_async_engine(dsn)
+    async with engine.connect() as conn:
+        value = (await conn.execute(text(sql), params)).scalar()
+    await engine.dispose()
+    return value
+
+
+async def test_load_writes_people_channels_messages(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url
+):
+    report = await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    assert report.messages == 5
+    assert await scalar(auth_dsn, "select count(*) from users") == len(BIBLE.people)
+    assert await scalar(auth_dsn, "select count(*) from workspaces") == 2
+    assert await scalar(messaging_dsn, "select count(*) from channels") == len(BIBLE.channels)
+    assert await scalar(messaging_dsn, "select count(*) from messages") == 5
+    assert await scalar(messaging_dsn, "select count(*) from message_reactions") == 2
+
+
+async def test_thread_reply_has_root(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    replies = await scalar(
+        messaging_dsn,
+        "select count(*) from messages where thread_root_id = :root",
+        root=pkg.messages[0].id,
+    )
+    assert replies == 2
+
+
+async def test_created_at_is_backdated(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    first = await scalar(messaging_dsn, "select min(created_at) from messages")
+    assert first == T
+
+
+async def test_index_jobs_published_once_per_message(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url, redis_streams
+):
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    assert await redis_streams.xlen("jobs:index") == 5
+
+
+async def test_tester_has_dex_email(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    assert (
+        await scalar(
+            auth_dsn, "select display_name from users where email = 'ada@collabhub.example'"
+        )
+        == "Ada Brennan"
+    )
+
+
+async def test_dm_channels_use_pair_names(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    dms = await scalar(
+        messaging_dsn, "select count(*) from channels where kind = 'dm' and name like 'dm:%:%'"
+    )
+    assert dms == sum(c.kind == "dm" for c in BIBLE.channels)
+
+
+async def test_testers_have_unread_messages(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    reads = await scalar(messaging_dsn, "select count(*) from channel_reads")
+    assert reads > 0
+
+
+async def test_second_load_refused(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    dsns = Dsns(auth=auth_dsn, messaging=messaging_dsn)
+    await load(pkg, dsns, streams_url, force=False)
+    with pytest.raises(SeedAlreadyLoaded):
+        await load(pkg, dsns, streams_url, force=False)
+
+
+async def test_force_reloads_once(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    dsns = Dsns(auth=auth_dsn, messaging=messaging_dsn)
+    await load(pkg, dsns, streams_url, force=False)
+    await load(pkg, dsns, streams_url, force=True)
+    assert await scalar(messaging_dsn, "select count(*) from messages") == 5
+    assert await scalar(auth_dsn, "select count(*) from users") == len(BIBLE.people)
+
+
+async def test_story_dates_are_kept_for_members(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    joined = await scalar(auth_dsn, "select min(joined_at) from workspace_members")
+    assert joined.date() == date(2026, 6, 19)
+
+
+async def test_force_reload_keeps_the_same_ids(empty, pkg, auth_dsn, messaging_dsn, streams_url):
+    """The search index keys on channel and workspace ids; a reload that changed them
+    would orphan every indexed message (the Worker keeps version 0's document)."""
+    dsns = Dsns(auth=auth_dsn, messaging=messaging_dsn)
+    await load(pkg, dsns, streams_url, force=False)
+    first = await scalar(
+        messaging_dsn, "select string_agg(id::text, ',' order by id) from channels"
+    )
+    await load(pkg, dsns, streams_url, force=True)
+    assert (
+        await scalar(messaging_dsn, "select string_agg(id::text, ',' order by id) from channels")
+        == first
+    )
+
+
+TOKEN = r"<@[0-9a-f-]{36}>"
+
+
+@pytest.fixture
+def mentions_pkg(tmp_path):
+    root = m(0, "architecture", "petra", "Proposal: WebSocket only")
+    messages = [
+        root,
+        m(1, "architecture", "rui", "@petra agreed", root=root.id),
+        m(2, "general", "ada", "hi all"),
+        m(3, "general", "rui", "@ada can you try the new build?"),
+        m(4, "general", "asha", "note to self, @asha: write it up"),
+    ]
+    return read_package(package(tmp_path, 1, BIBLE, [], [], messages))
+
+
+async def test_mentions_are_stored_as_tokens(
+    empty, mentions_pkg, auth_dsn, messaging_dsn, streams_url
+):
+    await load(mentions_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    body = await scalar(messaging_dsn, "select body from messages where id = :id",
+                        id=mentions_pkg.messages[3].id)  # fmt: skip
+    assert body.startswith("<@")
+    assert "@ada" not in body
+
+
+async def test_a_mention_row_names_the_person_in_the_token(
+    empty, mentions_pkg, auth_dsn, messaging_dsn, streams_url
+):
+    await load(mentions_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    matches = await scalar(
+        messaging_dsn,
+        "select count(*) from message_mentions mm join messages m on m.id = mm.message_id"
+        " where mm.message_id = :id and m.body like '<@' || mm.user_id::text || '>%'",
+        id=mentions_pkg.messages[3].id,
+    )
+    assert matches == 1
+
+
+async def test_a_testers_unread_mention_is_new(
+    empty, mentions_pkg, auth_dsn, messaging_dsn, streams_url
+):
+    await load(mentions_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    unseen = await scalar(
+        messaging_dsn,
+        "select count(*) from message_mentions where message_id = :id and seen_at is null",
+        id=mentions_pkg.messages[3].id,
+    )
+    assert unseen == 1
+
+
+async def test_a_teammates_mention_is_already_seen(
+    empty, mentions_pkg, auth_dsn, messaging_dsn, streams_url
+):
+    await load(mentions_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    row = await scalar(
+        messaging_dsn,
+        "select count(*) from message_mentions where message_id = :id"
+        " and seen_at is not null and thread_root_id = :root",
+        id=mentions_pkg.messages[1].id,
+        root=mentions_pkg.messages[0].id,
+    )
+    assert row == 1
+
+
+async def test_mentioning_yourself_makes_no_row(
+    empty, mentions_pkg, auth_dsn, messaging_dsn, streams_url
+):
+    await load(mentions_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    body = await scalar(messaging_dsn, "select body from messages where id = :id",
+                        id=mentions_pkg.messages[4].id)  # fmt: skip
+    rows = await scalar(messaging_dsn, "select count(*) from message_mentions where message_id = :id",
+                        id=mentions_pkg.messages[4].id)  # fmt: skip
+    assert "<@" in body
+    assert rows == 0
+
+
+@pytest.fixture
+def designs_pkg(tmp_path):
+    from seed.model import Design, DesignShape
+
+    designs = [
+        Design(id="service-map", workspace="collabhub", owner="petra", name="Service map",
+               created=date(2026, 12, 1),
+               shapes=[DesignShape(type="rect", x=10, y=10, width=120, height=60),
+                       DesignShape(type="text", x=20, y=30, width=100, height=20, text="Auth")]),
+        Design(id="cursor-palette", workspace="northwind", owner="mira", name="Cursor palette",
+               created=date(2026, 12, 3),
+               shapes=[DesignShape(type="ellipse", x=0, y=0, width=40, height=40, fill="#e03131")]),
+    ]  # fmt: skip
+    return read_package(package(tmp_path, 1, BIBLE, [], [], [m(0, "general", "ada", "hi")],
+                                designs=designs))  # fmt: skip
+
+
+def all_dsns(auth_dsn, messaging_dsn, canvas_dsn) -> Dsns:
+    return Dsns(auth=auth_dsn, messaging=messaging_dsn, canvas=canvas_dsn)
+
+
+async def test_load_writes_each_design_in_its_workspace(
+    empty, designs_pkg, auth_dsn, messaging_dsn, canvas_dsn, streams_url
+):
+    report = await load(designs_pkg, all_dsns(auth_dsn, messaging_dsn, canvas_dsn), streams_url,
+                        force=False)  # fmt: skip
+    assert report.designs == 2
+    workspace = await scalar(
+        canvas_dsn, "select workspace_id::text from documents where name = 'Cursor palette'"
+    )
+    northwind = await scalar(
+        auth_dsn, "select id::text from workspaces where name = 'Northwind Studio'"
+    )
+    owner = await scalar(
+        canvas_dsn, "select owner_id::text from documents where name = 'Service map'"
+    )
+    petra = await scalar(auth_dsn, "select id::text from users where email like 'petra@%'")
+    assert workspace == northwind
+    assert owner == petra
+
+
+async def test_a_design_is_dated_when_it_was_made(
+    empty, designs_pkg, auth_dsn, messaging_dsn, canvas_dsn, streams_url
+):
+    await load(designs_pkg, all_dsns(auth_dsn, messaging_dsn, canvas_dsn), streams_url, force=False)
+    made = await scalar(canvas_dsn, "select created_at from documents where name = 'Service map'")
+    assert made.date() == date(2026, 12, 1)
+
+
+async def test_a_designs_state_holds_its_shapes(
+    empty, designs_pkg, auth_dsn, messaging_dsn, canvas_dsn, streams_url
+):
+    from pycrdt import Doc, Map
+
+    await load(designs_pkg, all_dsns(auth_dsn, messaging_dsn, canvas_dsn), streams_url, force=False)
+    state = await scalar(
+        canvas_dsn,
+        "select s.yjs_state from document_state s join documents d on d.id = s.document_id"
+        " where d.name = 'Service map'",
+    )
+    doc = Doc()
+    doc.apply_update(bytes(state))
+    texts = [dict(v).get("text") for v in doc.get("shapes", type=Map).values()]
+    assert sorted(t for t in texts if t) == ["Auth"]
+    assert len(texts) == 2
+
+
+async def test_a_reload_keeps_each_designs_id(
+    empty, designs_pkg, auth_dsn, messaging_dsn, canvas_dsn, streams_url
+):
+    dsns = all_dsns(auth_dsn, messaging_dsn, canvas_dsn)
+    await load(designs_pkg, dsns, streams_url, force=False)
+    first = await scalar(canvas_dsn, "select id::text from documents where name = 'Service map'")
+    await load(designs_pkg, dsns, streams_url, force=True)
+    again = await scalar(canvas_dsn, "select id::text from documents where name = 'Service map'")
+    count = await scalar(canvas_dsn, "select count(*) from documents")
+    assert again == first
+    assert count == 2
+
+
+async def test_designs_without_a_canvas_database_are_refused(
+    empty, designs_pkg, auth_dsn, messaging_dsn, streams_url
+):
+    with pytest.raises(ValueError, match="canvas"):
+        await load(designs_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url,
+                   force=False)  # fmt: skip
+
+
+@pytest.fixture
+def shared_pkg(tmp_path):
+    from seed.model import Design, DesignShape, DesignShare, ShareReply
+
+    design = Design(id="service-map", workspace="collabhub", owner="petra", name="Service map",
+                    created=date(2026, 12, 1),
+                    shapes=[DesignShape(type="rect", x=10, y=10, width=120, height=60)],
+                    shares=[DesignShare(channel="architecture", author="petra",
+                                        at=datetime(2026, 12, 1, 11, tzinfo=UTC),
+                                        replies=[ShareReply(author="rui", minutes=5, body="ok")])])  # fmt: skip
+    return read_package(package(tmp_path, 1, BIBLE, [], [], [], designs=[design]))
+
+
+async def test_a_design_link_is_loaded_under_the_given_origin(
+    empty, shared_pkg, auth_dsn, messaging_dsn, canvas_dsn, streams_url
+):
+    await load(shared_pkg, all_dsns(auth_dsn, messaging_dsn, canvas_dsn), streams_url,
+               force=False, origin="http://localhost:8080")  # fmt: skip
+    design = await scalar(canvas_dsn, "select id::text from documents where name = 'Service map'")
+    body = await scalar(messaging_dsn, "select body from messages where thread_root_id is null")
+    assert body == f"Service map http://localhost:8080/d/{design}"
+
+
+async def test_a_design_link_is_indexed_under_the_given_origin(
+    empty, shared_pkg, auth_dsn, messaging_dsn, canvas_dsn, streams_url, redis_streams
+):
+    await load(shared_pkg, all_dsns(auth_dsn, messaging_dsn, canvas_dsn), streams_url,
+               force=False, origin="https://preview.example.test")  # fmt: skip
+    jobs = str(await redis_streams.xrange("jobs:index"))
+    assert "https://preview.example.test/d/" in jobs
+    assert "{{origin}}" not in jobs
+
+
+async def test_design_links_without_an_origin_are_refused(
+    empty, shared_pkg, auth_dsn, messaging_dsn, canvas_dsn, streams_url
+):
+    with pytest.raises(ValueError, match="origin"):
+        await load(shared_pkg, all_dsns(auth_dsn, messaging_dsn, canvas_dsn), streams_url,
+                   force=False)  # fmt: skip
+
+
+@pytest.fixture
+def linked_pkg(tmp_path):
+    root = m(0, "random", "cody", "trail mix, raisins or not?")
+    citing = m(
+        30,
+        "general",
+        "tess",
+        "there was a thread on this: https://collabhub.app/c/random/t/trail-snacks",
+    )
+    return read_package(package(tmp_path, 1, BIBLE, [], [], [root, citing],
+                                threads={"https://collabhub.app/c/random/t/trail-snacks": root.id}))  # fmt: skip
+
+
+async def test_a_thread_link_loads_as_the_spas_message_link(
+    empty, linked_pkg, auth_dsn, messaging_dsn, streams_url, redis_streams
+):
+    await load(linked_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url,
+               force=False, origin="http://localhost:8080")  # fmt: skip
+    root = linked_pkg.messages[0]
+    channel = await scalar(messaging_dsn, "select channel_id::text from messages where id = :id",
+                           id=root.id)  # fmt: skip
+    body = await scalar(messaging_dsn, "select body from messages where body like 'there was%'")
+    link = f"http://localhost:8080/c/{channel}?message={root.id}"
+    assert body == f"there was a thread on this: {link}"
+    assert link in str(await redis_streams.xrange("jobs:index"))
+
+
+async def test_thread_links_without_an_origin_are_refused(
+    empty, linked_pkg, auth_dsn, messaging_dsn, streams_url
+):
+    with pytest.raises(ValueError, match="origin"):
+        await load(linked_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url,
+                   force=False)  # fmt: skip

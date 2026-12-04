@@ -1,0 +1,11 @@
+# Targets for generated chat, measured from 60 internals.rust-lang.org threads and 40
+# rust-lang/rust PR conversations (2026-11-30). The snapshots themselves stay outside the
+# repo; only these numbers are kept. See docs/plans/ch10/01-seed-data-design.md, Style.
+words_buckets: {lt20: 0.50, b20_100: 0.35, gt100: 0.15}   # chat-wide share of messages by word count
+median_words: {design: 84, review: 27, chat: 12}
+thread_median: {design: 18, review: 7, chat: 5}            # messages per thread
+quote_rate: 0.33          # replies opening with "> " quoting an earlier line (design threads)
+thanks_rate: 0.05         # thanks or an apology
+emoji_rate: 0.05          # inline emoji; reactions are more common and counted separately
+decision_rate: 0.1667     # threads that end in an explicit decision
+lowercase_rate: {tester: 0.30, team: 0.05}
