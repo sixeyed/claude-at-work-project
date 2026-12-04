@@ -4,7 +4,7 @@
  * directory. Its own file: it imports the new context.
  */
 
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { auth, messaging } from '../../test/api'
@@ -42,7 +42,10 @@ describe('SearchPage — mentions', () => {
       { route: '/search?q=zeppelin', path: '/search' },
     )
 
-    const result = await screen.findByRole('link', { name: /zeppelin/ })
+    // The result row: after gh-40 the row is not itself a link, so its text is read from the row.
+    const [result] = await within(await screen.findByRole('list', { name: 'Search results' })).findAllByRole(
+      'listitem',
+    )
     expect(result).toHaveTextContent('zeppelin for @Grace Hopper today')
     expect(result).not.toHaveTextContent('<@')
   })

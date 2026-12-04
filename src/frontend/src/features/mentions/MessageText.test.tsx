@@ -4,7 +4,7 @@
  * lacks. The span's `data-mention-id` is the hook the plan names; no test id is read.
  */
 
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { auth } from '../../test/api'
@@ -112,5 +112,80 @@ describe('MessageText', () => {
 
     expect(await screen.findByText('@Grace Murray Hopper')).toBeInTheDocument()
     expect(screen.queryByText('@Grace Hopper')).not.toBeInTheDocument()
+  })
+})
+
+/*
+ * Links (gh-40 Req 7, 9). Rendered with the providers: an internal link is a router `<Link>`.
+ * What is and isn't a link is `messageSegments.test.ts`'s; this is how one renders and what a
+ * click does. The origin of every same-origin URL is read from the window, never a literal.
+ */
+describe('links', () => {
+  const OTHER_ORIGIN = 'https://example.com'
+  const DESIGN = '0199a000-0000-7000-8000-0000000000d1'
+  const internal = () => `${window.location.origin}/d/${DESIGN}`
+
+  it('a URL is a link named by it, and the full stop after it is text', () => {
+    const { container } = renderWithProviders(<MessageText body="see https://example.com/docs." />)
+
+    const link = screen.getByRole('link', { name: 'https://example.com/docs' })
+    expect(link).toHaveTextContent(/^https:\/\/example\.com\/docs$/)
+    expect(container).toHaveTextContent('see https://example.com/docs.')
+  })
+
+  it('another origin opens in a new tab', () => {
+    renderWithProviders(<MessageText body={`go ${OTHER_ORIGIN}/x now`} />)
+
+    const link = screen.getByRole('link', { name: `${OTHER_ORIGIN}/x` })
+    expect(link).toHaveAttribute('href', `${OTHER_ORIGIN}/x`)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it("this origin's link is a path, and a plain click navigates in place", async () => {
+    const { user, location } = renderWithProviders(<MessageText body={`open ${internal()}`} />)
+
+    const link = screen.getByRole('link', { name: internal() })
+    expect(link).toHaveAttribute('href', `/d/${DESIGN}`)
+    expect(link).not.toHaveAttribute('target')
+    expect(location().pathname).toBe('/')
+
+    await user.click(link)
+
+    expect(location().pathname).toBe(`/d/${DESIGN}`)
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { button: 1 }])(
+    'a ctrl-, cmd- or middle-click is left to the browser: %o',
+    (init) => {
+      const { location } = renderWithProviders(<MessageText body={`open ${internal()}`} />)
+
+      const notPrevented = fireEvent.click(screen.getByRole('link', { name: internal() }), init)
+
+      // The plain click above navigates; these must not, and must not be swallowed.
+      expect(notPrevented).toBe(true)
+      expect(location().pathname).toBe('/')
+    },
+  )
+
+  it('a mention chip and a link side by side', () => {
+    const { container } = renderWithProviders(
+      <MentionDirectoryContext.Provider value={directory}>
+        <MessageText body={`<@${GRACE}> ${OTHER_ORIGIN}/x`} />
+      </MentionDirectoryContext.Provider>,
+    )
+
+    expect(mentionOf(container, GRACE)).toHaveTextContent('@Grace Hopper')
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link')).toHaveTextContent(`${OTHER_ORIGIN}/x`)
+  })
+
+  it('backticks and other schemes stay text in the rendering', () => {
+    const body = '`https://a.example` javascript:alert(1) www.example.com https://ok.example'
+    const { container } = renderWithProviders(<MessageText body={body} />)
+
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'https://ok.example' })).toBeInTheDocument()
+    expect(container).toHaveTextContent(body)
   })
 })
