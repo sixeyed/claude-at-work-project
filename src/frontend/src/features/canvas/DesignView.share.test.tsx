@@ -233,6 +233,28 @@ describe('Share — the dialog and its list', () => {
     // …and the link in the box still carries the id, with the name it was opened with.
     expect(textBox()).toHaveValue(TEXT())
   })
+
+  it('opening again after a rename starts afresh: the new name, no old draft, no channel chosen', async () => {
+    const queryClient = createTestQueryClient()
+    const { user } = renderView({ queryClient })
+    await openAndChoose(user)
+    fireEvent.change(textBox(), { target: { value: 'a draft that must not survive' } })
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    act(() =>
+      queryClient.setQueryData(
+        designKeys.detail(WORKSPACE_ID, ID),
+        aDesign({ id: ID, name: 'Renamed', ownerId: ADA }),
+      ),
+    )
+    expect(await screen.findByRole('heading', { name: 'Renamed' })).toBeInTheDocument()
+    await openDialog(user)
+
+    expect(textBox()).toHaveValue(`Renamed ${DESIGN_URL()}`)
+    expect(await radioNamed('#general')).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Grace Hopper' })).not.toBeChecked()
+  })
 })
 
 describe('Share — Send', () => {
@@ -339,6 +361,9 @@ describe('Share — Send', () => {
     // Escape does nothing while it is in flight: a refusal would have nowhere to show.
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(screen.getByRole('dialog', { name: 'Share design' })).toBeInTheDocument()
+    // So does the Close button, which shares the dialog's one onClose.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('dialog', { name: 'Share design' })).toBeInTheDocument()
 
     await act(async () => held.release({ ok: true, data: aMessage({ id: SENT, channelId: GENERAL, body: TEXT() }) }))
 
@@ -364,6 +389,9 @@ describe('Share — when the send fails', () => {
     expect(sendButton()).toBeDisabled()
 
     await advance(1)
+    // A few ms more: TanStack delivers a mutation's state to the component through its own
+    // setTimeout(0), which under this clock lands just after the ack timer's instant.
+    await advance(10)
     expect(alertText()).toBe('The server did not confirm that message — it may still arrive.')
     expect(screen.getByRole('dialog', { name: 'Share design' })).toBeInTheDocument()
     expect(textBox()).toHaveValue(typed)

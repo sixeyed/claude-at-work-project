@@ -88,4 +88,9 @@ Plan review round 1, *Left for later stages*:
 - The textarea text is sent untrimmed and un-encoded (the directory in that test has a member named `rui`).
 
 ## Review responses
-(none — round 1)
+Round 2 (`DesignView.share.test.tsx` only; now 25 tests, all red with `Unable to find role="button" and name "Share"`/`"Copy link"`; typecheck still exactly the four TS2307):
+1. **Fixed.** The five-second-ack test advances a further 10 ms after the `advance(1)` that crosses 5000, with a comment on TanStack's `setTimeout(0)` delivery. The 4999 side still pins nothing shows early.
+2. **Fixed.** New test `opening again after a rename starts afresh`: open, choose `#general`, edit the text, Close, rename via `setQueryData`, open again → text is `Renamed <link>`, no radio checked (`#general` and `Grace Hopper`). Wrong builds it fails: name captured at first open; a kept draft; a kept channel choice.
+- Minor (Close/backdrop guard): **fixed for Close** — the in-flight test now clicks Close while in flight and expects the dialog to stay (a build guarding only Escape fails). Backdrop not covered.
+- Minor code-writer notes (`initialFocus`, ref guard, connected check before `emitSend`) are already in *For the code-writer* / reviewer's list; no test change.
+- Not run against a correct build here (no code exists); the reviewer's sketch confirmed the first fix's mechanism.
