@@ -495,6 +495,34 @@ by a values file. Two constraints remain the environment's:
   across genuinely different domains silently signs everyone out. See
   [`auth/cookies.py`](src/services/auth/auth/cookies.py).
 
+## Seed data
+
+A believable history for the chapter 10 assistant: the CollabHub team building CollabHub,
+June to December 2026 — about 17,600 messages across two workspaces, with designs, an answer
+key (`facts`) and planted prompt-injection bait for chapter 12's evals. It is a GitHub Release
+asset, so loading needs no API key:
+
+```bash
+docker compose up -d                 # the dev stack
+scripts/seed.sh                      # download seed-v1, check it, load it
+scripts/seed.sh --target k3d         # or into the k3d deploy
+scripts/seed.sh --force              # replace whatever users and messages are there
+```
+
+Sign in as `ada`, `grace` or `alan`; each has a few unread messages waiting. The generator
+is `tools/seed` (`uv run seed sources|facts|scenes|generate|validate|package`), and its design
+and plan are `docs/plans/ch10/01-seed-data-design.md` and `02-seed-data-plan.md`.
+
+Neither the messages nor the story they were generated from — the cast, the answer key, the
+bait, the scenes, the designs — are in the repo. Each release has two assets: `seed-vN.tar.gz`,
+which `scripts/seed.sh` loads, and `seed-vN-story.tar.gz`, which you need only to regenerate:
+
+```bash
+gh release download seed-v1 --pattern 'seed-v1-story.tar.gz*'
+shasum -a 256 -c seed-v1-story.tar.gz.sha256
+tar -xzf seed-v1-story.tar.gz -C tools/seed/story
+```
+
 ## Working in this repo
 
 Two project skills live in `.claude/skills/` and are used throughout the book:

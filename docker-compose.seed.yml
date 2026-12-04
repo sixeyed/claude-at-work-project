@@ -1,0 +1,11 @@
+# Publishes the two stores scripts/seed.sh writes to, for a seed load from the host.
+# The dev stack keeps Postgres and Redis off the host otherwise; this override is
+# used only by `scripts/seed.sh --target compose`, which applies it and puts the
+# containers back as they were afterwards.
+services:
+  postgres:
+    ports:
+      - "${SEED_POSTGRES_PORT:-55432}:5432"
+  redis-streams:
+    ports:
+      - "${SEED_REDIS_STREAMS_PORT:-56379}:6379"

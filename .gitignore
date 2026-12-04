@@ -106,3 +106,9 @@ logs/
 
 # Office temp lock files
 ~$*
+
+# The seed's story — cast, answer key, bait, scenes, designs, thread links — is a release
+# asset (seed-vN-story.tar.gz) like the messages, never committed. style.yaml stays in the
+# repo: the generator and the validator read it.
+tools/seed/story/*
+!tools/seed/story/style.yaml
