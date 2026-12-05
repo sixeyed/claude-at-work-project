@@ -141,6 +141,36 @@ def test_a_code_writer_may_not_edit_claude_md():
     )
 
 
+def test_a_test_writer_may_write_the_seed_tools_tests_and_the_smoke_packs():
+    # The seed loader is demo mode's (gh-50, -51, -52); the smoke pack proves a demo
+    # preview. Both are tests, so both are the test-writer's.
+    touched = ["tools/seed/tests/integration/test_load.py", "tests/smoke/fixtures.py"]
+
+    assert strays("test-writer", PATHS, touched) == ([], [])
+
+
+def test_a_test_writer_may_not_write_another_tools_tests():
+    # tools/delivery/tests holds the fixture these rules answer to: no stage rewrites its
+    # own permissions.
+    touched = ["tools/delivery/tests/unit/fixtures/deliver-rules.json", "tools/seed/seed/load.py"]
+
+    assert strays("test-writer", PATHS, touched) == (touched, [])
+
+
+def test_a_code_writer_may_write_the_seed_tool_but_not_its_tests():
+    touched = ["tools/seed/seed/load.py", "tools/seed/tests/unit/test_load.py"]
+
+    assert strays("code-writer", PATHS, touched) == ([], ["tools/seed/tests/unit/test_load.py"])
+
+
+def test_a_code_writer_may_not_write_the_delivery_tool_or_the_smoke_packs():
+    # A guard, true before the seed tool joined the scope and after: widening it reaches
+    # neither the runner's own rules nor a test.
+    touched = ["tools/delivery/delivery/run/rules.py", "tests/smoke/fixtures.py"]
+
+    assert strays("code-writer", PATHS, touched) == (touched, ["tests/smoke/fixtures.py"])
+
+
 def test_an_unconfined_stage_has_no_strays():
     # Every stage has a scope today; the rule for one without is "anything goes".
     assert write_scope("no-such-stage", PATHS) is None

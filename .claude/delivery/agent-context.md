@@ -15,9 +15,9 @@ code, then the acceptance-reviewer:
 |---|---|---|
 | **plan-writer** | turns the issue into an implementation plan | `docs/plans/<key>/01-implementation-plan.md` |
 | **plan-reviewer** | checks the plan against the issue, the exemplar and the code | its review |
-| **test-writer** | builds the plan's RED tasks: the failing tests | tests, and `docs/plans/<key>/02-red-tests.md` |
+| **test-writer** | builds the plan's RED tasks: the failing tests | tests — the services', the SPA's, `tools/seed/tests/`, `tests/bdd/` and `tests/smoke/` — and `docs/plans/<key>/02-red-tests.md` |
 | **test-reviewer** | checks the tests fail for the reasons the plan gives — the red gate | its review |
-| **code-writer** | builds the GREEN tasks until the tests pass, then the record and the verification | code, the docs the plan records, the plan's *Found while building*, `docs/test-report.md`, and `docs/plans/<key>/03-green-report.md` — never a test file or test helper |
+| **code-writer** | builds the GREEN tasks until the tests pass, then the record and the verification | code — `src/` and the seed tool, `tools/seed/`, never the delivery tool — the docs the plan records, the plan's *Found while building*, `docs/test-report.md`, and `docs/plans/<key>/03-green-report.md` — never a test file or test helper |
 | **code-reviewer** | checks the code against the plan, the tests and the conventions | its review |
 | **acceptance-reviewer** | deploys the branch's preview, runs the smoke packs, checks the issue's criteria and the record | `docs/plans/<key>/04-proof.md`, and its evidence under the ignored `build/acceptance/` |
 

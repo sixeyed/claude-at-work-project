@@ -245,6 +245,7 @@ TESTS = (
     "src/frontend/src/test/",
     "src/services/[^/]+/tests/",
     "src/services/testkit/",
+    "tools/seed/tests/",
 )
 
 
@@ -259,7 +260,7 @@ def write_scope(stage: str, paths: Paths) -> str | None:
         # Tests wherever each layer keeps them, the helpers they share, and the red report
         # — never production code, config or docs.
         mine = f"{paths.red_report}$|{plans}/reviews/test-writer-sendback-"
-        return "^(" + "|".join((*TESTS, "tests/bdd/", mine)) + ")"
+        return "^(" + "|".join((*TESTS, "tests/bdd/", "tests/smoke/", mine)) + ")"
     if stage == "acceptance-reviewer":
         # Its proof and a send-back on the branch; everything else under build/.
         return f"^{plans}/(04-proof\\.md$|reviews/acceptance-reviewer-sendback-)"
@@ -267,7 +268,7 @@ def write_scope(stage: str, paths: Paths) -> str | None:
         # Production code, config and docs anywhere — then write_denied takes the tests
         # back out. Not CLAUDE.md: it records no decision, and is a person's, like .claude/.
         return (
-            r"^(src/|docs/|charts/|docker/|scripts/|\.github/|\.env\.example$|docker-compose|"
+            r"^(src/|tools/seed/|docs/|charts/|docker/|scripts/|\.github/|\.env\.example$|docker-compose|"
             r"(pyproject\.toml|uv\.lock|ruff\.toml|README\.md)$)"
         )
     return None
