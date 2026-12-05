@@ -1,1 +1,3 @@
 01 plan-writer: ls src/frontend/src/features/* src/frontend/src/test src/frontend/src/lib/realtime src/frontend/src/lib/api src/frontend/src/stores src/frontend/src/component …
+03 plan-reviewer: grep -nE 'D58|D59' docs/design/07-open-decisions-register.md | cut -c1-200; grep -nA8 'class TokenResponse' src/services/auth/auth/schemas.py
+03 plan-reviewer: ls /home/runner/work/claude-at-work-project/claude-at-work-project/.venv/lib /home/runner/work/claude-at-work-project/caw-gh-50/.venv/lib
