@@ -75,6 +75,28 @@ describe('ReactionBar', () => {
     }
   })
 
+  it('read only shows counts without buttons (gh-50 Req 11, decision 22)', async () => {
+    const onToggle = vi.fn()
+    const reactions = [
+      { emoji: 'thumbsup', count: 3, reacted: false },
+      { emoji: 'heart', count: 1, reacted: true },
+    ]
+    const { container, rerender } = render(
+      <ReactionBar reactions={reactions} onToggle={onToggle} readOnly={false} />,
+    )
+    // The positive: the same reactions are buttons when the viewer may react.
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+
+    rerender(<ReactionBar reactions={reactions} onToggle={onToggle} readOnly />)
+
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
+    // What was there stays visible: each count is on screen, as text.
+    expect(container).toHaveTextContent('3')
+    expect(container).toHaveTextContent('1')
+    await userEvent.click(screen.getByText('3'))
+    expect(onToggle).not.toHaveBeenCalled()
+  })
+
   it('toggles the emoji that was clicked', async () => {
     const onToggle = vi.fn()
     render(

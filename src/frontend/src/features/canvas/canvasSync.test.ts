@@ -52,15 +52,20 @@ function applyAll(updates: Uint8Array[]): Y.Doc {
 interface Options {
   doc?: Y.Doc
   updateAck?: () => unknown
+  /** gh-50: a viewer's provider, which never writes (`{ readOnly }` is the fifth argument). */
+  readOnly?: boolean
 }
 
-function setUp({ doc = new Y.Doc(), updateAck = () => ({ ok: true }) }: Options = {}) {
+function setUp({ doc = new Y.Doc(), updateAck = () => ({ ok: true }), readOnly }: Options = {}) {
   const socket = new FakeSocket('token')
   socket.onEmit('join_document', () => JOINED)
   socket.onEmit('sync_step1', () => ({ ok: true }))
   socket.onEmit('sync_update', updateAck)
   const events = { onJoined: vi.fn(), onRefused: vi.fn() }
-  const sync = new CanvasSync(asSocket(socket), DOC_ID, doc, events)
+  const sync =
+    readOnly === undefined
+      ? new CanvasSync(asSocket(socket), DOC_ID, doc, events)
+      : new CanvasSync(asSocket(socket), DOC_ID, doc, events, { readOnly })
 
   const emitted = (event: string) => socket.emitted.filter((e) => e.event === event)
   /** The bytes of each `sync_update`, after checking each was for this design. */
@@ -366,6 +371,61 @@ describe('sending local edits', () => {
     // Once, from the diff: the cleared window has nothing left to send at the ack.
     expect(sent()).toHaveLength(1)
     expect(keysOf(applyAll(sent()))).toEqual(['in-window'])
+  })
+})
+
+describe('a read-only viewer (gh-50 decision 29)', () => {
+  /** A server doc, and a copy of it that has since deleted a shape: the handshake's delete set. */
+  function holdingADelete() {
+    const server = new Y.Doc()
+    edit(server, 'gone')
+    edit(server, 'stays')
+    const doc = copyOf(server)
+    doc.getMap('shapes').delete('gone')
+    return { server, doc }
+  }
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ] as const)(
+    'with readOnly %s the handshake sends %i sync_update for a doc holding a delete',
+    async (readOnly, expected) => {
+      const { server, doc } = holdingADelete()
+      const { join, sent, emitted } = setUp({ doc, readOnly })
+
+      await join(server)
+
+      // It joined, and answered the server's vector so it receives the design, either way.
+      expect(emitted('join_document')).toHaveLength(1)
+      expect(emitted('sync_step1')).toHaveLength(1)
+      expect(sent()).toHaveLength(expected)
+    },
+  )
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ] as const)('with readOnly %s a local edit sends %i sync_update', async (readOnly, expected) => {
+    const { doc, join, sent, advance } = setUp({ readOnly })
+    await join()
+
+    edit(doc, 'drawn')
+    await advance(500)
+
+    expect(sent()).toHaveLength(expected)
+  })
+
+  it('still applies what the server relays, and answers its sync_step1', async () => {
+    const { socket, doc, join, emitted } = setUp({ readOnly: true })
+    await join()
+    const other = new Y.Doc()
+    edit(other, 'theirs')
+
+    socket.serverEmit('update', Y.encodeStateAsUpdate(other))
+
+    expect(keysOf(doc)).toEqual(['theirs'])
+    expect(emitted('sync_step1')).toHaveLength(1)
   })
 })
 

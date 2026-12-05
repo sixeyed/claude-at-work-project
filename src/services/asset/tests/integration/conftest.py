@@ -73,18 +73,18 @@ def build_settings(postgres_dsn: str, redis: RedisServer, garage: GarageServer, 
 
 
 @pytest.fixture
-async def client(
-    postgres_dsn: str,
-    redis_server: RedisServer,
-    garage_server: GarageServer,
-    tokens: Tokens,
-    engine,
-) -> AsyncIterator[httpx.AsyncClient]:
+def app_settings(postgres_dsn: str, redis_server: RedisServer, garage_server: GarageServer):
+    """The settings `client` builds its app from, for a test that builds the app itself
+    (the read-only route walk needs the `FastAPI` object, not only a client)."""
+    return build_settings(postgres_dsn, redis_server, garage_server)
+
+
+@pytest.fixture
+async def client(app_settings, tokens: Tokens, engine) -> AsyncIterator[httpx.AsyncClient]:
     """The Asset app on an ASGI transport, against the real containers."""
     from asset.main import create_app
 
-    settings = build_settings(postgres_dsn, redis_server, garage_server)
-    async with asgi_client(create_app(settings, key_source=tokens.key_source())) as c:
+    async with asgi_client(create_app(app_settings, key_source=tokens.key_source())) as c:
         yield c
 
 

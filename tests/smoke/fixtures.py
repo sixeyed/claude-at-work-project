@@ -85,8 +85,24 @@ def api(playwright: Playwright, origin: str) -> Iterator[APIRequestContext]:
     context.dispose()
 
 
+#: Why a check that signs in or writes does not run against a demo deploy (gh-50 Req 15).
+DEMO_SKIP_REASON = "demo mode: no sign-in"
+
+
 @pytest.fixture(scope="session")
-def ada_context(browser: Browser, origin: str) -> Iterator[BrowserContext]:
+def demo_mode(api: APIRequestContext) -> bool:
+    """Whether this deploy is a read-only demo: `GET /api/v1/auth/config` says `demoMode`.
+
+    A deploy that predates the route answers something else, and is not a demo.
+    """
+    response = api.get("/api/v1/auth/config")
+    return bool(response.ok and response.json().get("demoMode") is True)
+
+
+@pytest.fixture(scope="session")
+def ada_context(browser: Browser, origin: str, demo_mode: bool) -> Iterator[BrowserContext]:
+    if demo_mode:
+        pytest.skip(DEMO_SKIP_REASON)
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     page = context.new_page()
     sign_in = SignInPage(page, origin)
