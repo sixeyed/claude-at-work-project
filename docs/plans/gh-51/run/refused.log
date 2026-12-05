@@ -1,2 +1,7 @@
 01 plan-writer: grep -n -o "^| D[0-9a-z]* | .\{0,200\}" docs/design/07-open-decisions-register.md | grep -E "^(105|116|163|198|199):"
 02 plan-reviewer: wc -l docs/plans/gh-51/01-implementation-plan.md docs/plans/exemplar-implementation-plan.md; git merge-base HEAD main; git log --oneline -3; grep -n "0x0C011A …
+05 test-writer: uv run --all-packages pytest tools/seed/tests/unit/test_demo.py tools/seed/tests/unit/test_ids.py -q 2>&1 | tail -8
+05 test-writer: cat >> tools/seed/tests/integration/test_load.py <<'EOF' …
+05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
+05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
+05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py

@@ -658,6 +658,128 @@ describe('demo mode', () => {
   })
 })
 
+/*
+ * `restartViewer` (gh-51 Req 10, plan decision 29): after a new demo cycle the SPA asks for a
+ * *bare* viewer token, so it lands in the workspace a bare request lands in, not the one the
+ * visitor had switched to. It is queued like a switch in `spending`, and a failure keeps the
+ * session. Same fake time and helpers as the demo block above.
+ */
+describe('restartViewer', () => {
+  it('restart_viewer_asks_a_bare_token_and_lands_in_its_workspace', async () => {
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    await session.changeWorkspace(AWAY)
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+
+    await session.restartViewer()
+
+    // `{}`, not `{ workspaceId: AWAY }`: the answer's workspace is the server's default.
+    expect(viewerBodies()).toEqual([{}, { workspaceId: AWAY }, {}])
+    expect(signedInSession(session).activeWorkspaceId).toBe(HOME)
+    expect(signedInSession(session).readOnly).toBe(true)
+  })
+
+  it('a_failed_restart_keeps_the_session', async () => {
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    await session.changeWorkspace(AWAY)
+    const seen: string[] = []
+    session.subscribe(() => seen.push(session.snapshot().status))
+    auth.problem('post', '/api/v1/auth/viewer', 500, { title: 'Internal error' })
+
+    await session.restartViewer()
+
+    // The positive: the restart did ask, and was refused.
+    expect(viewerBodies()).toEqual([{}, { workspaceId: AWAY }, {}])
+    expect(session.snapshot().status).toBe('signedIn')
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+    expect(seen).not.toContain('signedOut')
+  })
+
+  it('a_restart_waits_for_a_renewal_in_flight', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    await session.changeWorkspace(AWAY)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let asked = 0
+    // Installed after the switch, so what is held is the renewal's request.
+    auth.viewer(async (body) => {
+      asked += 1
+      const reply = viewerPair(body.workspaceId ?? HOME)
+      if (asked === 1) await held
+      return reply
+    })
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS + 1)
+    await until(() => viewerCalls().length === 3)
+    expect(viewerBodies()[2]).toEqual({ workspaceId: AWAY })
+
+    const restarting = session.restartViewer()
+    await pause(100)
+    // Held behind the renewal: no request of its own yet. A build that does not queue sends it now.
+    expect(viewerCalls()).toHaveLength(3)
+    release()
+    await restarting
+    await pause(100)
+
+    expect(viewerBodies()).toEqual([{}, { workspaceId: AWAY }, { workspaceId: AWAY }, {}])
+    // The restart is adopted last: a build that overlapped them would end in AWAY.
+    expect(signedInSession(session).activeWorkspaceId).toBe(HOME)
+  })
+
+  it('a_renewal_firing_during_a_restart_joins_it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    await session.changeWorkspace(AWAY)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let asked = 0
+    auth.viewer(async (body) => {
+      asked += 1
+      const reply = viewerPair(body.workspaceId ?? HOME)
+      if (asked === 1) await held
+      return reply
+    })
+    const restarting = session.restartViewer()
+    await until(() => viewerCalls().length === 3)
+    expect(viewerBodies()[2]).toEqual({})
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS + 1)
+    await pause(100)
+    // The renewal came due while the restart's request was held, and asked for nothing.
+    expect(viewerCalls()).toHaveLength(3)
+    release()
+    await restarting
+    await pause(100)
+
+    expect(viewerBodies()).toEqual([{}, { workspaceId: AWAY }, {}])
+    expect(signedInSession(session).activeWorkspaceId).toBe(HOME)
+  })
+
+  it('a_restart_with_demo_off_sends_nothing', async () => {
+    // The default `GET /auth/config` says `demoMode: false`; the positive is the first test.
+    auth.refresh(pair(AWAY))
+    await session.start()
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+
+    await session.restartViewer()
+
+    expect(viewerCalls()).toHaveLength(0)
+    expect(refreshCalls()).toHaveLength(1) // `start()`'s own, none from the restart
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+  })
+})
+
 describe('updateProfile', () => {
   const RENAMED: Profile = { ...PROFILE, displayName: 'Ada New' }
 

@@ -7,6 +7,7 @@ what a new environment most often gets wrong — and leaves a screenshot of each
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -95,6 +96,17 @@ def test_a_viewer_cannot_post(api: APIRequestContext, demo_mode: bool, run_id: s
     )
     assert refused.status == 403, refused.status
     assert refused.json()["detail"] == READ_ONLY
+
+
+def test_a_demo_deploy_has_a_cycle(api: APIRequestContext, demo_mode: bool) -> None:
+    """Demo reset, Req 8: a reset writes `demo:cycle` last, and the config route reads it."""
+    if not demo_mode:
+        pytest.skip("not a demo deploy")
+    response = api.get("/api/v1/auth/config")
+    assert response.ok, response.status
+    cycle = response.json()["cycleId"]
+    assert cycle is not None, "no cycle: the deploy was never reset, or R1 was unreachable"
+    assert uuid.UUID(cycle).version == 7, cycle
 
 
 def test_ada_signs_in_to_the_shared_workspace(ada: ChatPage, shot: Shot) -> None:

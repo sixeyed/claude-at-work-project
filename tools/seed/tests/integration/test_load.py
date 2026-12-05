@@ -519,3 +519,118 @@ async def test_thread_links_without_an_origin_are_refused(
     with pytest.raises(ValueError, match="origin"):
         await load(linked_pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url,
                    force=False)  # fmt: skip
+
+
+# --- gh-51: `--force` leaves no stale search document, and nothing loads over a running seed ---
+
+
+async def plant_stale_document(elasticsearch) -> None:
+    """A document for a message that is in no package: what a `--force` reload used to leave."""
+    from worker.index import ensure_messages_index
+
+    await ensure_messages_index(elasticsearch)
+    await elasticsearch.index(
+        index="messages",
+        id="stale",
+        document={"messageId": "stale", "channelId": "c", "body": "stale"},
+        refresh=True,
+    )
+
+
+async def stale_count(elasticsearch) -> int:
+    return (await elasticsearch.count(index="messages"))["count"]
+
+
+async def test_force_reload_leaves_no_stale_search_document(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url, elasticsearch, elasticsearch_url
+):
+    from worker.index import MESSAGES_MAPPINGS
+
+    dsns = Dsns(auth=auth_dsn, messaging=messaging_dsn)
+    await plant_stale_document(elasticsearch)
+
+    await load(pkg, dsns, streams_url, force=False, elasticsearch_url=elasticsearch_url)
+    # The positive: only `--force` clears search; a first load beside an index leaves it alone.
+    assert await stale_count(elasticsearch) == 1
+
+    await load(pkg, dsns, streams_url, force=True, elasticsearch_url=elasticsearch_url)
+
+    assert await stale_count(elasticsearch) == 0
+    assert set(await elasticsearch.indices.get_alias(name="messages")) == {"messages-v1"}
+    mapping = (await elasticsearch.indices.get_mapping(index="messages-v1"))["messages-v1"]
+    assert mapping["mappings"]["dynamic"] == "strict"
+    assert mapping["mappings"]["properties"] == MESSAGES_MAPPINGS["properties"]
+
+
+async def test_force_on_an_empty_stack_still_empties_search(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url, elasticsearch, elasticsearch_url
+):
+    """No users or messages, so the "already loaded" branch never runs; a stale index
+    beside an empty database is still emptied by `--force` (plan decision 26)."""
+    await plant_stale_document(elasticsearch)
+    assert await scalar(auth_dsn, "select count(*) from users") == 0
+
+    await load(
+        pkg,
+        Dsns(auth=auth_dsn, messaging=messaging_dsn),
+        streams_url,
+        force=True,
+        elasticsearch_url=elasticsearch_url,
+    )
+
+    assert await stale_count(elasticsearch) == 0
+
+
+async def test_load_force_without_an_elasticsearch_url_is_refused(
+    empty, pkg, tmp_path, auth_dsn, messaging_dsn, streams_url, elasticsearch_url, elasticsearch,
+    monkeypatch, capsys
+):  # fmt: skip
+    import asyncio
+
+    from seed.cli import main
+
+    await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
+    out = tmp_path / "again"
+    out.mkdir()
+    path = package(out, 1, BIBLE, [], [], pkg.messages)
+    monkeypatch.setenv("AUTH_POSTGRES_DSN", auth_dsn)
+    monkeypatch.setenv("MESSAGING_POSTGRES_DSN", messaging_dsn)
+    monkeypatch.setenv("REDIS_STREAMS_URL", streams_url)
+    monkeypatch.delenv("ELASTICSEARCH_URL", raising=False)
+
+    refused = await asyncio.to_thread(main, ["load", str(path), "--force"])
+
+    assert refused == 2
+    assert "ELASTICSEARCH_URL" in capsys.readouterr().err
+    assert await scalar(messaging_dsn, "select count(*) from messages") == 5
+
+    # The positive: with the URL given, the same command runs.
+    monkeypatch.setenv("ELASTICSEARCH_URL", elasticsearch_url)
+    ran = await asyncio.to_thread(main, ["load", str(path), "--force"])
+    assert ran == 0
+
+
+async def test_a_held_lock_refuses_a_load_and_changes_nothing(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url, elasticsearch, elasticsearch_url
+):
+    from seed.stores import SeedInProgress
+
+    dsns = Dsns(auth=auth_dsn, messaging=messaging_dsn)
+    await load(pkg, dsns, streams_url, force=False, elasticsearch_url=elasticsearch_url)
+    await plant_stale_document(elasticsearch)
+    key = 1592593753  # 0x5EED0D59, written out
+    holder = create_async_engine(auth_dsn)
+    async with holder.connect() as conn:
+        assert (await conn.execute(text("select pg_try_advisory_lock(:k)"), {"k": key})).scalar()
+
+        with pytest.raises(SeedInProgress):
+            await load(pkg, dsns, streams_url, force=True, elasticsearch_url=elasticsearch_url)
+
+        assert await scalar(messaging_dsn, "select count(*) from messages") == 5
+        assert await stale_count(elasticsearch) == 1
+        await conn.execute(text("select pg_advisory_unlock(:k)"), {"k": key})
+    await holder.dispose()
+
+    # The positive: once released, the same call runs and clears search.
+    await load(pkg, dsns, streams_url, force=True, elasticsearch_url=elasticsearch_url)
+    assert await stale_count(elasticsearch) == 0
