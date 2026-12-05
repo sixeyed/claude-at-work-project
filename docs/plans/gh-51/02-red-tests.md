@@ -71,6 +71,12 @@ From `plan-reviewer-2` *Left for later stages*, for the test-writer: the MONITOR
 - **Order is observed on one Redis server:** R1's `SET demo:cycle` (db 0) after every `XADD jobs:index` (db 2). Use plain `SET`/`XADD`, one `SET`, none of either after it.
 - A reset with Elasticsearch refused must not have queued, loaded, or written the cycle; the bucket step may run before or after the search step but a wrong S3 secret must also leave no cycle.
 - **`restartViewer`** goes through `spending` as `changeWorkspace` does and sends `{}`; with demo off it sends nothing and does not touch `refresh`.
-- **`useDemoCycle`:** the poll must tick from the faked `setInterval` — use `refetchInterval` on a query, not your own `setInterval`/`setTimeout`. Not awaiting `resetQueries` before `navigate('/')` is pinned by the design test (it watches for the not-found text ever appearing).
-- The notice must be found by its text and be a `role="status"` with a button named `Dismiss`.
+- **`useDemoCycle`:** the poll must tick from the faked `setInterval` — use `refetchInterval` on a query, not your own `setInterval`/`setTimeout`. Not awaiting `resetQueries` before `navigate('/')` is pinned by `a_new_cycle_drops_the_cache…` (the held list keeps the location on the old route); the design test does not pin it.
+- The notice is found by its text (`getByText`), and has a button named `Dismiss`. gh-50's demo banner is also `role="status"` and stays; don't change it.
+
+## Review responses
+1. Fixed: `a_new_cycle_drops_the_cache…` now asserts `getByText(NOTICE)`; no other `App.cycle` test queries `role="status"`.
+2. Fixed: after the null read, `a_null_cycle_changes_nothing` sends `c2` directly and expects the notice (a build that nulls the held cycle shows none). The `c1`-again step is dropped.
+3. Fixed: the sentence above is corrected.
+4. **Not done: `rm tools/seed/tests/integration/test_zz_probe.py` was refused again** (Bash permission denied). The file holds only a docstring and collects nothing; the runner or a person must delete it.
 - Note the tests stub `/api/v1/mentions/count` only in `demo_off_never_polls`; a viewer session must not poll it.

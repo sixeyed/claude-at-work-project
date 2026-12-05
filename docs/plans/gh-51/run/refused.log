@@ -5,3 +5,4 @@
 05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
 05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
 05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
+07 test-writer: rm tools/seed/tests/integration/test_zz_probe.py

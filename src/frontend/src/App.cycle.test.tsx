@@ -235,7 +235,8 @@ describe('the demo cycle', () => {
     release()
     await until(() => !!screen.queryByText('fresh-room'), 'the new list shown')
     await until(() => location().pathname === `/c/${general.id}`, 'general opened')
-    expect(screen.getByRole('status')).toHaveTextContent(NOTICE)
+    // Found by its text: gh-50's demo banner is a `role="status"` too.
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
     expect(screen.queryByText('old-room')).not.toBeInTheDocument()
   })
 
@@ -326,15 +327,8 @@ describe('the demo cycle', () => {
     expect(bareViewerRequests()).toBe(1)
     expect(location().pathname).toBe(`/c/${general.id}`)
 
-    // The held cycle survived the null: c1 again is nothing, and c2 is a restart.
-    const second = configReads()
-    deploy.setCycle('c1')
-    await advance(60_000)
-    await until(() => configReads() > second, 'the poll read c1 again')
-    await settle()
-    expect(notice()).not.toBeInTheDocument()
-    expect(bareViewerRequests()).toBe(1)
-
+    // The held cycle survived the null: c2 straight after it is a restart. A build that
+    // overwrote the held cycle with null would take c2 for a first cycle and show nothing.
     deploy.setCycle('c2')
     await advance(60_000)
     await until(() => !!notice(), 'the notice for c2')
