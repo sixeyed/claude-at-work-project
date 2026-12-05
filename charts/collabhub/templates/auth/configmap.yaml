@@ -16,4 +16,5 @@ data:
   {{- range $key, $value := $component.env }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
+  DEMO_MODE: {{ ternary "true" "false" $.Values.demo.enabled | quote }}
 {{- end }}

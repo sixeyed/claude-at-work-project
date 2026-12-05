@@ -10,6 +10,7 @@
 import { NavLink } from 'react-router-dom'
 
 import { DesignsIcon, SearchIcon } from '../../components/icons'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { MentionsLink } from '../mentions/MentionsLink'
 import { sidebarRow } from './sidebarRow'
 
@@ -21,11 +22,20 @@ interface Props {
 }
 
 export function SidebarNav({ accessToken, workspaceId, onNavigate }: Props) {
+  // A viewer has no mentions to be told about, and its token would only ask for a count of
+  // none: the row, and the request behind it, are not there (D58).
+  const readOnly = useReadOnly()
   return (
     <ul className="flex flex-col p-2">
-      <li>
-        <MentionsLink accessToken={accessToken} workspaceId={workspaceId} onNavigate={onNavigate} />
-      </li>
+      {!readOnly && (
+        <li>
+          <MentionsLink
+            accessToken={accessToken}
+            workspaceId={workspaceId}
+            onNavigate={onNavigate}
+          />
+        </li>
+      )}
       <li>
         <NavLink
           to="/search"

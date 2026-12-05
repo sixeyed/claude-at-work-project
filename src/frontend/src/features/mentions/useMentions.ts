@@ -22,6 +22,7 @@ import {
   mentionCount,
   type Message,
 } from '../../lib/api/messaging'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { channelKeys, CHANNEL_POLL_MS } from '../channels/useChannels'
 import { mentionKeys } from './mentionKeys'
 import { mentionsOf } from './mentionTokens'
@@ -99,7 +100,11 @@ export function useMarkThreadSeen(
     .map((reply) => `${reply.id}:${reply.version}`)
     .join(',')
 
+  // A viewer has no mentions to see, and the server refuses the write (D58).
+  const readOnly = useReadOnly()
+
   useEffect(() => {
+    if (readOnly) return
     void markThreadSeen(token.current, rootId)
       .then(() =>
         Promise.all([
@@ -110,5 +115,5 @@ export function useMarkThreadSeen(
       )
       // Nothing to show for a failed post: the pill stays, and the next open or poll retries.
       .catch(() => undefined)
-  }, [queryClient, workspaceId, rootId, mentioning])
+  }, [queryClient, workspaceId, rootId, mentioning, readOnly])
 }

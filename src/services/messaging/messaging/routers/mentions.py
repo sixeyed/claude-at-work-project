@@ -23,7 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from messaging import mentions, realtime
 from messaging.db import session as db_session
 from messaging.schemas import MentionCountResponse, MentionListResponse, MentionResponse
-from shared import PageRequest, ProblemException, UserPrincipal, page_request_for, require_user
+from shared import (
+    PageRequest,
+    ProblemException,
+    UserPrincipal,
+    page_request_for,
+    require_user,
+    require_writer,
+)
 
 router = APIRouter(prefix="/api/v1/mentions", tags=["mentions"])
 
@@ -82,7 +89,7 @@ async def count_new_mentions(
 @router.post("/{message_id}/seen", status_code=status.HTTP_204_NO_CONTENT)
 async def mark_mention_seen(
     message_id: uuid.UUID,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> None:

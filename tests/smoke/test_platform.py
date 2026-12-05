@@ -10,15 +10,22 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from bdd.pages.chat_page import ChatPage
 from playwright.sync_api import APIRequestContext, Browser, Page, expect
 
-from smoke.fixtures import PNG, SHARED_WORKSPACE
+from smoke.fixtures import DEMO_SKIP_REASON, PNG, SHARED_WORKSPACE
 
 Shot = Callable[[Page, str], Path]
 
+READ_ONLY = "This demo is read-only."
 
-def test_the_app_loads_without_errors(browser: Browser, origin: str, shot: Shot) -> None:
+
+def test_the_app_loads_without_errors(
+    browser: Browser, origin: str, shot: Shot, demo_mode: bool
+) -> None:
+    if demo_mode:
+        pytest.skip(DEMO_SKIP_REASON)
     context = browser.new_context()
     page = context.new_page()
     errors: list[str] = []
@@ -45,6 +52,49 @@ def test_the_internal_api_is_not_routed(api: APIRequestContext) -> None:
     response = api.get("/api/v1/internal/channels")
     content_type = response.headers.get("content-type", "")
     assert content_type.startswith("text/html"), content_type
+
+
+def test_the_demo_opens_as_the_viewer(
+    browser: Browser, origin: str, shot: Shot, demo_mode: bool
+) -> None:
+    """Demo mode, Req 10 and 11: no sign-in anywhere, the banner, and `#general` open."""
+    if not demo_mode:
+        pytest.skip("not a demo deploy")
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        chat = ChatPage(page, origin)
+        chat.open()
+        assert chat.demo_banner_visible()
+        assert chat.channel_header_name() == "general"
+        expect(page.get_by_test_id("sign-in")).to_have_count(0)
+        shot(page, "demo-general")
+        assert errors == []
+    finally:
+        context.close()
+
+
+def test_a_viewer_cannot_post(api: APIRequestContext, demo_mode: bool, run_id: str) -> None:
+    """Demo mode, Req 6: the viewer's token reads `#general` and its post is a 403."""
+    if not demo_mode:
+        pytest.skip("not a demo deploy")
+    issued = api.post("/api/v1/auth/viewer", data={})
+    assert issued.ok, issued.status
+    headers = {"Authorization": f"Bearer {issued.json()['accessToken']}"}
+
+    channels = api.get("/api/v1/channels?limit=200", headers=headers)
+    assert channels.ok, channels.status
+    general = next(c for c in channels.json()["items"] if c["name"] == "general")
+
+    refused = api.post(
+        f"/api/v1/channels/{general['id']}/messages",
+        data={"body": f"{run_id} a viewer cannot post"},
+        headers=headers,
+    )
+    assert refused.status == 403, refused.status
+    assert refused.json()["detail"] == READ_ONLY
 
 
 def test_ada_signs_in_to_the_shared_workspace(ada: ChatPage, shot: Shot) -> None:

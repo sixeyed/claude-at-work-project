@@ -60,6 +60,7 @@ from shared import (
     UserPrincipal,
     page_request_for,
     require_user,
+    require_writer,
     uuid7,
 )
 
@@ -293,7 +294,7 @@ async def send_message(
     channel_id: uuid.UUID,
     body: SendMessageRequest,
     request: Request,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
     jobs: JobQueue = Depends(indexing.queue),
@@ -438,7 +439,7 @@ async def get_thread(
 @router.post("/{message_id}/thread/seen", status_code=status.HTTP_204_NO_CONTENT)
 async def mark_thread_seen(
     message_id: uuid.UUID,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> None:
@@ -520,7 +521,7 @@ async def edit_message(
     message_id: uuid.UUID,
     body: EditMessageRequest,
     request: Request,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
     jobs: JobQueue = Depends(indexing.queue),
@@ -589,7 +590,7 @@ async def edit_message(
 @router.delete("/{message_id}", response_model=MessageResponse)
 async def delete_message(
     message_id: uuid.UUID,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
     jobs: JobQueue = Depends(indexing.queue),

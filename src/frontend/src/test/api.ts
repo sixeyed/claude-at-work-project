@@ -18,6 +18,7 @@ import { http, HttpResponse, type DefaultBodyType } from 'msw'
 import { setupServer } from 'msw/node'
 
 import type {
+  AuthConfig,
   Clock,
   Preferences,
   Profile,
@@ -51,6 +52,12 @@ const defaults = [
   http.post(`${MESSAGING_URL}/api/v1/messages/:message_id/thread/seen`, async ({ request }) => {
     await record(request)
     return new HttpResponse(null, { status: 204 })
+  }),
+  // gh-50 Req 10: `App` reads Auth's config before anything else, so every App suite meets
+  // it. The default is an ordinary deploy; a demo test's own `auth.config` wins.
+  http.get(`${AUTH_URL}/api/v1/auth/config`, async ({ request }) => {
+    await record(request)
+    return HttpResponse.json({ demoMode: false, cycleId: null } satisfies AuthConfig)
   }),
 ]
 
@@ -469,6 +476,15 @@ export const auth = {
       }),
     )
   },
+  /** `GET /auth/config` — what the SPA reads first (gh-50). Replaces the default (demo off). */
+  config: (config: AuthConfig) => authJson('get', '/api/v1/auth/config', { ...config }),
+  /**
+   * `POST /auth/viewer`, the demo's token. The body is `{workspaceId}` or `{}`. A function
+   * reply is asked on every request and may return a promise, which holds that request in
+   * flight (it is recorded on arrival); `Refused` answers with a problem instead.
+   */
+  viewer: (reply: AuthReply<{ workspaceId?: string }, TokenPair>): void =>
+    authReply('post', '/api/v1/auth/viewer', reply),
   refresh: (pair: TokenPair) => authJson('post', '/api/v1/auth/refresh', { ...pair }),
   exchange: (pair: TokenPair) => authJson('post', '/api/v1/auth/token', { ...pair }),
   switchWorkspace: (pair: TokenPair) =>

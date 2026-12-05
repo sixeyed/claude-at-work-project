@@ -46,7 +46,14 @@ from messaging.schemas import (
     OpenDmRequest,
     UpdateChannelRequest,
 )
-from shared import PageRequest, ProblemException, UserPrincipal, page_request_for, require_user
+from shared import (
+    PageRequest,
+    ProblemException,
+    UserPrincipal,
+    page_request_for,
+    require_user,
+    require_writer,
+)
 
 router = APIRouter(prefix="/api/v1/channels", tags=["channels"])
 
@@ -172,7 +179,7 @@ async def list_channels(
 @router.post("", response_model=ChannelResponse, status_code=status.HTTP_201_CREATED)
 async def create_channel(
     body: CreateChannelRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> ChannelResponse:
     """Create a channel, with the caller as its admin."""
@@ -205,7 +212,7 @@ async def create_channel(
 @router.post("/dm", response_model=ChannelResponse)
 async def open_direct_message(
     body: OpenDmRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> ChannelResponse:
     """Open the caller's one DM with another person: found, or created.
@@ -244,7 +251,7 @@ async def get_channel(
 async def update_channel(
     channel_id: uuid.UUID,
     body: UpdateChannelRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> ChannelResponse:
     """Rename a channel, or change its topic. Channel admins only.
@@ -289,7 +296,7 @@ async def update_channel(
 @router.delete("/{channel_id}", response_model=ChannelResponse)
 async def archive_channel(
     channel_id: uuid.UUID,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> ChannelResponse:
@@ -359,7 +366,7 @@ async def list_members(
 async def add_member(
     channel_id: uuid.UUID,
     body: AddChannelMemberRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> ChannelMemberResponse:
@@ -391,7 +398,7 @@ async def add_member(
 async def remove_member(
     channel_id: uuid.UUID,
     user_id: uuid.UUID,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> None:

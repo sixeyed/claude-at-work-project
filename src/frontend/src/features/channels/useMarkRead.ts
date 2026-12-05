@@ -16,6 +16,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { snapshot } from '../../lib/auth/session'
 import type { Socket } from '../../lib/realtime/socket'
 import { cachedLastReadId, holdLocalRead, writeLocalRead } from './readCache'
@@ -31,6 +32,7 @@ export function useMarkRead(
   channelId: string,
 ): { request: (messageId: string) => void; connected: boolean; flush: () => void } {
   const queryClient = useQueryClient()
+  const readOnly = useReadOnly()
   const throttle = useRef<ReadThrottle | null>(null)
   const [connected, setConnected] = useState(socket?.connected ?? false)
 
@@ -92,9 +94,15 @@ export function useMarkRead(
     }
   }, [socket, workspaceId, queryClient])
 
+  // A viewer's markers are the loader's and never move (D58): the server would refuse the
+  // write, and the badge must not clear on a read that was never recorded. Nothing is asked
+  // of the throttle, so nothing is ever held for `flush` to send.
   const request = useCallback(
-    (messageId: string) => throttle.current?.request(channelId, messageId),
-    [channelId],
+    (messageId: string) => {
+      if (readOnly) return
+      throttle.current?.request(channelId, messageId)
+    },
+    [channelId, readOnly],
   )
 
   // Sends this channel's held read now. A jump starting on the open channel calls

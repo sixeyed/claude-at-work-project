@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import names
 from auth.models import ExternalIdentity, User, Workspace, WorkspaceMember
-from shared import Page, PageRequest, build_page, uuid7
+from shared import VIEWER_ROLE, Page, PageRequest, build_page, uuid7
 
 OWNER = "owner"
 ADMIN = "admin"
@@ -25,6 +25,19 @@ MEMBER = "member"
 GUEST = "guest"
 
 ROLES = (OWNER, ADMIN, MEMBER, GUEST)
+
+# The read-only role (D58). Deliberately outside ROLES: `PATCH …/members/{id}` offers
+# only what ROLES holds, so nobody can be made a viewer through the API — only the
+# seed loader writes one, for the demo's shared identity below.
+VIEWER = VIEWER_ROLE
+# The one identity demo mode signs everyone in as. A fixed id so the loader, Auth and
+# the tests agree on it; `.invalid` is a reserved TLD, so no IdP can ever verify that
+# address and link a real sign-in to this account by email (`link_identity` case 2).
+VIEWER_USER_ID = uuid.UUID("00000000-0000-7000-8000-00000000d3e0")
+VIEWER_DISPLAY_NAME = "Demo viewer"
+VIEWER_EMAIL = "viewer@demo.invalid"
+# Where a bare `POST /auth/viewer` lands, when the viewer belongs to it.
+VIEWER_DEFAULT_WORKSPACE = "CollabHub"
 # Who may change membership. Kept here rather than in the router because it is a
 # fact about the authorization model, not about HTTP.
 MANAGING_ROLES = (OWNER, ADMIN)
@@ -216,6 +229,18 @@ def default_membership(found: list[Membership]) -> Membership | None:
     happens to be the oldest row you belong to. Ties break on join order.
     """
     return next((m for m in found if m.role == OWNER), None) or next(iter(found), None)
+
+
+def viewer_membership(found: list[Membership]) -> Membership | None:
+    """Which workspace the viewer's token is scoped to when the caller names none.
+
+    The one named `CollabHub`, else the oldest by `(created_at, id)` — never
+    `found[0]`, whose order is join order and means nothing here.
+    """
+    named = next((m for m in found if m.workspace.name == VIEWER_DEFAULT_WORKSPACE), None)
+    if named is not None:
+        return named
+    return min(found, key=lambda m: (m.workspace.created_at, m.workspace.id), default=None)
 
 
 async def memberships(session: AsyncSession, user_id: uuid.UUID) -> list[Membership]:

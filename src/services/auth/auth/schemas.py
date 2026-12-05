@@ -79,6 +79,24 @@ class SwitchWorkspaceRequest(CamelRequest):
     workspace_id: uuid.UUID
 
 
+class ViewerTokenRequest(CamelRequest):
+    """Demo mode's token request. The workspace is a *target*, checked against the
+    viewer's own memberships before it is trusted — never a claim."""
+
+    workspace_id: uuid.UUID | None = None
+
+
+class AuthConfigResponse(CamelModel):
+    """What the SPA asks before it does anything else: is this a demo deploy?
+
+    `cycle_id` is reserved for the wipe-and-reload cycle (a later issue) and is
+    always null for now.
+    """
+
+    demo_mode: bool
+    cycle_id: str | None = None
+
+
 class ServiceTokenRequest(CamelRequest):
     grant_type: str
     client_id: str

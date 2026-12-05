@@ -69,6 +69,32 @@ describe('offeredActions', () => {
     expect(offeredActions(pending, admin)).toEqual([])
   })
 
+  it('a read-only viewer is offered reply and link only (gh-50 Req 11, decision 21)', () => {
+    // The strongest viewer there could be: the author of the message, and a channel admin.
+    // Reply opens the thread to read it, and Copy link writes nothing.
+    const message = aMessage({ authorId: ADA })
+    const viewer = { ...asAda, myRole: 'admin' as string | null, readOnly: true }
+
+    expect(offeredActions(message, viewer)).toEqual(['reply', 'link'])
+    // The positive: the same inputs without the flag offer all five.
+    expect(offeredActions(message, { ...viewer, readOnly: false })).toEqual([
+      'react',
+      'reply',
+      'link',
+      'edit',
+      'delete',
+    ])
+    // Reply is still the thread rule's: none in a thread panel's row, none on a reply.
+    expect(offeredActions(message, { ...viewer, threads: false })).toEqual(['link'])
+    expect(offeredActions(aMessage({ authorId: ADA, threadRootId: 'a-root' }), viewer)).toEqual([
+      'link',
+    ])
+    // And a tombstone keeps its link, as for everyone.
+    expect(
+      offeredActions(aMessage({ body: '', deletedAt: '2026-09-15T09:32:00Z' }), viewer),
+    ).toEqual(['link'])
+  })
+
   it('a tombstone offers Copy link and nothing else, even to its admin author', () => {
     const live = aMessage({ authorId: ADA })
     const tombstone = aMessage({ authorId: ADA, body: '', deletedAt: '2026-09-15T09:32:00Z' })

@@ -220,6 +220,33 @@ return to wide. State is `stores/layout.ts` (client state, D24); the rules are p
 6. Socket.IO connections pass the access token in the handshake `auth` payload (per Conventions
    §6) and re-acquire it on reconnect.
 
+### Demo mode (register D58)
+
+The SPA's first act is `GET /auth/config`. With `demoMode: false`, or when the call cannot be made, it
+does what it always did: `restore()` from the refresh cookie. With `demoMode: true` nobody signs in: it
+takes a token from `POST /auth/viewer` and holds it as an ordinary session whose `roles` claim holds
+`viewer` (`Session.readOnly`). A viewer token spends no cookie, so:
+
+- **Renewal** is the same timer, 60 s before expiry, asking `POST /auth/viewer` for the workspace the
+  session is in *now*. A failure keeps the session (or stays `loading`) and retries every 5000 ms on the
+  renewal timer, so any successful token cancels a pending retry; it **never signs out and never shows a
+  sign-in page**. Viewer calls stay in the single-flight queue for ordering: a switch waits for a renewal
+  in flight, and a renewal that fires mid-switch joins it.
+- **Switching workspace** asks `POST /auth/viewer` with the target; a refused switch leaves the session
+  where it was.
+- `/sign-in` and `/auth/callback` send to `/`, which opens `#general` (else *Pick a channel*);
+  `/settings` and `/mentions` send to `/`. `completeSignIn` waits for `start()` and in demo mode touches
+  no state.
+
+A viewer is offered nothing it cannot do. `ChatLayout` shows `A read-only demo of CollabHub.` on every
+screen and offers `ReadOnlyContext` (`useReadOnly()`), which hides: New channel, New direct message,
+Settings, Sign out and the email, Mentions, the composers and their `typing`, rename and archive, a
+channel's member controls, a message's react, edit and delete (Reply and Copy link stay), reaction
+buttons (counts stay as text), New design, the design title as a rename button, Share, and in the editor
+the toolbar, fill and every edit. The writes that fire by themselves are silent too: read markers,
+`thread/seen`, `sync_update` (not even a handshake's delete-set diff) and presence. The viewer is not in
+its own *People here*.
+
 ### Workspace switching
 
 Access tokens are scoped to one workspace (Conventions §5.4,

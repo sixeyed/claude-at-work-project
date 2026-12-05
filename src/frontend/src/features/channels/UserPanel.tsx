@@ -14,6 +14,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Avatar } from '../../components/Avatar'
 import { SettingsIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import * as session from '../../lib/auth/session'
 import type { Session } from '../../lib/auth/session'
 import { useChatStore } from '../../stores/chat'
@@ -41,6 +42,7 @@ export function UserPanel({ current, onNavigate }: Props) {
   const navigate = useNavigate()
   const connectionStatus = useChatStore((state) => state.connectionStatus)
   const joinedChannelId = useChatStore((state) => state.joinedChannelId)
+  const readOnly = useReadOnly()
 
   return (
     <section aria-label="Your account" className="border-t-2 border-ink-raised bg-ink-raised p-3">
@@ -58,37 +60,52 @@ export function UserPanel({ current, onNavigate }: Props) {
             <span className="sr-only">{STATUS_LABEL[connectionStatus]}</span>
           </span>
         </div>
-        <div className="min-w-0 flex-1">
-          {/* Your name is the way into Settings, where you can change it. */}
-          <Link
-            to="/settings"
+        {readOnly ? (
+          // The demo's viewer: its name as text. No email (a shared, made-up address), no
+          // Settings to open and no account to sign out of (D58).
+          <p
             data-testid="current-user"
-            onClick={onNavigate}
-            className="block truncate text-sm font-bold text-surface-sunken hover:underline"
+            className="min-w-0 flex-1 truncate text-sm font-bold text-surface-sunken"
           >
             {current.profile.displayName}
-          </Link>
-          <p className="truncate text-xs text-muted-on-ink">{current.profile.email}</p>
-        </div>
-        <IconButton
-          tone="ink"
-          label="Settings"
-          onClick={() => {
-            navigate('/settings')
-            onNavigate?.()
-          }}
-        >
-          <SettingsIcon />
-        </IconButton>
+          </p>
+        ) : (
+          <>
+            <div className="min-w-0 flex-1">
+              {/* Your name is the way into Settings, where you can change it. */}
+              <Link
+                to="/settings"
+                data-testid="current-user"
+                onClick={onNavigate}
+                className="block truncate text-sm font-bold text-surface-sunken hover:underline"
+              >
+                {current.profile.displayName}
+              </Link>
+              <p className="truncate text-xs text-muted-on-ink">{current.profile.email}</p>
+            </div>
+            <IconButton
+              tone="ink"
+              label="Settings"
+              onClick={() => {
+                navigate('/settings')
+                onNavigate?.()
+              }}
+            >
+              <SettingsIcon />
+            </IconButton>
+          </>
+        )}
       </div>
-      <button
-        type="button"
-        data-testid="sign-out"
-        onClick={() => void session.signOut()}
-        className="mt-1 min-h-11 text-sm text-muted-on-ink underline hover:text-surface-sunken"
-      >
-        Sign out
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          data-testid="sign-out"
+          onClick={() => void session.signOut()}
+          className="mt-1 min-h-11 text-sm text-muted-on-ink underline hover:text-surface-sunken"
+        >
+          Sign out
+        </button>
+      )}
     </section>
   )
 }

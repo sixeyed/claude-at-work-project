@@ -43,7 +43,7 @@ from shared import (
     UserPrincipal,
     page_request_for,
     require_user,
-    require_user_sensitive,
+    require_writer_sensitive,
 )
 
 router = APIRouter(prefix="/api/v1/workspaces", tags=["workspaces"])
@@ -135,7 +135,7 @@ async def list_members(
 async def add_member(
     workspace_id: uuid.UUID,
     body: AddMemberRequest,
-    principal: UserPrincipal = Depends(require_user_sensitive),
+    principal: UserPrincipal = Depends(require_writer_sensitive),
     session: AsyncSession = Depends(db_session),
 ) -> MemberResponse:
     """Add an existing user to this workspace, by id or by email."""
@@ -167,7 +167,7 @@ async def update_member(
     workspace_id: uuid.UUID,
     user_id: uuid.UUID,
     body: UpdateMemberRequest,
-    principal: UserPrincipal = Depends(require_user_sensitive),
+    principal: UserPrincipal = Depends(require_writer_sensitive),
     session: AsyncSession = Depends(db_session),
 ) -> MemberResponse:
     """Change a member's role."""
@@ -196,7 +196,7 @@ async def update_member(
 async def remove_member(
     workspace_id: uuid.UUID,
     user_id: uuid.UUID,
-    principal: UserPrincipal = Depends(require_user_sensitive),
+    principal: UserPrincipal = Depends(require_writer_sensitive),
     session: AsyncSession = Depends(db_session),
 ) -> Response:
     """Remove a member, and end the sessions this workspace granted them.

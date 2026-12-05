@@ -35,12 +35,21 @@ export class AwarenessClient {
   private pending = false
   private window: ReturnType<typeof setTimeout> | null = null
   private heartbeat: ReturnType<typeof setInterval> | null = null
+  /**
+   * The demo's viewer (D58): it hears every peer and sends nothing, because the server relays
+   * none of a viewer's presence — it is never in a design's "who's here". The consequence,
+   * accepted: an idle peer's cursor shows only at that peer's next heartbeat, since a peer
+   * answers a `peer_joined` and a viewer's join sends none.
+   */
+  private readonly readOnly: boolean
 
   constructor(
     private readonly socket: Socket,
     private readonly documentId: string,
     private readonly store: PresenceStore,
+    options: { readOnly?: boolean } = {},
   ) {
+    this.readOnly = options.readOnly ?? false
     socket.on('awareness_update', this.onAwareness)
     socket.on('peer_joined', this.onPeerJoined)
     socket.on('peer_left', this.onPeerLeft)
@@ -88,6 +97,7 @@ export class AwarenessClient {
 
   private send(): void {
     this.pending = false
+    if (this.readOnly) return
     this.socket.emit('awareness_update', this.documentId, {
       cursor: this.cursor,
       selection: this.selection,

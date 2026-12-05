@@ -30,6 +30,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Avatar } from '../../components/Avatar'
 import type { Message } from '../../lib/api/messaging'
 import { mentionsOf } from '../mentions/mentionTokens'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { MessageText } from '../mentions/MessageText'
 import { formatTime, useClock } from '../settings/clock'
 import { ThreadSummary } from '../threads/ThreadSummary'
@@ -105,7 +106,13 @@ export function MessageItem({
   // parallel map of in-flight sends, because that would be a second copy of the
   // message list.
   const pending = isPending(message)
-  const actions = offeredActions(message, { userId, myRole, threads: onOpenThread !== undefined })
+  const readOnly = useReadOnly()
+  const actions = offeredActions(message, {
+    userId,
+    myRole,
+    threads: onOpenThread !== undefined,
+    readOnly,
+  })
   // A tombstone mentions nobody: its body is empty, and what was said is gone.
   const mentionsReader = !deleted && mentionsOf(message.body).includes(userId)
 
@@ -220,7 +227,13 @@ export function MessageItem({
       {/* A tombstone shows no files, whatever the slot holds. */}
       {!deleted && attachments}
 
-      {!deleted && <ReactionBar reactions={message.reactions} onToggle={onToggleReaction} />}
+      {!deleted && (
+        <ReactionBar
+          reactions={message.reactions}
+          onToggle={onToggleReaction}
+          readOnly={readOnly}
+        />
+      )}
 
       {onOpenThread && (
         <ThreadSummary

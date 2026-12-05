@@ -68,13 +68,22 @@ export class CanvasSync {
   private joined = false
   private refused = false
   private destroyed = false
+  /**
+   * The demo's viewer (D58): it joins, answers `sync_step1` and applies every update it
+   * hears, and sends nothing. The server refuses a viewer's `sync_update` with 403, so
+   * sending none — not even the handshake's delete-set diff, which a doc holding any delete
+   * would send on every connect — is cleaner than a refusal nobody reads.
+   */
+  private readonly readOnly: boolean
 
   constructor(
     private readonly socket: Socket,
     private readonly documentId: string,
     private readonly doc: Y.Doc,
     private readonly events: SyncEvents,
+    options: { readOnly?: boolean } = {},
   ) {
+    this.readOnly = options.readOnly ?? false
     doc.on('update', this.onLocalUpdate)
     socket.on('connect', this.onConnect)
     socket.on('disconnect', this.onDisconnect)
@@ -129,7 +138,7 @@ export class CanvasSync {
   }
 
   private readonly onLocalUpdate = (update: Uint8Array, origin: unknown): void => {
-    if (origin === this || this.destroyed || this.refused) return
+    if (origin === this || this.destroyed || this.refused || this.readOnly) return
     const wasEmpty = this.pending.length === 0
     this.pending.push(update)
     if (wasEmpty && this.timer === null) {
@@ -157,7 +166,7 @@ export class CanvasSync {
   }
 
   private send(update: Uint8Array): void {
-    if (this.refused) return
+    if (this.refused || this.readOnly) return
     if (tooLarge(update)) {
       this.refuse()
       return

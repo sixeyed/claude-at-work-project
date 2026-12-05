@@ -26,6 +26,12 @@ reconnect and re-established by the client's own `connect` handler — so a send
 across a reconnect would race its own `join_channel` and fail for a reason no
 user could act on. A room decides who *receives* a broadcast and nothing else.
 
+**The `viewer` role writes nothing (D58).** Each write handler calls
+`refuse_read_only` straight after `principal_of`: after the payload parses, so a
+malformed one is still the 400 it was, and before the denylist and any visibility
+lookup, so the role beats "no such channel". `typing` has no ack to carry a 403, so
+a viewer's is dropped silently.
+
 **Every write re-checks the token.** A REST call verifies signature, expiry and
 the denylist on every request; a socket connection is verified once and can
 outlive its fifteen-minute token by hours. That was tolerable while the socket
@@ -63,7 +69,14 @@ from messaging import (
 from messaging.realtime import NAMESPACE, RealtimeContext, _acked, _ok
 from messaging.routers.messages import _as_message, publish_reply_summary, summary_of
 from messaging.schemas import MAX_BODY_FIELD_LENGTH, CamelRequest
-from shared import ProblemException, TokenState, UserPrincipal, uuid7
+from shared import (
+    ProblemException,
+    TokenState,
+    UserPrincipal,
+    is_read_only,
+    refuse_read_only,
+    uuid7,
+)
 
 _log = logging.getLogger("collabhub.messaging.realtime_writes")
 
@@ -192,6 +205,7 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
     async def send_message(sid: str, payload: Any) -> dict[str, Any]:
         event = _parse(SendMessagePayload, payload)
         principal = await principal_of(sid)
+        refuse_read_only(principal)
         await check_revoked(principal)
 
         async with context.sessions() as session:
@@ -290,6 +304,7 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
     async def edit_message(sid: str, payload: Any) -> dict[str, Any]:
         event = _parse(EditMessagePayload, payload)
         principal = await principal_of(sid)
+        refuse_read_only(principal)
         await check_revoked(principal)
 
         async with context.sessions() as session:
@@ -357,6 +372,7 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
     async def delete_message(sid: str, payload: Any) -> dict[str, Any]:
         event = _parse(DeleteMessagePayload, payload)
         principal = await principal_of(sid)
+        refuse_read_only(principal)
         await check_revoked(principal)
 
         async with context.sessions() as session:
@@ -422,6 +438,7 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
         """
         event = _parse(MarkReadPayload, payload)
         principal = await principal_of(sid)
+        refuse_read_only(principal)
         await check_revoked(principal)
 
         async with context.sessions() as session:
@@ -485,6 +502,10 @@ def register_write_handlers(  # noqa: C901 — a registry of handlers; mccabe co
         try:
             event = _parse(TypingPayload, payload)
             principal = await principal_of(sid)
+            if is_read_only(principal):
+                # A viewer's typing is dropped like any refused one (no ack to carry a
+                # 403), so the team never sees an indicator from the demo's identity.
+                return
             async with context.sessions() as session:
                 await authorized_channel(session, principal, event.channel_id)
         except ProblemException:

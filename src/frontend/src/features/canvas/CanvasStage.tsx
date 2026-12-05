@@ -97,7 +97,7 @@ export function CanvasStage(props: CanvasStageProps) {
     const common = {
       id: shape.id,
       rotation: shape.rotation,
-      draggable: tool === 'select',
+      draggable: tool === 'select' && !props.readOnly,
       ref: (node: Konva.Node | null) => {
         if (node) nodes.current.set(shape.id, node)
         else nodes.current.delete(shape.id)
@@ -245,7 +245,9 @@ export function CanvasStage(props: CanvasStageProps) {
               listening={false}
             />
           ))}
-          <Transformer ref={transformer} rotateEnabled={false} flipEnabled={false} />
+          {!props.readOnly && (
+            <Transformer ref={transformer} rotateEnabled={false} flipEnabled={false} />
+          )}
         </Layer>
       </Stage>
     </div>

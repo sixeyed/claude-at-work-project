@@ -31,6 +31,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import type { Message } from '../../lib/api/messaging'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { onListKeyDown } from '../../lib/layout/keys'
 import { MessageItem } from '../channels/MessageItem'
 import { LOAD_THRESHOLD, STICK_THRESHOLD } from '../channels/MessageList'
@@ -78,6 +79,8 @@ export function ThreadPanel({
   fullScreen = false,
   width,
 }: Props) {
+  // A viewer reads a thread and never replies in one (D58).
+  const readOnly = useReadOnly()
   const scroller = useRef<HTMLDivElement>(null)
   const heightBeforePrepend = useRef<number | null>(null)
   const wasAtBottom = useRef(true)
@@ -233,13 +236,15 @@ export function ThreadPanel({
             <ProblemBanner error={remove.error} />
           </div>
 
-          <ThreadComposer
-            workspaceId={workspaceId}
-            channelId={channelId}
-            rootId={rootId}
-            userId={userId}
-            pageScroller={scroller}
-          />
+          {!readOnly && (
+            <ThreadComposer
+              workspaceId={workspaceId}
+              channelId={channelId}
+              rootId={rootId}
+              userId={userId}
+              pageScroller={scroller}
+            />
+          )}
         </>
       )}
     </aside>

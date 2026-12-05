@@ -26,6 +26,11 @@ selection as JSON. The server stamps the handshake principal's `userId` and the 
 that has not joined, or a payload of the wrong shape, is dropped silently, with no ack
 (there is none to carry an error). `join_document` sends `peer_joined`, `leave_document`
 and `disconnect` send `peer_left`. No Postgres write, no R1 key (plan decisions 9 to 16).
+
+**A `viewer` (D58) reads and never writes or announces.** It joins `doc:` and `presence:`
+like anyone and hears every update and every peer, but its `peer_joined`, `peer_left` and
+`awareness_update` are not relayed, so it is never in a design's "who's here", and its
+`sync_update` is refused with the read-only 403 before anything else is looked at.
 """
 
 from __future__ import annotations
@@ -52,6 +57,8 @@ from canvas.settings import Settings
 from shared import (
     ProblemException,
     SecurityContext,
+    is_read_only,
+    refuse_read_only,
     socket_allowed_origins,
     verify_user_token,
 )
@@ -163,8 +170,8 @@ def _register_handshake(server: socketio.AsyncServer, context: RealtimeContext) 
         # session is still readable: so the connection's presence rooms are listed here
         # (plan decision 14). A connection that joined no design reads nothing more.
         rooms = presence_rooms_of(server.rooms(sid, namespace=NAMESPACE))
-        if rooms:
-            principal = await _principal(server, sid)
+        principal = await _principal(server, sid) if rooms else None
+        if principal is not None and not is_read_only(principal):
             for room in rooms:
                 await server.emit(
                     "peer_left",
@@ -202,13 +209,16 @@ def _register_join_and_leave(server: socketio.AsyncServer, context: RealtimeCont
         await server.enter_room(sid, presence_room(design_id), namespace=NAMESPACE)
         # Before the fold and `sync_step1`; on every authorized join, a repeat included
         # (plan decisions 16, 32). A repeat only prompts the others to send their state.
-        await server.emit(
-            "peer_joined",
-            peer(principal.user_id, sid),
-            room=presence_room(design_id),
-            skip_sid=sid,
-            namespace=NAMESPACE,
-        )
+        # A viewer joins silently (D58): it is in both rooms and hears everything, but
+        # tells no one it is there.
+        if not is_read_only(principal):
+            await server.emit(
+                "peer_joined",
+                peer(principal.user_id, sid),
+                room=presence_room(design_id),
+                skip_sid=sid,
+                namespace=NAMESPACE,
+            )
 
         async with context.sessions() as session:
             if await updates.log_size(session, design_id) > 0:
@@ -233,8 +243,8 @@ def _register_join_and_leave(server: socketio.AsyncServer, context: RealtimeCont
         )
         await server.leave_room(sid, doc_room(document_id), namespace=NAMESPACE)
         await server.leave_room(sid, presence_room(document_id), namespace=NAMESPACE)
-        if was_present:
-            principal = await _principal(server, sid)
+        principal = await _principal(server, sid)
+        if was_present and not is_read_only(principal):
             await server.emit(
                 "peer_left",
                 peer(principal.user_id, sid),
@@ -263,6 +273,9 @@ def _register_presence(server: socketio.AsyncServer) -> None:
         if state is None:
             return
         principal = await _principal(server, sid)
+        if is_read_only(principal):
+            # A viewer is never in a design's "who's here" (D58); it still hears the rest.
+            return
         await server.emit(
             "awareness_update",
             relayed(principal.user_id, sid, state),
@@ -302,6 +315,9 @@ def _register_sync(server: socketio.AsyncServer, context: RealtimeContext) -> No
         Order: joined? → size → decodes? → append + commit → emit `update` to `doc:{id}`
         skipping the sender → fold if the log reached its threshold → ack.
         """
+        # The role first (D58): a viewer reads the room but changes nothing, not even the
+        # delete-set diff a handshake can produce.
+        refuse_read_only(await _principal(server, sid))
         design_id = _joined_design(server, sid, document_id)
         if isinstance(update, bytes | bytearray) and update_too_large(update):
             raise ProblemException(413, detail="That change is too large.")

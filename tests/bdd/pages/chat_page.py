@@ -515,6 +515,20 @@ class ChatPage:
     def open_channel_name(self) -> str:
         return self.page.get_by_test_id("channel-header-name").inner_text().lstrip("# ").strip()
 
+    def channel_header_name(self) -> str:
+        """The open channel's name, once its header is on screen (a retrying wait, then a read).
+
+        `open_channel_name` reads at once, which is right after the page is known to be
+        showing a channel; this is for a page that has just loaded and is still getting there.
+        """
+        header = self.page.get_by_test_id("channel-header-name")
+        expect(header).to_be_visible()
+        return header.inner_text().lstrip("# ").strip()
+
+    def demo_banner_visible(self) -> bool:
+        """Whether the read-only demo's banner is on screen, waiting for it (gh-50 Req 11)."""
+        return _holds(lambda: expect(self.page.get_by_test_id("demo-banner")).to_be_visible())
+
     def channel_error(self) -> str:
         """What the open channel is complaining about."""
         error = self.page.get_by_test_id("channel-error")

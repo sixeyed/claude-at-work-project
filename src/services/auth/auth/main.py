@@ -25,6 +25,7 @@ from auth.keys import SigningKeys
 from auth.loginflow import LoginFlowStore
 from auth.oidc import build_clients
 from auth.routers import auth as auth_routes
+from auth.routers import demo as demo_routes
 from auth.routers import federation as federation_routes
 from auth.routers import preferences as preference_routes
 from auth.routers import users as user_routes
@@ -115,6 +116,7 @@ def create_app(settings: Settings) -> FastAPI:
         )
     )
     app.include_router(wellknown_routes.router)
+    app.include_router(demo_routes.router)
     app.include_router(federation_routes.router)
     app.include_router(auth_routes.router)
     app.include_router(user_routes.router)

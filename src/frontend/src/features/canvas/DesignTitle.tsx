@@ -23,6 +23,7 @@ import { useRef, useState } from 'react'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import { ProblemError } from '../../lib/api/client'
 import type { Design } from '../../lib/api/canvas'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { useRenameDesign } from './useDesigns'
 
 interface Props {
@@ -33,6 +34,7 @@ interface Props {
 
 export function DesignTitle({ accessToken, workspaceId, design }: Props) {
   const rename = useRenameDesign(accessToken)
+  const readOnly = useReadOnly()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   // True from opening until the editor closes or a save is under way.
@@ -79,6 +81,11 @@ export function DesignTitle({ accessToken, workspaceId, design }: Props) {
         },
       },
     )
+  }
+
+  if (readOnly) {
+    // A viewer cannot rename (D58): the name is text, not a control that opens an input.
+    return <h1 className="font-display text-heading font-extrabold text-ink">{design.name}</h1>
   }
 
   if (!editing) {

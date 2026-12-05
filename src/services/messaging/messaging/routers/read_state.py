@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from messaging import mentions, read_state, realtime
 from messaging.db import session as db_session
 from messaging.schemas import MarkReadRequest
-from shared import ProblemException, UserPrincipal, require_user
+from shared import ProblemException, UserPrincipal, require_writer
 
 router = APIRouter(prefix="/api/v1/channels", tags=["read-state"])
 
@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/v1/channels", tags=["read-state"])
 async def mark_read(
     channel_id: uuid.UUID,
     body: MarkReadRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> None:

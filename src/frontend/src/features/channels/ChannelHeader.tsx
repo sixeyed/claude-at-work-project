@@ -24,6 +24,7 @@ import { ProblemBanner } from '../../components/ProblemBanner'
 import { TextField } from '../../components/TextField'
 import { ProblemError } from '../../lib/api/client'
 import type { Channel } from '../../lib/api/messaging'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { isDm } from './directMessages'
 import { useArchiveChannel, useRenameChannel } from './useChannels'
 
@@ -51,6 +52,7 @@ export function ChannelHeader({
   membersOpen = false,
 }: Props) {
   const navigate = useNavigate()
+  const readOnly = useReadOnly()
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(channel.name)
   const [confirmingArchive, setConfirmingArchive] = useState(false)
@@ -61,7 +63,8 @@ export function ChannelHeader({
   const dm = isDm(channel)
   // A DM has no controls whatever the role says: the server refuses every one of
   // them (R9), and offering what is refused is a button that only shows an error.
-  const isAdmin = channel.myRole === 'admin' && !dm
+  // Nor has a read-only viewer, even where its channel row says admin: the role is the rule.
+  const isAdmin = channel.myRole === 'admin' && !dm && !readOnly
   const problem = rename.error instanceof ProblemError ? rename.error : undefined
   const nameError = problem?.fieldError('name')
 
