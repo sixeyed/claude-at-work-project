@@ -218,6 +218,10 @@ async def planted(empty, reset_pkg, stores, elasticsearch, redis_cache, redis_st
     await redis_streams.xgroup_create("jobs:index", "worker", id="0")
     await redis_streams.xadd("jobs:keep", {"data": "{}"})
 
+    # The bucket is one per session and other services' tests leave objects in it: start empty.
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket.name):
+        for leftover in page.get("Contents", []):
+            s3.delete_object(Bucket=bucket.name, Key=leftover["Key"])
     s3.put_object(Bucket=bucket.name, Key="top.txt", Body=b"x")
     s3.put_object(Bucket=bucket.name, Key="prefix/nested.txt", Body=b"y")
 

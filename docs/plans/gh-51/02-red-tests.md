@@ -80,3 +80,7 @@ From `plan-reviewer-2` *Left for later stages*, for the test-writer: the MONITOR
 3. Fixed: the sentence above is corrected.
 4. **Not done: `rm tools/seed/tests/integration/test_zz_probe.py` was refused again** (Bash permission denied). The file holds only a docstring and collects nothing; the runner or a person must delete it.
 - Note the tests stub `/api/v1/mentions/count` only in `demo_off_never_polls`; a viewer session must not poll it.
+
+### Round 3 — code-writer send-back (`code-writer-sendback-3.md`)
+1. Fixed: `FAKE_KUBECTL` in `test_seed_script.py` now strips the prefix from the last argument only (`last=${@: -1}`), so the key reads `OBJECT_STORE_ACCESS_KEY` and the rest. `test_seed_script.py` passes 7 of 7 against the built code.
+2. Fixed: the `planted` fixture in `tools/seed/tests/integration/test_reset.py` deletes every key in the session-wide bucket before putting its two objects, so the pre-reset assertions hold in any order. The file passes 20 of 20, run alone. The post-reset `== []` assertions are unchanged, so a build that doesn't empty the bucket still fails them.

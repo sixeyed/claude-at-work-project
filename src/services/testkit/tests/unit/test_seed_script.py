@@ -23,7 +23,8 @@ FAKE_KUBECTL = """#!/bin/bash
 printf '%s\\n' "$*" >>"$FAKE_KUBECTL_LOG"
 case "$*" in
   *"get secret"*)
-    key=${*##*.data.}
+    last=${@: -1}
+    key=${last##*.data.}
     key=${key%\\}*}
     case "$key" in
       POSTGRES_DSN) value='postgresql+asyncpg://u:p@postgres:5432/db' ;;
