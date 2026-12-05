@@ -13,6 +13,7 @@ dependencies = [
     "collabhub-messaging",
     "collabhub-asset",
     "collabhub-canvas",
+    "collabhub-worker",
 ]
 
 [project.scripts]
@@ -32,3 +33,4 @@ collabhub-auth = { workspace = true }
 collabhub-messaging = { workspace = true }
 collabhub-asset = { workspace = true }
 collabhub-canvas = { workspace = true }
+collabhub-worker = { workspace = true }

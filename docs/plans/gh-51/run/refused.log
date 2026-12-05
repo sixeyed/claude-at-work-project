@@ -6,3 +6,6 @@
 05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
 05 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
 07 test-writer: rm tools/seed/tests/integration/test_zz_probe.py
+09 code-writer: mkdir -p src/services/auth/auth && cat src/services/auth/auth/routers/demo.py; grep -n "redis_client\|app.state" src/services/auth/auth/main.py; grep -n "cycl …
+09 code-writer: rm tools/seed/tests/integration/test_zz_probe.py; uv run pytest tools/seed -q 2>&1 | tail -3
+09 code-writer: bash -c 'set -- --context k -n x get secret s -o "jsonpath={.data.K1}"; a=${*##*.data.}; echo "[$a]"; last=${@: -1}; key=${last##*.data.}; key=${key%\}*}; ech …

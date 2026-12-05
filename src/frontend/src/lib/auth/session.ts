@@ -338,6 +338,27 @@ export async function changeWorkspace(workspaceId: string): Promise<void> {
   })
 }
 
+/**
+ * Start a demo session over: a bare viewer token, which lands where a bare request lands
+ * (`CollabHub`), whichever workspace the visitor had switched to. Used when a reset has begun
+ * a new cycle (D59). Nothing in a deploy that is not the demo.
+ *
+ * It waits its turn in the `spending` queue like `changeWorkspace`; a renewal that fires
+ * meanwhile joins it (`renewViewer` joins whatever is in flight). A failure keeps the session
+ * as it was — nobody can sign out of the demo — and the renewal already set stays.
+ */
+export async function restartViewer(): Promise<void> {
+  if (!demoMode) return
+  while (spending) await spending
+  await spend(async () => {
+    try {
+      await adopt(await api.viewer())
+    } catch {
+      // Kept as it was; the next renewal carries on.
+    }
+  })
+}
+
 export async function signOut(): Promise<void> {
   const current = state
   if (current.status === 'signedIn') {

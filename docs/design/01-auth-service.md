@@ -70,7 +70,7 @@ Base path `/api/v1`. Token endpoints and JWKS are unauthenticated; all others re
 | GET | `/workspaces` | Bearer | Workspaces the current user belongs to (for the switcher). |
 | POST | `/auth/switch-workspace` | cookie | Refresh cookie + target workspace → new token scoped to that workspace. |
 | POST | `/auth/service-token` | none | Client-credentials grant for internal service tokens (Conventions §5.5). |
-| GET | `/auth/config` | none | `{"demoMode": bool, "cycleId": null}`, in every mode. The SPA asks it first (register D58). |
+| GET | `/auth/config` | none | `{"demoMode": bool, "cycleId": str \| null}`, in every mode. The SPA asks it first (register D58). `cycleId` is R1's `demo:cycle` — which run of the demo this is (D59) — read in demo mode only; null otherwise, when no reset has finished, and when R1 cannot be reached (fail open, never a 500). |
 | POST | `/auth/viewer` | none | Demo mode only (404 otherwise): a 15-minute access token for the shared `viewer`, `roles: ["viewer"]`, scoped to the workspace named in the optional body `{"workspaceId"}` (a bare request lands in `CollabHub`, else the oldest) — 404 `No such workspace.` unless the viewer belongs to it. No refresh token, no cookie. |
 
 **Demo mode (register D58).** With `DEMO_MODE` on, the six sign-in routes — `/auth/login/{provider}`,
@@ -258,6 +258,7 @@ as one access token.
 ### 4.1 Redis (R1) usage
 - `auth:revoked:{jti}` → `"1"`, TTL = remaining access-token lifetime. Written on logout.
 - `auth:userinfo:{userId}` → cached profile blob, short TTL, to speed up `/userinfo`.
+- `demo:cycle` → a UUID v7, demo mode only (register D59). Written last by `seed reset`, read by `GET /auth/config`; no TTL.
 
 ---
 

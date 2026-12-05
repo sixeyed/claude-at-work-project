@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import identities
+from auth.cycle import read_cycle
 from auth.db import session as db_session
 from auth.schemas import AuthConfigResponse, TokenResponse, ViewerTokenRequest
 from auth.settings import Settings
@@ -42,8 +43,14 @@ def only_in_demo(request: Request) -> None:
 
 @router.get("/config", response_model=AuthConfigResponse)
 async def config(request: Request) -> AuthConfigResponse:
-    """Public, in every mode: whether this deploy is a demo."""
-    return AuthConfigResponse(demo_mode=_settings(request).demo_mode)
+    """Public, in every mode: whether this deploy is a demo, and which cycle of it.
+
+    R1 is read only in demo mode: an ordinary deploy never has the key and gains no
+    read per page load.
+    """
+    demo_mode = _settings(request).demo_mode
+    cycle_id = await read_cycle(request.app.state.cache) if demo_mode else None
+    return AuthConfigResponse(demo_mode=demo_mode, cycle_id=cycle_id)
 
 
 @router.post("/viewer", response_model=TokenResponse, dependencies=[Depends(only_in_demo)])

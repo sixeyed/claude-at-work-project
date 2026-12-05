@@ -529,8 +529,26 @@ shows the notice within 60 s, lands on `#general`, and a dismissed notice stays 
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Round 1 (code-writer):
+
+1. **`Dsns.asset` is carried but only `seed reset` reads it** (plan Task 6): `empty_databases`
+   takes an iterable of DSNs, not a `Dsns`, because `seed.stores` cannot import `seed.load`
+   (load imports stores). No test.
+2. **`seed.sh` builds its forwards in a loop** over `service:local:remote` words rather than one
+   `kubectl` line each; the argv per forward is the plan's. Pinned by `test_seed_script.py`.
+3. **A bug in a test, not the code** — `test_seed_script.py`'s fake `kubectl` reads the secret key
+   with `${*##*.data.}`, which bash applies to *each* positional parameter, so it never yields the
+   bare key and `OBJECT_STORE_ACCESS_KEY` / `ASSET_POSTGRES_DSN` can never be `AK` / the DSN.
+   Sent back (`reviews/code-writer-sendback-3.md`).
+4. **A bug in a test, not the code** — `test_reset.py::test_without_demo_mode…` asserts the whole
+   bucket listing equals the two planted keys, but `garage_server` is one bucket for the whole
+   pytest session and Asset's integration tests leave objects in it, so the full
+   `scripts/test.sh integration` run fails there (the files alone pass). Sent back.
+5. **`scripts/test.sh lint` fails before and after this branch** on
+   `tools/delivery/delivery/labels.py` (not `ruff format`-clean; the plan's baseline). Not touched:
+   the delivery tool is not the code-writer's.
+6. **`tools/seed/tests/integration/test_zz_probe.py`** (the test-writer's stray, a docstring only)
+   is still in the tree: a test file, so the write check forbids `rm` here. A person deletes it.
 
 ## Not in this plan
 

@@ -13,7 +13,12 @@ first time one signs in through Dex, Auth links the identity to the seeded
 account by verified email (`auth.identities`, case 2).
 
 A stack that already has users or messages is refused unless `force`, which
-empties the seeded tables of both databases first.
+empties the seeded tables of both databases first, and — given an Elasticsearch URL —
+deletes and recreates the search index too, so no stale document outlives the rows it
+described. Every load, forced or not, holds `seed.stores.seed_lock` on the Auth database for
+its whole run, so it never interleaves with a `seed reset` (`seed.reset` writes through this
+module's own writers). The `load` command exits 2 for `--force` with no `ELASTICSEARCH_URL`
+and 3 when the lock is held.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import sys
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time
@@ -35,6 +41,7 @@ from seed.ids import uuid7_at
 from seed.mentions import tokenise
 from seed.model import Bible, SeedMessage
 from seed.package import Package, read_package
+from seed.stores import SeedInProgress, empty_search, seed_lock
 
 TESTER_EMAIL = "{username}@collabhub.example"
 SEED_EMAIL = "{id}@team.collabhub.example"
@@ -59,6 +66,7 @@ class Dsns:
     auth: str
     messaging: str
     canvas: str | None = None
+    asset: str | None = None  # only `seed reset` empties Asset's database
 
 
 @dataclass
@@ -463,6 +471,7 @@ async def load(
     force: bool,
     origin: str | None = None,
     demo: bool = False,
+    elasticsearch_url: str | None = None,
 ) -> LoadReport:
     from auth.models import User
     from messaging.models import Message
@@ -474,27 +483,32 @@ async def load(
     messaging = create_async_engine(dsns.messaging)
     canvas = create_async_engine(dsns.canvas) if dsns.canvas else None
     try:
-        if await _count(auth, User) or await _count(messaging, Message):
-            if not force:
-                raise SeedAlreadyLoaded(
-                    "the stack already has users or messages; rerun with --force to replace them"
-                )
-            async with auth.begin() as conn:
-                await conn.execute(_TRUNCATE_AUTH)
-            async with messaging.begin() as conn:
-                await conn.execute(_TRUNCATE_MESSAGING)
+        # One writer of the seeded stores at a time: a reset and a load truncate the same tables.
+        async with seed_lock(auth):
+            if force and elasticsearch_url:
+                # Whether or not the databases hold anything: a stale index outlives them.
+                await empty_search(elasticsearch_url)
+            if await _count(auth, User) or await _count(messaging, Message):
+                if not force:
+                    raise SeedAlreadyLoaded(
+                        "the stack already has users or messages; rerun with --force to replace them"
+                    )
+                async with auth.begin() as conn:
+                    await conn.execute(_TRUNCATE_AUTH)
+                async with messaging.begin() as conn:
+                    await conn.execute(_TRUNCATE_MESSAGING)
+                if canvas is not None:
+                    async with canvas.begin() as conn:
+                        await conn.execute(_TRUNCATE_CANVAS)
+            ids = _ids(pkg.bible)
+            report = LoadReport(users=await _load_auth(auth, pkg.bible, ids))
+            await _load_messaging(messaging, pkg, ids, report)
+            if demo:
+                await _load_demo_viewer(auth, messaging, pkg, ids)
             if canvas is not None:
-                async with canvas.begin() as conn:
-                    await conn.execute(_TRUNCATE_CANVAS)
-        ids = _ids(pkg.bible)
-        report = LoadReport(users=await _load_auth(auth, pkg.bible, ids))
-        await _load_messaging(messaging, pkg, ids, report)
-        if demo:
-            await _load_demo_viewer(auth, messaging, pkg, ids)
-        if canvas is not None:
-            report.designs = await _load_canvas(canvas, pkg, ids)
-        await _index(pkg, ids, streams_url)
-        return report
+                report.designs = await _load_canvas(canvas, pkg, ids)
+            await _index(pkg, ids, streams_url)
+            return report
     finally:
         await auth.dispose()
         await messaging.dispose()
@@ -514,21 +528,33 @@ def _configure(parser) -> None:
 
 @command("load", "load a seed package into the stack named by the environment's DSNs")(_configure)
 def run(args) -> int:
+    elasticsearch_url = os.environ.get("ELASTICSEARCH_URL") or None
+    if args.force and not elasticsearch_url:
+        sys.stderr.write(
+            "seed load --force refuses: ELASTICSEARCH_URL is not set, so the search index could "
+            "not be emptied; nothing was changed\n"
+        )
+        return 2
     dsns = Dsns(
         auth=os.environ["AUTH_POSTGRES_DSN"],
         messaging=os.environ["MESSAGING_POSTGRES_DSN"],
         canvas=os.environ.get("CANVAS_POSTGRES_DSN"),
     )
-    report = asyncio.run(
-        load(
-            read_package(args.package),
-            dsns,
-            os.environ["REDIS_STREAMS_URL"],
-            force=args.force,
-            origin=os.environ.get("APP_ORIGIN"),
-            demo=args.demo,
+    try:
+        report = asyncio.run(
+            load(
+                read_package(args.package),
+                dsns,
+                os.environ["REDIS_STREAMS_URL"],
+                force=args.force,
+                origin=os.environ.get("APP_ORIGIN"),
+                demo=args.demo,
+                elasticsearch_url=elasticsearch_url,
+            )
         )
-    )
+    except SeedInProgress as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 3
     print(  # noqa: T201
         f"{report.users} people, {report.channels} channels, {report.messages} messages, "
         f"{report.reactions} reactions, {report.reads} read markers, {report.mentions} mentions, "

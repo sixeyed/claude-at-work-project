@@ -89,8 +89,9 @@ class ViewerTokenRequest(CamelRequest):
 class AuthConfigResponse(CamelModel):
     """What the SPA asks before it does anything else: is this a demo deploy?
 
-    `cycle_id` is reserved for the wipe-and-reload cycle (a later issue) and is
-    always null for now.
+    `cycle_id` names the run of the demo (R1 `demo:cycle`, a UUID v7 that `seed reset`
+    writes last). It is null outside demo mode, when no reset has finished, and when R1
+    cannot be reached; the SPA starts again when it changes to another non-null value.
     """
 
     demo_mode: bool

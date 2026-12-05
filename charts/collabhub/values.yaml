@@ -38,7 +38,7 @@ origin: ""
 # Asset get DEMO_MODE=true: Auth answers 404 on its sign-in routes and signs the SPA in as
 # the one shared `viewer`, which every service refuses every write. scripts/deploy.sh sets
 # it from DEMO_MODE=1 — never write `true` into a values file, which would make every
-# deploy of that environment a demo. The viewer itself is loaded by scripts/seed.sh --demo.
+# deploy of that environment a demo. The viewer itself is loaded by scripts/seed.sh --reset (or --demo).
 demo:
   enabled: false
 
