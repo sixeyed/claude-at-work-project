@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import {
   Navigate,
   Route,
@@ -16,6 +16,7 @@ import { DesignsPage } from './features/canvas/DesignsPage'
 import { DesignView } from './features/canvas/DesignView'
 import { ChannelView } from './features/channels/ChannelView'
 import { ChatLayout } from './features/channels/ChatLayout'
+import { useChannels } from './features/channels/useChannels'
 import { MentionsPage } from './features/mentions/MentionsPage'
 import { SearchPage } from './features/search/SearchPage'
 import { SettingsPage } from './features/settings/SettingsPage'
@@ -90,7 +91,10 @@ function Callback() {
   useEffect(() => {
     void session.completeSignIn(query).then((signedIn) => {
       // Back to the route the visitor first asked for, if they were sent here from one.
-      navigate(signedIn ? session.takeReturnPath() : '/sign-in', { replace: true })
+      // In the demo there is no sign-in to return to: the viewer's session stands, and `/`
+      // takes it to `#general` (decision 23a).
+      const failed = session.inDemoMode() ? '/' : '/sign-in'
+      navigate(signedIn ? session.takeReturnPath() : failed, { replace: true })
     })
   }, [query, navigate])
 
@@ -118,6 +122,21 @@ function Protected({ children }: { children: React.ReactNode }) {
   }
 
   return <ChatLayout current={state.session}>{children}</ChatLayout>
+}
+
+/**
+ * `/`: Pick a channel — except for a viewer, who is taken to `#general` (decision 19), the
+ * channel the demo opens in. The first page of the channel list is the one the sidebar
+ * already holds, so this costs no request. None named `general` is left on Pick a channel.
+ */
+function Home() {
+  const state = useSession()
+  const session = state.status === 'signedIn' ? state.session : null
+  const channels = useChannels(session?.accessToken ?? '', session?.activeWorkspaceId ?? null)
+  if (!session?.readOnly) return <NoChannelSelected />
+  if (channels.isPending) return null
+  const general = channels.data?.find((channel) => channel.name === 'general')
+  return general ? <Navigate to={`/c/${general.id}`} replace /> : <NoChannelSelected />
 }
 
 function NoChannelSelected() {
@@ -160,6 +179,8 @@ function SearchRoute() {
 function MentionsRoute() {
   const state = useSession()
   if (state.status !== 'signedIn') return null
+  // Its entry is hidden for a viewer, so a typed link does not render the page either.
+  if (state.session.readOnly) return <Navigate to="/" replace />
   return (
     <MentionsPage
       accessToken={state.session.accessToken}
@@ -197,12 +218,17 @@ function DesignRoute() {
 function SettingsRoute() {
   const state = useSession()
   if (state.status !== 'signedIn') return null
+  if (state.session.readOnly) return <Navigate to="/" replace />
   return <SettingsPage accessToken={state.session.accessToken} userId={state.session.profile.id} />
 }
 
 export function App() {
-  useEffect(() => {
-    void session.restore()
+  // `start()` asks Auth whether this is the demo before anything else, then takes a viewer
+  // token or restores a session. A layout effect, not an effect: `Callback` is a child whose
+  // passive effect would otherwise run before this one and call `completeSignIn` before the
+  // mode is known, and every layout effect runs before any passive one.
+  useLayoutEffect(() => {
+    void session.start()
   }, [])
 
   // Pop's phone rules (3px shadows, a smaller heading, 16px gutters) hang on one attribute on
@@ -222,7 +248,7 @@ export function App() {
         path="/"
         element={
           <Protected>
-            <NoChannelSelected />
+            <Home />
           </Protected>
         }
       />

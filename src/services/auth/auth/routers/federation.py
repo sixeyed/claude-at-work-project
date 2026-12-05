@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth import cookies, identities, oidc, pkce, sessions
 from auth.db import session as db_session
 from auth.loginflow import LoginFlowStore, LoginStoreUnavailableError
+from auth.routers.demo import not_in_demo
 from auth.schemas import TokenExchangeRequest, TokenResponse
 from auth.settings import Settings
 from shared import ProblemException
@@ -76,7 +77,7 @@ def _to_spa(request: Request, **params: str) -> RedirectResponse:
     return RedirectResponse(f"{target}?{urlencode(params)}", status_code=302)
 
 
-@router.get("/login/{provider}")
+@router.get("/login/{provider}", dependencies=[Depends(not_in_demo)])
 async def login(
     provider: str,
     request: Request,
@@ -122,7 +123,7 @@ async def login(
     return RedirectResponse(target, status_code=302)
 
 
-@router.get("/callback/{provider}")
+@router.get("/callback/{provider}", dependencies=[Depends(not_in_demo)])
 async def callback(  # noqa: C901 — flat sequence of OIDC error checks, not nesting
     request: Request,
     provider: str,
@@ -214,7 +215,7 @@ async def callback(  # noqa: C901 — flat sequence of OIDC error checks, not ne
     return _to_spa(request, code=authorization_code)
 
 
-@router.post("/token", response_model=TokenResponse)
+@router.post("/token", response_model=TokenResponse, dependencies=[Depends(not_in_demo)])
 async def token(
     body: TokenExchangeRequest,
     request: Request,

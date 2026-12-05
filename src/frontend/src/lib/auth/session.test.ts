@@ -75,6 +75,8 @@ describe('restore', () => {
       profile: PROFILE,
       workspaces: WORKSPACES,
       activeWorkspaceId: HOME,
+      // gh-50: whether the token's `roles` holds `viewer`; an ordinary token's does not.
+      readOnly: false,
     })
   })
 
@@ -367,6 +369,292 @@ describe('takeReturnPath', () => {
 
   it('gives / when nothing was remembered', () => {
     expect(session.takeReturnPath()).toBe('/')
+  })
+})
+
+/*
+ * Demo mode (gh-50, Req 10; plan Task 5, decisions 16, 17, 18, 18a).
+ *
+ * A viewer token is an ordinary access token whose `roles` claim holds `viewer`; it comes
+ * from `POST /auth/viewer` and spends no refresh cookie. The timings below are the 60 s
+ * renewal margin on a 900 s token (840 000 ms) and the 5 000 ms retry.
+ *
+ * Fake time is `setTimeout` and `clearTimeout` only, as above. The network is real time, so
+ * a boundary is checked by advancing the fake clock and then `pause`/`until` on the *real*
+ * one, which moves nothing: `vi.waitFor` would advance the fake clock on each retry, past
+ * the instant pinned.
+ */
+
+const realSetTimeout = globalThis.setTimeout
+
+/** Real time passing, with the fake clock untouched. */
+const pause = (ms: number) => new Promise<void>((resolve) => realSetTimeout(resolve, ms))
+
+/** Wait on the real clock for `check` to hold; fails rather than hangs. */
+async function until(check: () => boolean, ms = 3_000): Promise<void> {
+  const deadline = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error('condition never held')
+    await pause(10)
+  }
+}
+
+/** A viewer's token: the same claims as any, with `roles: ['viewer']`. */
+function viewerPair(workspaceId: string, expiresIn = 900, marker = 'v'): TokenPair {
+  const payload = btoa(JSON.stringify({ wsp: workspaceId, marker, roles: ['viewer'] }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+  return { accessToken: `header.${payload}.signature`, tokenType: 'Bearer', expiresIn }
+}
+
+const viewerCalls = () => requests().filter((r) => r.url.pathname === '/api/v1/auth/viewer')
+const refreshCalls = () => requests().filter((r) => r.url.pathname === '/api/v1/auth/refresh')
+const viewerBodies = () => viewerCalls().map((r) => r.body)
+
+/** The viewer route answering for whichever workspace it is asked, HOME by default. */
+function answerViewers(): void {
+  auth.viewer((body) => viewerPair(body.workspaceId ?? HOME))
+}
+
+function demoDeploy(): void {
+  auth.config({ demoMode: true, cycleId: null })
+}
+
+/** One tick of the renewal timer for a 900 s token: 60 s before expiry. */
+const RENEWAL_MS = 840_000
+
+describe('demo mode', () => {
+  it('start in demo mode takes a viewer token and never refreshes', async () => {
+    demoDeploy()
+    answerViewers()
+
+    await session.start()
+
+    expect(viewerBodies()).toEqual([{}])
+    expect(refreshCalls()).toHaveLength(0)
+    const current = signedInSession(session)
+    expect(current.readOnly).toBe(true)
+    expect(current.activeWorkspaceId).toBe(HOME)
+    expect(session.inDemoMode()).toBe(true)
+  })
+
+  it('start with demo off restores as today', async () => {
+    // The default `GET /auth/config` says `demoMode: false`.
+    auth.refresh(pair(HOME))
+
+    await session.start()
+
+    expect(refreshCalls()).toHaveLength(1)
+    expect(viewerCalls()).toHaveLength(0)
+    expect(signedInSession(session).readOnly).toBe(false)
+    expect(session.inDemoMode()).toBe(false)
+  })
+
+  it('start falls back to restore when the config cannot be read', async () => {
+    // Decision 16: a normal deploy's start must be exactly what it was.
+    auth.problem('get', '/api/v1/auth/config', 500, { title: 'Internal error' })
+    auth.refresh(pair(HOME))
+
+    await session.start()
+
+    expect(refreshCalls()).toHaveLength(1)
+    expect(viewerCalls()).toHaveLength(0)
+    expect(signedInSession(session).activeWorkspaceId).toBe(HOME)
+    expect(session.inDemoMode()).toBe(false)
+  })
+
+  it('a viewer token renews 60s before expiry for the same workspace', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    auth.viewer((body) => viewerPair(body.workspaceId ?? HOME, 900))
+    await session.start()
+    expect(viewerCalls()).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS - 1)
+    await pause(100)
+    expect(viewerCalls()).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(2)
+    await until(() => viewerCalls().length === 2)
+    expect(viewerBodies()[1]).toEqual({ workspaceId: HOME })
+    expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('a failed viewer renewal keeps the session and retries after 5000ms', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    const seen: string[] = []
+    session.subscribe(() => seen.push(session.snapshot().status))
+    auth.problem('post', '/api/v1/auth/viewer', 500, { title: 'Internal error' })
+
+    // Exactly the renewal's due time (the token lives 900 s, renewal 60 s before): the clock
+    // stops at 840 000 when the timer fires, so the failure lands at a known fake instant and
+    // the retry's 5 000 ms is measured from it. (An extra millisecond here would put the
+    // failure at an unknown offset and make the 4 999 step below fire a correct retry early.)
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS)
+    await until(() => viewerCalls().length === 2)
+    await pause(100)
+    // Still signed in, on the token it had.
+    expect(signedInSession(session).activeWorkspaceId).toBe(HOME)
+    answerViewers()
+
+    await vi.advanceTimersByTimeAsync(4_999)
+    await pause(100)
+    expect(viewerCalls()).toHaveLength(2)
+
+    await vi.advanceTimersByTimeAsync(1)
+    await until(() => viewerCalls().length === 3)
+    await until(() => seen.length > 0)
+    expect(seen).not.toContain('signedOut')
+    expect(session.snapshot().status).toBe('signedIn')
+    expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('a failed first viewer token stays loading and retries', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    auth.problem('post', '/api/v1/auth/viewer', 500, { title: 'Internal error' })
+
+    void session.start()
+    await until(() => viewerCalls().length === 1)
+    await pause(100)
+    expect(session.snapshot()).toEqual({ status: 'loading' })
+    answerViewers()
+
+    await vi.advanceTimersByTimeAsync(4_999)
+    await pause(100)
+    expect(viewerCalls()).toHaveLength(1)
+    expect(session.snapshot().status).toBe('loading')
+
+    await vi.advanceTimersByTimeAsync(2)
+    await until(() => session.snapshot().status === 'signedIn')
+    expect(signedInSession(session).readOnly).toBe(true)
+    expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('switching workspace in demo asks for a viewer token there', async () => {
+    demoDeploy()
+    answerViewers()
+    await session.start()
+
+    await session.changeWorkspace(AWAY)
+
+    expect(viewerBodies()).toEqual([{}, { workspaceId: AWAY }])
+    expect(requests().some((r) => r.url.pathname.endsWith('/switch-workspace'))).toBe(false)
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+    expect(signedInSession(session).readOnly).toBe(true)
+  })
+
+  it('a refused switch in demo keeps the old session', async () => {
+    // Decision 18: signing out is impossible in demo mode.
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    auth.problem('post', '/api/v1/auth/viewer', 404, {
+      title: 'Not found',
+      detail: 'No such workspace.',
+    })
+
+    await session.changeWorkspace('nowhere')
+
+    expect(viewerBodies()).toEqual([{}, { workspaceId: 'nowhere' }])
+    expect(session.snapshot().status).toBe('signedIn')
+    expect(signedInSession(session).activeWorkspaceId).toBe(HOME)
+  })
+
+  it('a switch requested during a viewer renewal lands in the new workspace', async () => {
+    // Decision 18a, order 1: the switch waits for the renewal in flight and is adopted
+    // last. A build that sends it past the renewal adopts AWAY, then HOME when it lands.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let asked = 0
+    // Installed after `start` resolves, so what is held is the renewal's request.
+    auth.viewer(async (body) => {
+      asked += 1
+      const reply = viewerPair(body.workspaceId ?? HOME)
+      if (asked === 1) await held
+      return reply
+    })
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS + 1)
+    await until(() => viewerCalls().length === 2)
+    const switching = session.changeWorkspace(AWAY)
+    await pause(100)
+    release()
+    await switching
+    await pause(100)
+
+    expect(viewerBodies()).toEqual([{}, { workspaceId: HOME }, { workspaceId: AWAY }])
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+  })
+
+  it('a renewal firing during a viewer switch joins it', async () => {
+    // Decision 18a, order 2: no second request, and the switch's token is the one kept.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let asked = 0
+    auth.viewer(async (body) => {
+      asked += 1
+      const reply = viewerPair(body.workspaceId ?? HOME)
+      if (asked === 1) await held
+      return reply
+    })
+    const switching = session.changeWorkspace(AWAY)
+    await until(() => viewerCalls().length === 2)
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS + 1)
+    await pause(100)
+    expect(viewerCalls()).toHaveLength(2)
+    release()
+    await switching
+    await pause(100)
+
+    expect(viewerBodies()).toEqual([{}, { workspaceId: AWAY }])
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+  })
+
+  it('a successful switch cancels a pending retry', async () => {
+    // The retry is on the renewal timer, so any `adopt` replaces it; and a retry that
+    // captured HOME when scheduled would ask for it again.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    demoDeploy()
+    answerViewers()
+    await session.start()
+    auth.problem('post', '/api/v1/auth/viewer', 500, { title: 'Internal error' })
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS + 1)
+    await until(() => viewerCalls().length === 2)
+    await pause(100)
+    answerViewers()
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    await session.changeWorkspace(AWAY)
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+    expect(viewerCalls()).toHaveLength(3)
+
+    // Past where the retry was due (5 000 ms after the failure): nothing is sent.
+    await vi.advanceTimersByTimeAsync(3_001)
+    await pause(100)
+    expect(viewerCalls()).toHaveLength(3)
+
+    // The next request is AWAY's renewal, a full 840 000 ms after the switch.
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS - 3_001 + 1)
+    await until(() => viewerCalls().length === 4)
+    expect(viewerBodies()[3]).toEqual({ workspaceId: AWAY })
   })
 })
 

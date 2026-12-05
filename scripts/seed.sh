@@ -6,11 +6,14 @@
 #   scripts/seed.sh --target k3d             …into the k3d deploy in $NAMESPACE
 #   scripts/seed.sh --package build/seed/seed-v1.tar.gz   a local package
 #   scripts/seed.sh --force                  replace whatever users and messages are there
+#   scripts/seed.sh --target k3d --demo      …and add the demo's read-only viewer (DEMO_MODE=1)
 #
 #   --version  release to download (default: SEED_VERSION, else 1)
 #   --package  a local seed-v<N>.tar.gz instead of downloading (its .sha256 beside it)
 #   --target   compose (default) or k3d
 #   --force    empty the seeded tables first; without it a stack with data is refused
+#   --demo     also write the demo's viewer: a `viewer` in each workspace and a member of
+#              each public channel, for a deploy run with DEMO_MODE=1 (register D58)
 #
 # Messages that share a design link to it on APP_ORIGIN: by default the k3d origin
 # (http://localhost:8080) for k3d, the SPA on localhost:$FRONTEND_PORT for compose.
@@ -26,12 +29,14 @@ version="${SEED_VERSION:-1}"
 package=""
 target=compose
 force=()
+demo=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --version) version="$2"; shift 2 ;;
         --package) package="$2"; shift 2 ;;
         --target) target="$2"; shift 2 ;;
         --force) force=(--force); shift ;;
+        --demo) demo=(--demo); shift ;;
         -h | --help) usage; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
@@ -112,7 +117,7 @@ APP_ORIGIN="$origin" \
     MESSAGING_POSTGRES_DSN=$(to_host "$messaging_dsn") \
     CANVAS_POSTGRES_DSN=$(to_host "$canvas_dsn") \
     REDIS_STREAMS_URL="redis://localhost:$redis_port/0" \
-    uv run --all-packages seed load "$package" ${force[@]+"${force[@]}"}
+    uv run --all-packages seed load "$package" ${force[@]+"${force[@]}"} ${demo[@]+"${demo[@]}"}
 
 if [ "$target" = compose ]; then
     log "Putting Postgres and Redis back off the host"

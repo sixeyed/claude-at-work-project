@@ -20,6 +20,8 @@ export interface Viewer {
   myRole: string | null
   /** The row can open a thread — `MessageItem` got `onOpenThread`. */
   threads: boolean
+  /** The demo's viewer (D58): offered nothing that writes. */
+  readOnly?: boolean
 }
 
 /**
@@ -35,12 +37,16 @@ export function offeredActions(message: Message, viewer: Viewer): MessageAction[
   if (message.deletedAt !== null) return ['link']
 
   const isAuthor = message.authorId === viewer.userId
-  const actions: MessageAction[] = ['react']
+  const actions: MessageAction[] = []
+  // A read-only viewer (D58) may not react, edit or delete — whoever wrote the message and
+  // whatever its channel role. Reply only opens the thread to read it, and a link writes nothing.
+  if (!viewer.readOnly) actions.push('react')
   // Threads are single-level: only a confirmed, live, top-level message takes a
   // reply. The thread *summary* is not held to this — a deleted root keeps its
   // thread, and the summary is the only way back into it.
   if (viewer.threads && message.threadRootId === null) actions.push('reply')
   actions.push('link')
+  if (viewer.readOnly) return actions
   if (isAuthor) actions.push('edit')
   if (isAuthor || viewer.myRole === 'admin') actions.push('delete')
   return actions

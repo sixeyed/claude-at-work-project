@@ -23,6 +23,16 @@ export interface TokenPair {
   expiresIn: number
 }
 
+/**
+ * What `GET /auth/config` says before anyone has signed in. `demoMode` makes this
+ * deploy the public read-only demo (register D58); `cycleId` is reserved for the
+ * wipe-and-reload cycle and is always null for now.
+ */
+export interface AuthConfig {
+  demoMode: boolean
+  cycleId: string | null
+}
+
 export interface Profile {
   id: string
   email: string
@@ -65,6 +75,21 @@ function authorized(accessToken: string): HeadersInit {
 export function loginUrl(provider: string, codeChallenge: string): string {
   const query = new URLSearchParams({ codeChallenge, codeChallengeMethod: 'S256' })
   return `${AUTH_URL}/api/v1/auth/login/${provider}?${query}`
+}
+
+export function config(): Promise<AuthConfig> {
+  return request<AuthConfig>('/api/v1/auth/config')
+}
+
+/**
+ * A token for the demo's shared read-only viewer, in the named workspace or, with none
+ * named, in Auth's pick. No refresh cookie comes with it: a viewer renews by asking again.
+ */
+export function viewer(workspaceId?: string): Promise<TokenPair> {
+  return request<TokenPair>('/api/v1/auth/viewer', {
+    method: 'POST',
+    body: JSON.stringify(workspaceId === undefined ? {} : { workspaceId }),
+  })
 }
 
 export function exchangeCode(code: string, codeVerifier: string): Promise<TokenPair> {

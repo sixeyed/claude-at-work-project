@@ -16,6 +16,7 @@ data:
   {{- range $key, $value := $component.env }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
+  DEMO_MODE: {{ ternary "true" "false" $.Values.demo.enabled | quote }}
   # Always the configured origin, never empty: engine.io then compares the browser's
   # Origin with it as given, rather than rebuilding one from X-Forwarded-Proto, which
   # k3s's Traefik sets to http/ws even when the browser came in over https.

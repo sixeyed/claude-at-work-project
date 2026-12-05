@@ -19,7 +19,7 @@ The Auth Service is the identity provider and authorization source of truth for 
   optionally **SAML 2.0** (enterprise federation).
 - Issuance, refresh, and revocation of CollabHub access/refresh tokens (JWTs).
 - The JWKS endpoint that all other services use to verify tokens.
-- Workspace membership and workspace-level roles (`owner`/`admin`/`member`/`guest`).
+- Workspace membership and workspace-level roles (`owner`/`admin`/`member`/`guest`, and the read-only `viewer` of register D58).
 
 **Does NOT own:**
 - Per-resource permissions (each service owns its own — see Conventions §5.3).
@@ -70,6 +70,16 @@ Base path `/api/v1`. Token endpoints and JWKS are unauthenticated; all others re
 | GET | `/workspaces` | Bearer | Workspaces the current user belongs to (for the switcher). |
 | POST | `/auth/switch-workspace` | cookie | Refresh cookie + target workspace → new token scoped to that workspace. |
 | POST | `/auth/service-token` | none | Client-credentials grant for internal service tokens (Conventions §5.5). |
+| GET | `/auth/config` | none | `{"demoMode": bool, "cycleId": null}`, in every mode. The SPA asks it first (register D58). |
+| POST | `/auth/viewer` | none | Demo mode only (404 otherwise): a 15-minute access token for the shared `viewer`, `roles: ["viewer"]`, scoped to the workspace named in the optional body `{"workspaceId"}` (a bare request lands in `CollabHub`, else the oldest) — 404 `No such workspace.` unless the viewer belongs to it. No refresh token, no cookie. |
+
+**Demo mode (register D58).** With `DEMO_MODE` on, the six sign-in routes — `/auth/login/{provider}`,
+`/auth/callback/{provider}`, `/auth/token`, `/auth/refresh`, `/auth/switch-workspace`, `/auth/logout` —
+answer a bare **404**, before any parameter is read, so nothing can provision a user. `/auth/service-token`,
+`/auth/userinfo` and the rest are unchanged. The `viewer` role is refused every write by every service in
+every mode (Conventions §5.3); `PATCH /users/me`, `PATCH /users/me/preferences` and the three member
+writes answer it 403 `This demo is read-only.`, ahead of their own checks. `POST /auth/logout` is the one
+authenticated write that does not refuse a viewer: it changes no content.
 
 There is no `/.well-known/openid-configuration`. Auth is a relying party, never an OpenID
 Provider (register D5), so publishing OP discovery would advertise endpoints that do not
@@ -190,7 +200,7 @@ CREATE TABLE workspaces (
 CREATE TABLE workspace_members (
     workspace_id  uuid NOT NULL REFERENCES workspaces(id),
     user_id       uuid NOT NULL REFERENCES users(id),
-    role          text NOT NULL,             -- owner | admin | member | guest
+    role          text NOT NULL,             -- owner | admin | member | guest | viewer (written only by the seed loader, never grantable; D58)
     joined_at     timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (workspace_id, user_id)
 );
@@ -359,6 +369,7 @@ Common vars per Conventions §8, plus:
 | `AUTH_SIGNING_KEY` | PEM RSA private key (secret). Active `kid`. |
 | `AUTH_PREVIOUS_KEYS` | Prior public keys still valid for verification (rotation). |
 | `AUTH_ACCESS_TOKEN_MINUTES` | Default 15. |
+| `DEMO_MODE` | Default false (register D58). On: the public read-only demo — the six sign-in routes are 404, `POST /auth/viewer` issues the shared viewer's token. Also read, and acted on by nothing yet, by Messaging, Canvas and Asset. |
 | `AUTH_REFRESH_TOKEN_DAYS` | Default 30. |
 | `OIDC_PROVIDERS` | JSON array of upstream providers: `name`, `authority`, `internalAuthority`, `clientId`, `clientSecret`, `scopes`. Replaces the `OIDC_{PROVIDER}_AUTHORITY` form this table first specified — pydantic-settings cannot discover unknown variable prefixes without a custom settings source, and `AUTH_SERVICE_CLIENTS` already uses this shape. |
 | `AUTH_LOGIN_STATE_TTL_SECONDS` | Default 300. How long a half-finished login may sit in R1. |

@@ -34,6 +34,14 @@ image:
 # APP_ORIGIN — it is never written into a values file (D40).
 origin: ""
 
+# The public read-only demo (register D58). When enabled, Auth, Messaging, Canvas and
+# Asset get DEMO_MODE=true: Auth answers 404 on its sign-in routes and signs the SPA in as
+# the one shared `viewer`, which every service refuses every write. scripts/deploy.sh sets
+# it from DEMO_MODE=1 — never write `true` into a values file, which would make every
+# deploy of that environment a demo. The viewer itself is loaded by scripts/seed.sh --demo.
+demo:
+  enabled: false
+
 ingress:
   enabled: false
   # The IngressClass: traefik on k3d, nginx on the lab.

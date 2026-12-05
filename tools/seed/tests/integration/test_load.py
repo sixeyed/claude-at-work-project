@@ -146,6 +146,140 @@ async def test_force_reload_keeps_the_same_ids(empty, pkg, auth_dsn, messaging_d
     )
 
 
+VIEWER = "00000000-0000-7000-8000-00000000d3e0"  # the shared demo viewer (gh-50, plan decision 10)
+
+
+async def rows(dsn: str, sql: str, **params):
+    engine = create_async_engine(dsn)
+    async with engine.connect() as conn:
+        found = (await conn.execute(text(sql), params)).all()
+    await engine.dispose()
+    return found
+
+
+async def test_without_demo_no_viewer_then_with_demo_the_viewer(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url
+):
+    """Req 13: no viewer without `--demo`; with it one `Demo viewer` row that no Dex identity
+    can sign in as: no `external_identities` row, and an address on the reserved `.invalid`
+    TLD (plan decision 10), which no IdP can verify to link it by email. (The loader writes
+    no identity for anyone — a tester's links on first sign-in — so the absence has no
+    positive twin here; it fails a build that gives the viewer one.)"""
+    dsns = Dsns(auth=auth_dsn, messaging=messaging_dsn)
+    await load(pkg, dsns, streams_url, force=False)
+    assert await scalar(auth_dsn, "select count(*) from users where id = :v", v=VIEWER) == 0
+    assert (
+        await scalar(auth_dsn, "select count(*) from workspace_members where role = 'viewer'") == 0
+    )
+
+    await load(pkg, dsns, streams_url, force=True, demo=True)
+
+    assert await scalar(auth_dsn, "select count(*) from users where id = :v", v=VIEWER) == 1
+    assert (
+        await scalar(auth_dsn, "select display_name from users where id = :v", v=VIEWER)
+        == "Demo viewer"
+    )
+    assert (
+        await scalar(
+            auth_dsn, "select count(*) from external_identities where user_id = :v", v=VIEWER
+        )
+        == 0
+    )
+    assert (
+        await scalar(auth_dsn, "select email from users where id = :v", v=VIEWER)
+        == "viewer@demo.invalid"
+    )
+    # The positive for the `.invalid` check: the testers' addresses are real ones.
+    assert await scalar(auth_dsn, "select count(*) from users where email like '%.invalid'") == 1
+
+
+async def test_the_viewer_is_a_viewer_in_every_workspace(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url
+):
+    await load(
+        pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False, demo=True
+    )
+
+    found = await rows(
+        auth_dsn,
+        "select w.name, m.role from workspace_members m join workspaces w on w.id = m.workspace_id"
+        " where m.user_id = :v order by w.name",
+        v=VIEWER,
+    )
+    assert [tuple(r) for r in found] == [("CollabHub", "viewer"), ("Northwind Studio", "viewer")]
+    assert len(found) == len(BIBLE.workspaces)
+
+
+async def test_the_viewer_is_a_member_of_every_public_channel_and_nothing_else(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url
+):
+    await load(
+        pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False, demo=True
+    )
+
+    memberships = await rows(
+        messaging_dsn,
+        "select c.name, c.kind, m.role from channel_members m join channels c on c.id = m.channel_id"
+        " where m.user_id = :v",
+        v=VIEWER,
+    )
+    public = await rows(messaging_dsn, "select id::text from channels where kind = 'public'")
+    held = await rows(
+        messaging_dsn, "select channel_id::text from channel_members where user_id = :v", v=VIEWER
+    )
+
+    assert len(memberships) == sum(c.kind == "public" for c in BIBLE.channels)
+    assert {r.role for r in memberships} == {"member"}
+    assert {r.kind for r in memberships} == {"public"}
+    assert {r[0] for r in held} == {r[0] for r in public}
+    names = {r.name for r in memberships}
+    assert not names & {"leads", "client-orion"}
+    assert not [name for name in names if name.startswith("dm")]
+
+
+async def test_the_viewers_marker_is_each_public_channels_newest_top_level_message(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url
+):
+    """`architecture`'s newest message is a reply; the marker is the thread root, because
+    unread counts top-level messages only (D8a). A public channel with no messages gets none,
+    and neither does the DM that has messages."""
+    await load(
+        pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False, demo=True
+    )
+    root, reply = pkg.messages[0], pkg.messages[2]
+    assert reply.thread_root == root.id
+    assert reply.created_at > root.created_at
+
+    async def marker(channel_of_message=None, channel_name: str | None = None):
+        if channel_of_message is not None:
+            channel = await scalar(
+                messaging_dsn,
+                "select channel_id::text from messages where id = :id",
+                id=channel_of_message.id,
+            )
+        else:
+            channel = await scalar(
+                messaging_dsn, "select id::text from channels where name = :n", n=channel_name
+            )
+        return await scalar(
+            messaging_dsn,
+            "select last_read_id from channel_reads where user_id = :v and channel_id = :c",
+            v=VIEWER,
+            c=channel,
+        )
+
+    assert await marker(pkg.messages[1]) == root.id
+    assert await marker(pkg.messages[3]) == pkg.messages[3].id  # `general`: "hi all"
+    assert await marker(channel_name="random") is None  # public, no messages
+    assert await marker(pkg.messages[4]) is None  # the DM that has messages
+    assert (
+        await scalar(
+            messaging_dsn, "select count(*) from channel_reads where user_id = :v", v=VIEWER
+        )
+        == 2
+    )
+
+
 TOKEN = r"<@[0-9a-f-]{36}>"
 
 

@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     app_env: str = "local"
     log_level: str = "info"
 
+    # Demo mode (D58). Read and validated; nothing here acts on it yet — the
+    # read-only rule is the `viewer` role's, in every mode (later issues build on this).
+    demo_mode: bool = False
+
     postgres_dsn: str
 
     # R1: `require_user` checks the token denylist there (Conventions §5.2).

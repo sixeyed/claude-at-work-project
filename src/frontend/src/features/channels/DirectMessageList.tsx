@@ -22,6 +22,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { Avatar } from '../../components/Avatar'
 import { PlusIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { useChatStore } from '../../stores/chat'
 import { channelLabel, partnerOf, sortedDms } from './directMessages'
 import { MentionBadge } from './MentionBadge'
@@ -49,6 +50,7 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
   const readingChannelId = useChatStore((state) => state.readingChannelId)
   const open = useOpenDirectMessage(accessToken)
   const [picking, setPicking] = useState(false)
+  const readOnly = useReadOnly()
 
   const currentWorkspace = useRef(workspaceId)
   useEffect(() => {
@@ -81,18 +83,20 @@ export function DirectMessageList({ accessToken, workspaceId, userId, onNavigate
         <h3 id="dm-heading" className={SECTION_HEADING}>
           Direct messages
         </h3>
-        <IconButton
-          tone="ink"
-          label="New direct message"
-          data-testid="dm-new"
-          aria-expanded={picking}
-          onClick={() => setPicking((value) => !value)}
-        >
-          <PlusIcon />
-        </IconButton>
+        {!readOnly && (
+          <IconButton
+            tone="ink"
+            label="New direct message"
+            data-testid="dm-new"
+            aria-expanded={picking}
+            onClick={() => setPicking((value) => !value)}
+          >
+            <PlusIcon />
+          </IconButton>
+        )}
       </div>
 
-      {picking && (
+      {picking && !readOnly && (
         // Paper inside the ink sidebar: its focus ring stays violet.
         <ul className="mt-1 flex flex-col rounded-lg border-2 border-ink bg-surface p-1 focus-on-paper">
           {others.map((member) => (

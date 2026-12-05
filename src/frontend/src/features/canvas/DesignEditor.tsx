@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '../../components/Button'
 import { WarningIcon } from '../../components/icons'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { colourFor, selectionsByShape } from '../presence/presence'
 import { PresenceStore } from '../presence/presenceStore'
@@ -87,6 +88,7 @@ export function DesignEditor({
     enabled,
   )
   const shapes = useShapes(doc)
+  const readOnly = useReadOnly()
 
   // Presence (doc 06 §5.3): other people's state, in its own store and never in the doc.
   // Only the selections are read here, so a moving pointer re-renders `RemoteCursors` alone.
@@ -153,6 +155,8 @@ export function DesignEditor({
         inField: inTextField(event.target),
       })
       if (action === 'delete' && selectedId) {
+        // A viewer's Delete removes nothing (D58); the selection stays as it was.
+        if (readOnly) return
         deleteShape(doc, selectedId)
         setSelection(null)
       } else if (action === 'cancel-draw') {
@@ -161,21 +165,29 @@ export function DesignEditor({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [doc, drawing, selectedId])
+  }, [doc, drawing, selectedId, readOnly])
 
+  // A viewer (D58) reads the design and can select, pan and zoom, but every edit is a no-op
+  // here as well as refused by the stage and the server: the tool is always `select`, so a
+  // draw or a text box can never begin, and a move or a resize never touches the doc.
   const stage: CanvasStageProps = {
     shapes,
     selectedId,
     editingId: editing?.kind === 'edit' ? editing.id : null,
     draft,
-    tool,
+    tool: readOnly ? 'select' : tool,
     view,
     remoteOutlines,
+    readOnly,
     onSelect: setSelection,
-    onMove: (id, x, y) => moveShape(doc, id, x, y),
-    onTransformEnd: (id, raw) => resizeShape(doc, id, normaliseTransform(raw)),
+    onMove: (id, x, y) => {
+      if (!readOnly) moveShape(doc, id, x, y)
+    },
+    onTransformEnd: (id, raw) => {
+      if (!readOnly) resizeShape(doc, id, normaliseTransform(raw))
+    },
     onDrawStart: (point) => {
-      if (draftType) setDrag({ from: point, to: point })
+      if (draftType && !readOnly) setDrag({ from: point, to: point })
     },
     onDrawMove: (point) => {
       const current = dragRef.current
@@ -184,14 +196,18 @@ export function DesignEditor({
     onDrawEnd: () => {
       const current = dragRef.current
       setDrag(null)
-      if (!current || !draftType) return
+      if (!current || !draftType || readOnly) return
       const box = boxFromDrag(current.from, current.to)
       if (!box) return
       createShape(doc, { type: draftType, ...box })
       setTool('select')
     },
-    onPlaceText: (at) => setEditing({ kind: 'new', at }),
-    onEditText: (id) => setEditing({ kind: 'edit', id }),
+    onPlaceText: (at) => {
+      if (!readOnly) setEditing({ kind: 'new', at })
+    },
+    onEditText: (id) => {
+      if (!readOnly) setEditing({ kind: 'edit', id })
+    },
     onWheel: (input) => setView((current) => applyWheel(current, input)),
   }
 
@@ -212,8 +228,10 @@ export function DesignEditor({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <Toolbar tool={tool} onChange={setTool} />
-        {selected && <FillPalette current={selected.fill} onPick={(hex) => setFill(doc, selected.id, hex)} />}
+        {!readOnly && <Toolbar tool={tool} onChange={setTool} />}
+        {!readOnly && selected && (
+          <FillPalette current={selected.fill} onPick={(hex) => setFill(doc, selected.id, hex)} />
+        )}
         <span
           role="status"
           aria-label="Canvas connection"

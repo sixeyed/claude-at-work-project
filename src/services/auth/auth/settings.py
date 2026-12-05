@@ -102,6 +102,12 @@ class Settings(BaseSettings):
     # accounts have somewhere to meet. Local only.
     auth_demo_workspace_name: str = "CollabHub Demo"
 
+    # Demo mode (D58): a public read-only showcase. Auth answers 404 on its six
+    # sign-in routes and offers `POST /auth/viewer` a token for the shared
+    # `viewer` identity. Messaging, Canvas and Asset read the same switch; the
+    # follow-up issues act on it there.
+    demo_mode: bool = False
+
     # Where the SPA is sent once identity is established. The only redirect
     # target this service will ever use — it is never taken from a request, so
     # there is no open redirect to validate against a list.

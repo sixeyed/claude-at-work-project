@@ -507,6 +507,7 @@ docker compose up -d                 # the dev stack
 scripts/seed.sh                      # download seed-v1, check it, load it
 scripts/seed.sh --target k3d         # or into the k3d deploy
 scripts/seed.sh --force              # replace whatever users and messages are there
+scripts/seed.sh --target k3d --demo  # …and add the read-only demo viewer (see below)
 ```
 
 Sign in as `ada`, `grace` or `alan`; each has a few unread messages waiting. The generator
@@ -522,6 +523,14 @@ gh release download seed-v1 --pattern 'seed-v1-story.tar.gz*'
 shasum -a 256 -c seed-v1-story.tar.gz.sha256
 tar -xzf seed-v1-story.tar.gz -C tools/seed/story
 ```
+
+## Demo mode
+
+`DEMO_MODE=1 scripts/deploy.sh up` (also `app` and `preview up`) makes a deploy the public read-only
+demo: no sign-in, everyone is one shared `viewer` who sees both workspaces' public channels and
+designs and can change nothing (register D58). It needs that viewer in the database, so then run
+`scripts/seed.sh --target k3d --demo` (`preview up` does this itself). Unset, or `0`, is an
+ordinary deploy.
 
 ## Working in this repo
 

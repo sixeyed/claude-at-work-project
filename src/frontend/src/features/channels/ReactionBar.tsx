@@ -19,10 +19,33 @@ import { glyphFor, labelFor } from './reactions'
 interface Props {
   reactions: Reaction[]
   onToggle: (emoji: string) => void
+  /** The demo's viewer: counts are shown as text and nothing can be toggled. */
+  readOnly?: boolean
 }
 
-export function ReactionBar({ reactions, onToggle }: Props) {
+export function ReactionBar({ reactions, onToggle, readOnly = false }: Props) {
   if (reactions.length === 0) return null
+
+  if (readOnly) {
+    // What was there stays visible, as text: no chip is a control (D58, decision 22).
+    return (
+      <div className="mt-1 flex flex-wrap gap-1">
+        {reactions.map((reaction) => (
+          <span
+            key={reaction.emoji}
+            data-testid="reaction-chip"
+            data-emoji={reaction.emoji}
+            data-count={reaction.count}
+            className="flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-surface-sunken px-3 text-[13px] font-bold text-ink"
+          >
+            <span aria-hidden="true">{glyphFor(reaction.emoji)}</span>
+            <span className="sr-only">{labelFor(reaction.emoji)}, </span>
+            <span>{reaction.count}</span>
+          </span>
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div className="mt-1 flex flex-wrap gap-1">

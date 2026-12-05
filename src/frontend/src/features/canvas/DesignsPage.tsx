@@ -15,6 +15,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { formatDateTime, useClock } from '../settings/clock'
 import { designLink } from './designLink'
@@ -28,6 +29,7 @@ interface Props {
 
 export function DesignsPage({ accessToken, workspaceId }: Props) {
   const navigate = useNavigate()
+  const readOnly = useReadOnly()
   const clock = useClock()
   const list = useDesignList(accessToken, workspaceId)
   const directory = useWorkspaceMembers(accessToken, workspaceId)
@@ -54,9 +56,11 @@ export function DesignsPage({ accessToken, workspaceId }: Props) {
     <section data-testid="designs-page" className="flex flex-col gap-4 p-(--gutter)">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display text-heading-xl font-extrabold tracking-[-0.03em] text-ink">Designs</h1>
-        <Button data-testid="new-design" disabled={create.isPending} onClick={press}>
-          New design
-        </Button>
+        {!readOnly && (
+          <Button data-testid="new-design" disabled={create.isPending} onClick={press}>
+            New design
+          </Button>
+        )}
       </div>
 
       <ProblemBanner error={create.error ?? list.error} />

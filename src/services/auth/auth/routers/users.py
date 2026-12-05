@@ -21,7 +21,7 @@ from auth import identities, names
 from auth.db import session as db_session
 from auth.models import User
 from auth.schemas import PublicUserResponse, UpdateUserRequest, UserResponse
-from shared import ProblemException, UserPrincipal, require_user
+from shared import ProblemException, UserPrincipal, require_user, require_writer
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -70,7 +70,7 @@ async def me(
 @router.patch("/me", response_model=UserResponse)
 async def update_me(
     body: UpdateUserRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> UserResponse:
     """Update the caller's own profile.

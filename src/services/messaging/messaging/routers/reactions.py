@@ -33,7 +33,7 @@ from messaging.db import session as db_session
 from messaging.models import Message
 from messaging.routers.messages import _as_message, _visible_message, summary_of
 from messaging.schemas import MessageResponse, ReactionRequest
-from shared import ProblemException, UserPrincipal, require_user
+from shared import ProblemException, UserPrincipal, require_writer
 
 router = APIRouter(prefix="/api/v1/messages", tags=["reactions"])
 
@@ -109,7 +109,7 @@ async def _respond(
 async def add_reaction(
     message_id: uuid.UUID,
     body: ReactionRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> MessageResponse:
@@ -136,7 +136,7 @@ async def add_reaction(
 async def remove_reaction(
     message_id: uuid.UUID,
     emoji: str,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
     sio: socketio.AsyncServer | None = Depends(realtime.server),
 ) -> MessageResponse:

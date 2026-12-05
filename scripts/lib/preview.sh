@@ -361,6 +361,16 @@ preview_stop_tunnels() {
     return 0
 }
 
+# A demo preview (DEMO_MODE on) is loaded with the seed and its read-only viewer — always
+# `--force`, because a demo deploy holds nothing anyone wrote — once the app release is
+# up. Nothing for an ordinary preview. `NAMESPACE` and `APP_ORIGIN` are the caller's shell
+# variables, passed on explicitly because seed.sh reads them from its environment.
+preview_seed_demo() {
+    demo_enabled || return 0
+    NAMESPACE="$NAMESPACE" APP_ORIGIN="$APP_ORIGIN" \
+        "${SEED_SH:-$REPO_ROOT/scripts/seed.sh}" --target k3d --demo --force
+}
+
 # The Helm arguments that give a preview's Dex its own password: PREVIEW_PASSWORD, bcrypted,
 # as the deps chart's dex.passwordHash, one argument a line. Nothing without it — the k3d
 # values' shared `collabhub` stands. The password goes to htpasswd on stdin, never in argv,

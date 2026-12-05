@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { ResizeHandle } from '../../components/ResizeHandle'
 import { getChannel } from '../../lib/api/messaging'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { RIGHT } from '../../lib/layout/panels'
 import { usePanelWidths } from '../../lib/layout/usePanelWidths'
 import { useNarrow } from '../../lib/layout/useNarrow'
@@ -37,6 +38,7 @@ interface Props {
 
 export function ChannelView({ accessToken, workspaceId, userId }: Props) {
   const { channelId } = useParams<{ channelId: string }>()
+  const readOnly = useReadOnly()
   const setActiveChannel = useChatStore((state) => state.setActiveChannel)
 
   useEffect(() => {
@@ -184,15 +186,19 @@ export function ChannelView({ accessToken, workspaceId, userId }: Props) {
               is not carried into the next. Text, chips and send errors are per
               channel in their stores. A key of its own: the list above is
               keyed by the same id, and siblings must not share one. */}
-          <MessageComposer
-            key={`composer-${channel.id}`}
-            accessToken={accessToken}
-            workspaceId={workspaceId}
-            channelId={channel.id}
-            channelTitle={channelTitle(channel, directory.nameFor)}
-            userId={userId}
-            pageScroller={listScroller}
-          />
+          {/* A viewer has no composer, and with it no `typing` event: that is sent by the
+              composer's own keystrokes (D58, decision 20). */}
+          {!readOnly && (
+            <MessageComposer
+              key={`composer-${channel.id}`}
+              accessToken={accessToken}
+              workspaceId={workspaceId}
+              channelId={channel.id}
+              channelTitle={channelTitle(channel, directory.nameFor)}
+              userId={userId}
+              pageScroller={listScroller}
+            />
+          )}
         </div>
 
         {/* A thread takes the members' place: one right-hand column, so the

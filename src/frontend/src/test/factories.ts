@@ -201,6 +201,7 @@ export function aSession(overrides: Partial<Session> = {}): Session {
     },
     workspaces: [{ id: WORKSPACE_ID, name: 'CollabHub', role: 'owner' }],
     activeWorkspaceId: WORKSPACE_ID,
+    readOnly: false,
     ...overrides,
   }
 }

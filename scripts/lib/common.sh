@@ -21,6 +21,10 @@
 #                   Default: empty (derive it from APP_ORIGIN).
 #   BRANCH          the branch a `deploy.sh preview` is named after. Default: the
 #                   checked-out branch.
+#   DEMO_MODE       1 or true: the app is the public read-only demo, signed in as one
+#                   shared viewer (register D58). `deploy.sh app`, `up` and
+#                   `preview up` carry it into the chart; `preview up` also seeds the
+#                   viewer. Default: off. Any other value is refused.
 #   PREVIEW_STATE_ROOT  where previews keep their tunnel pids, logs and URLs.
 #                   Default: <git common dir>/collabhub-previews.
 #
@@ -100,6 +104,33 @@ is_component() {
         [ "$c" = "$1" ] && return 0
     done
     return 1
+}
+
+# DEMO_MODE=1 (or `true`) makes a deploy the public read-only demo (register D58); unset,
+# empty, 0 or `false` is an ordinary deploy. Anything else is refused: a typo that left
+# a demo off, or an ordinary deploy on, would not be noticed until someone used it.
+# The same values pydantic reads as true.
+_demo_mode_value() {
+    case "${DEMO_MODE:-}" in
+        1 | true) printf 'on' ;;
+        '' | 0 | false) printf 'off' ;;
+        *) die "DEMO_MODE must be 1, true, 0, false or unset — not '${DEMO_MODE}'" ;;
+    esac
+}
+
+# Status 0 when DEMO_MODE is on, 1 when off. Dies on a value that is neither.
+demo_enabled() {
+    local value
+    value="$(_demo_mode_value)" || exit 1
+    [ "$value" = on ]
+}
+
+# The Helm arguments for the switch, one a line: `--set`, `demo.enabled=true`; nothing
+# when off. `--set`, not `--set-string`: the chart wants a boolean.
+demo_helm_args() {
+    local value
+    value="$(_demo_mode_value)" || exit 1
+    [ "$value" = off ] || printf '%s\n' --set demo.enabled=true
 }
 
 image_ref() { printf '%scollabhub/%s:%s' "${IMAGE_REGISTRY:+$IMAGE_REGISTRY/}" "$1" "$IMAGE_TAG"; }

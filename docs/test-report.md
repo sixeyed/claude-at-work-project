@@ -1,51 +1,19 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `de45fc0934c3-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `bd859f5119f0-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `de45fc0934c3-dirty` |
-| Unit | ❌ failed | 1732 | 5 | 0 | `de45fc0934c3-dirty` |
-| Integration | ⚪ not run | | | | |
-| End-to-end | ✅ passed | 35 | 0 | 0 | `de45fc0934c3-dirty` |
+| Lint | ❌ failed | | | | `bd859f5119f0-dirty` |
+| Unit | ✅ passed | 3523 | 0 | 11 | `bd859f5119f0-dirty` |
+| Integration | ✅ passed | 857 | 0 | 0 | `bd859f5119f0-dirty` |
+| End-to-end | ✅ passed | 36 | 0 | 0 | `bd859f5119f0-dirty` |
 
 ## Failures
 
-### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_deletes_only_old_idle_preview_tunnels`
-
-```text
-AssertionError: assert '/accounts/acct1/cfd_tunnel/a' in []
-```
-
-### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_keeps_a_tunnel_whose_age_it_cannot_read[2026-12-03T10:00:00+00:00]`
-
-```text
-AssertionError: one bad timestamp must not stop the sweep
-assert '/accounts/acct1/cfd_tunnel/a' in []
-```
-
-### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_keeps_a_tunnel_whose_age_it_cannot_read[None]`
-
-```text
-AssertionError: one bad timestamp must not stop the sweep
-assert '/accounts/acct1/cfd_tunnel/a' in []
-```
-
-### Unit · testkit · `src.services.testkit.tests.unit.test_cloudflare_script::test_the_sweep_keeps_a_tunnel_whose_age_it_cannot_read[yesterday]`
-
-```text
-AssertionError: one bad timestamp must not stop the sweep
-assert '/accounts/acct1/cfd_tunnel/a' in []
-```
-
-### Unit · testkit · `src.services.testkit.tests.unit.test_preview_script::test_a_tunnel_that_prints_no_url_is_replaced_and_the_other_kept`
-
-```text
-AssertionError: assert 'starting another' in ''
- +  where '' = CompletedProcess(args=['/bin/bash', '-c', 'set -u; . scripts/lib/common.sh; [ ! -f scripts/lib/preview.sh ] || . scrip.../tmp/pytest-of-runner/pytest-3/test_a_tunnel_that_prints_no_u0/state/preview-t 1'], returncode=0, stdout='', stderr='').stderr
-```
+None.
 
 ## Journeys
 
@@ -216,6 +184,14 @@ AssertionError: assert 'starting another' in ''
 | Following a channel link without signing in asks for sign-in | ✅ passed |
 | Ada switches workspace and leaves the demo channels behind | ✅ passed |
 
+### Sharing a design
+
+1 of 1 passed.
+
+| Scenario | Result |
+|---|---|
+| Grace opens the design Ada shared to a channel | ✅ passed |
+
 ### Threads
 
 1 of 1 passed.
@@ -228,14 +204,15 @@ AssertionError: assert 'starting another' in ''
 
 | Service | Unit | Integration |
 |---|---|---|
-| asset | ✅ 39 passed | — |
-| auth | ✅ 116 passed | — |
-| canvas | ✅ 72 passed | — |
-| messaging | ✅ 230 passed | — |
-| other | ✅ 971 passed | — |
-| shared | ✅ 107 passed | — |
-| testkit | ❌ 5 of 183 failed | — |
-| worker | ✅ 19 passed | — |
+| asset | ✅ 41 passed | ✅ 35 passed |
+| auth | ✅ 122 passed | ✅ 188 passed |
+| canvas | ✅ 74 passed | ✅ 76 passed |
+| messaging | ✅ 232 passed | ✅ 420 passed |
+| other | ✅ 1159 passed, 11 skipped | ✅ 89 passed |
+| shared | ✅ 117 passed | ✅ 26 passed |
+| testkit | ✅ 208 passed | ✅ 6 passed |
+| worker | ✅ 19 passed | ✅ 17 passed |
+| frontend | ✅ 1551 passed | — |
 
 ## Coverage
 
@@ -245,8 +222,9 @@ Unit tests only.
 |---|---|---|
 | asset | `██████░░░░` 66% | `█████░░░░░` 54% |
 | auth | `██████░░░░` 62% | `██░░░░░░░░` 23% |
-| canvas | `██████░░░░` 62% | `████░░░░░░` 40% |
+| canvas | `██████░░░░` 62% | `███░░░░░░░` 38% |
 | contracts | `██████████` 100% | — |
 | messaging | `█████░░░░░` 57% | `███░░░░░░░` 36% |
-| shared | `█████████░` 90% | `███████░░░` 76% |
+| shared | `█████████░` 92% | `████████░░` 82% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
+| frontend | `█████████░` 95% | `████████░░` 89% |

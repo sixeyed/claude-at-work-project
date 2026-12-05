@@ -26,6 +26,7 @@ import { CloseIcon, MenuIcon, SidebarIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
 import { ResizeHandle } from '../../components/ResizeHandle'
 import { Wordmark } from '../../components/Wordmark'
+import { ReadOnlyContext } from '../../lib/auth/readOnly'
 import type { Session } from '../../lib/auth/session'
 import { isSidebarChord } from '../../lib/layout/keys'
 import { SIDEBAR } from '../../lib/layout/panels'
@@ -257,6 +258,7 @@ export function ChatLayout({ current, children }: Props) {
 
   return (
     <SocketProvider socket={socket}>
+      <ReadOnlyContext.Provider value={current.readOnly}>
       <ClockContext.Provider value={preferences.data?.clock}>
       <MentionDirectoryContext.Provider value={mentionDirectory}>
       <div
@@ -379,14 +381,16 @@ export function ChatLayout({ current, children }: Props) {
                 <h3 id={channelsHeadingId} className={SECTION_HEADING}>
                   Channels
                 </h3>
-                <CreateChannelDialog
-                  accessToken={current.accessToken}
-                  workspaceId={current.activeWorkspaceId}
-                  onCreated={(channelId) => {
-                    navigate(`/c/${channelId}`)
-                    closeDrawer()
-                  }}
-                />
+                {!current.readOnly && (
+                  <CreateChannelDialog
+                    accessToken={current.accessToken}
+                    workspaceId={current.activeWorkspaceId}
+                    onCreated={(channelId) => {
+                      navigate(`/c/${channelId}`)
+                      closeDrawer()
+                    }}
+                  />
+                )}
               </div>
               <ChannelList
                 accessToken={current.accessToken}
@@ -444,11 +448,23 @@ export function ChatLayout({ current, children }: Props) {
               }}
             />
           )}
+          {current.readOnly && (
+            // On every screen a viewer can reach, so nobody mistakes the missing controls for a
+            // broken app (D58). The data-testid is the smoke pack's.
+            <p
+              role="status"
+              data-testid="demo-banner"
+              className="border-b-2 border-ink bg-surface px-(--gutter) py-2 text-sm font-bold text-ink"
+            >
+              A read-only demo of CollabHub.
+            </p>
+          )}
           {children}
         </main>
       </div>
       </MentionDirectoryContext.Provider>
       </ClockContext.Provider>
+      </ReadOnlyContext.Provider>
     </SocketProvider>
   )
 }
