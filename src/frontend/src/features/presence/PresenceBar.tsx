@@ -5,6 +5,7 @@
  * people with the rest as "+N". A person is one avatar however many tabs they have open.
  */
 
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { textOn } from '../../lib/contrast'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { colourFor, headerPeople, initials } from './presence'
@@ -21,7 +22,11 @@ interface Props {
 export function PresenceBar({ store, selfId, accessToken, workspaceId }: Props) {
   const peers = usePeers(store)
   const { nameFor } = useWorkspaceMembers(accessToken, workspaceId)
-  const { shown, overflow } = headerPeople(selfId, peers)
+  const readOnly = useReadOnly()
+  const { shown: everyone, overflow } = headerPeople(selfId, peers)
+  // The server announces a viewer to no one, so its own bar must not list it either: two tabs
+  // of the demo show the same empty strip (D58, decision 24).
+  const shown = readOnly ? everyone.filter((userId) => userId !== selfId) : everyone
 
   return (
     <ul aria-label="People here" data-testid="design-presence" className="flex items-center gap-1">

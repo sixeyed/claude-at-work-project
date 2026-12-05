@@ -24,7 +24,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from canvas import documents, rules
 from canvas.db import session as db_session
 from canvas.models import Document
-from shared import PageRequest, ProblemException, UserPrincipal, page_request_for, require_user
+from shared import (
+    PageRequest,
+    ProblemException,
+    UserPrincipal,
+    page_request_for,
+    require_user,
+    require_writer,
+)
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 
@@ -82,7 +89,7 @@ def _not_found() -> ProblemException:
 
 @router.post("", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
 async def create_design(
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> DocumentResponse:
     """Make an untitled design owned by the caller."""
@@ -124,7 +131,7 @@ async def get_design(
 async def rename_design(
     document_id: str,
     body: RenameDocumentRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> DocumentResponse:
     """Rename a design. Last write wins; both of two racing renames get 200."""

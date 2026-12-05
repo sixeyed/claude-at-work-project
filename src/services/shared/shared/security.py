@@ -32,6 +32,9 @@ from shared.problems import ProblemException
 ALGORITHM = "RS256"
 SERVICE_SUBJECT_PREFIX = "service:"
 _UNAUTHENTICATED_HEADERS = {"WWW-Authenticate": "Bearer"}
+# The read-only role (D58): the demo's shared identity, refused every write in every mode.
+VIEWER_ROLE = "viewer"
+READ_ONLY_DETAIL = "This demo is read-only."
 
 
 @dataclass(frozen=True)
@@ -211,21 +214,45 @@ def _expires_at(claims: dict[str, Any]) -> datetime:
     return datetime.fromtimestamp(claims["exp"], tz=UTC)
 
 
+def is_read_only(principal: UserPrincipal) -> bool:
+    """Whether this principal holds the `viewer` role, which may change nothing."""
+    return VIEWER_ROLE in principal.roles
+
+
+def refuse_read_only(principal: UserPrincipal) -> None:
+    """Raise the 403 every write answers a viewer with.
+
+    Decided by the role alone, never by what the write targets, so it is a
+    recorded exception to 404-not-403 (D58) and not a lookup that came back
+    empty. Socket handlers call it directly; HTTP routes take `require_writer`.
+    """
+    if is_read_only(principal):
+        raise ProblemException.forbidden(READ_ONLY_DETAIL)
+
+
 class RequireUser:
     """Dependency yielding the authenticated `UserPrincipal`.
 
     `sensitive=True` marks the fail-closed set from Conventions §5.2 — workspace
     membership changes, role grants, asset deletion — which return 503 rather
     than proceed on a token whose revocation status is unknown.
+
+    `writes=True` marks a route that changes something: a `viewer` is refused
+    with 403 after the token is verified (so a bad token is still a 401) and
+    before the handler, which also puts it ahead of any visibility check.
     """
 
-    def __init__(self, *, sensitive: bool = False) -> None:
+    def __init__(self, *, sensitive: bool = False, writes: bool = False) -> None:
         self._sensitive = sensitive
+        self._writes = writes
 
     async def __call__(self, request: Request) -> UserPrincipal:
-        return await verify_user_token(
+        principal = await verify_user_token(
             _context(request), _bearer_token(request), sensitive=self._sensitive
         )
+        if self._writes:
+            refuse_read_only(principal)
+        return principal
 
 
 class RequireService:
@@ -259,6 +286,8 @@ class RequireService:
 
 require_user = RequireUser()
 require_user_sensitive = RequireUser(sensitive=True)
+require_writer = RequireUser(writes=True)
+require_writer_sensitive = RequireUser(sensitive=True, writes=True)
 
 
 def require_service(scope: str) -> RequireService:

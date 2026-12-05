@@ -33,6 +33,12 @@ export interface Session {
   workspaces: api.Workspace[]
   /** The workspace this token is scoped to — its `wsp` claim (Conventions §5.4). */
   activeWorkspaceId: string | null
+  /**
+   * Whether the token's `roles` claim holds `viewer`: the demo's read-only identity (D58).
+   * Read from the token, not from the deploy's mode, so the UI offers what the server
+   * would refuse in the same terms the server refuses it.
+   */
+  readOnly: boolean
 }
 
 /**
@@ -52,6 +58,14 @@ function claim(accessToken: string, name: string): string | null {
     return null
   }
 }
+
+function isViewer(accessToken: string): boolean {
+  const roles: unknown = claim(accessToken, 'roles')
+  return Array.isArray(roles) && roles.includes('viewer')
+}
+
+/** How long a failed viewer token waits before it is asked for again. */
+const VIEWER_RETRY_MS = 5_000
 
 export type State =
   | { status: 'loading' }
@@ -119,6 +133,7 @@ async function adopt(pair: api.TokenPair): Promise<void> {
       profile,
       workspaces: workspaceList.items,
       activeWorkspaceId: claim(pair.accessToken, 'wsp'),
+      readOnly: isViewer(pair.accessToken),
     },
   })
   scheduleRenewal(pair.expiresIn)
@@ -150,7 +165,35 @@ function spend(exchange: () => Promise<void>): Promise<void> {
   return settled
 }
 
+/**
+ * The viewer's token, asked for in the workspace the session is in *now* — read when this
+ * runs, never when a retry was scheduled, so a switch that landed meanwhile is respected.
+ *
+ * A viewer spends no cookie, so there is nothing to replay and nothing to sign out of: a
+ * failure keeps whatever session there is (or stays `loading`) and tries again. The retry
+ * sits on `renewalTimer`, the timer `scheduleRenewal` clears, so any `adopt` that lands
+ * first — a renewal, a switch — cancels it. The calls stay in the `spending` queue
+ * purely for ordering (decision 18a): a switch waits for a renewal in flight, and a
+ * renewal that starts mid-switch joins it.
+ */
+function renewViewer(): Promise<void> {
+  return (
+    spending ??
+    spend(async () => {
+      const current = state
+      const workspaceId = current.status === 'signedIn' ? current.session.activeWorkspaceId : null
+      try {
+        await adopt(await api.viewer(workspaceId ?? undefined))
+      } catch {
+        clearTimeout(renewalTimer)
+        renewalTimer = setTimeout(() => void renewViewer(), VIEWER_RETRY_MS)
+      }
+    })
+  )
+}
+
 function renew(): Promise<void> {
+  if (demoMode) return renewViewer()
   // Whatever already holds the cookie — a renewal or a switch — leaves a fresh
   // token behind, which is all a renewal wants. Join it rather than replay.
   return (
@@ -173,6 +216,37 @@ function signedOut(error?: string): void {
   // The cookie is cleared by the server on /auth/logout; there is nothing to
   // clear here, and a stale one simply fails the next renewal.
   set({ status: 'signedOut', error })
+}
+
+/** What `start()` read from `GET /auth/config`; false until it has, and when it failed. */
+let demoMode = false
+/** `start()`'s own work, so `completeSignIn` can wait for the mode it records. */
+let starting: Promise<void> | undefined
+
+/** Whether this deploy is the public read-only demo, as the last `start()` found it. */
+export function inDemoMode(): boolean {
+  return demoMode
+}
+
+/**
+ * Begin a session: ask Auth what kind of deploy this is, then either take a viewer
+ * token (demo mode — nobody signs in) or resume from the refresh cookie as before.
+ *
+ * An unreachable config is read as "not a demo" (decision 16), which keeps a normal
+ * deploy's start exactly what it was: `restore()`.
+ */
+export function start(): Promise<void> {
+  starting = (async () => {
+    let demo = false
+    try {
+      demo = (await api.config()).demoMode
+    } catch {
+      // Not a demo, or not knowable: carry on as an ordinary deploy would.
+    }
+    demoMode = demo
+    await (demo ? renewViewer() : restore())
+  })()
+  return starting
 }
 
 /**
@@ -214,6 +288,11 @@ export function takeReturnPath(): string {
  * user landed here mid-login" from "someone opened this URL directly".
  */
 export async function completeSignIn(query: URLSearchParams): Promise<boolean> {
+  // The mode is known only once `start()` has asked. In demo mode there is no sign-in to
+  // complete, and the viewer's session must not be replaced by `signedOut` (decision 23a).
+  await starting
+  if (demoMode) return false
+
   const error = query.get('error')
   if (error) {
     pkceVerifier.clear()
@@ -249,8 +328,11 @@ export async function changeWorkspace(workspaceId: string): Promise<void> {
   while (spending) await spending
   await spend(async () => {
     try {
-      await adopt(await api.switchWorkspace(workspaceId))
+      await adopt(await (demoMode ? api.viewer(workspaceId) : api.switchWorkspace(workspaceId)))
     } catch (caught) {
+      // Nobody can sign out of the demo: a refused switch leaves the session where it was,
+      // and the renewal already set stays as it is (decision 18).
+      if (demoMode) return
       signedOut(caught instanceof Error ? caught.message : undefined)
     }
   })

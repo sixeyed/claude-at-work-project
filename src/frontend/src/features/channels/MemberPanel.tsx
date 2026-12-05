@@ -19,6 +19,7 @@ import { useState } from 'react'
 import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
 import type { Channel } from '../../lib/api/messaging'
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { useAddMember, useChannelMembers, useRemoveMember } from './useMembers'
 import { useWorkspaceMembers } from './useWorkspaceMembers'
 
@@ -34,13 +35,15 @@ interface Props {
 
 export function MemberPanel({ accessToken, workspaceId, channel, onBack, width }: Props) {
   const [selected, setSelected] = useState('')
+  const readOnly = useReadOnly()
 
   const directory = useWorkspaceMembers(accessToken, workspaceId)
   const { data: members, isPending } = useChannelMembers(accessToken, workspaceId, channel.id)
   const add = useAddMember(accessToken, workspaceId, channel.id)
   const remove = useRemoveMember(accessToken, workspaceId, channel.id)
 
-  const isAdmin = channel.myRole === 'admin'
+  // A viewer manages nothing, whatever its channel row says (D58).
+  const isAdmin = channel.myRole === 'admin' && !readOnly
   const inChannel = new Set((members ?? []).map((member) => member.userId))
   const named = (members ?? [])
     .map((member) => ({ ...member, name: directory.nameFor(member.userId) }))

@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth import cookies, identities, sessions
 from auth.db import session as db_session
 from auth.models import RefreshToken
+from auth.routers.demo import not_in_demo
 from auth.schemas import (
     ServiceTokenRequest,
     ServiceTokenResponse,
@@ -95,7 +96,7 @@ async def _spend(session: AsyncSession, token: str) -> RefreshToken:
         raise _invalid_grant() from None
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@router.post("/refresh", response_model=TokenResponse, dependencies=[Depends(not_in_demo)])
 async def refresh(
     request: Request, response: Response, session: AsyncSession = Depends(db_session)
 ) -> TokenResponse:
@@ -135,7 +136,7 @@ async def refresh(
     return _as_response(pair, response, settings)
 
 
-@router.post("/switch-workspace", response_model=TokenResponse)
+@router.post("/switch-workspace", response_model=TokenResponse, dependencies=[Depends(not_in_demo)])
 async def switch_workspace(
     body: SwitchWorkspaceRequest,
     request: Request,
@@ -177,7 +178,7 @@ async def switch_workspace(
     return _as_response(pair, response, settings)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(not_in_demo)])
 async def logout(
     request: Request,
     principal: UserPrincipal = Depends(require_user),

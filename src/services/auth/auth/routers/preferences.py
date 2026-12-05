@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth import identities, preferences
 from auth.db import session as db_session
 from auth.schemas import PreferencesResponse, UpdatePreferencesRequest
-from shared import ProblemException, UserPrincipal, require_user
+from shared import ProblemException, UserPrincipal, require_user, require_writer
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -45,7 +45,7 @@ async def my_preferences(
 )
 async def update_my_preferences(
     body: UpdatePreferencesRequest,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> PreferencesResponse:
     """Merge the keys the request carries; a `null` removes its key."""

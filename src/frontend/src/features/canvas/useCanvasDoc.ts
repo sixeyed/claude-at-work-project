@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as Y from 'yjs'
 
+import { useReadOnly } from '../../lib/auth/readOnly'
 import { connectCanvas, type Socket } from '../../lib/realtime/socket'
 import { CanvasSync } from './canvasSync'
 
@@ -38,6 +39,8 @@ interface DocSlot {
 }
 
 export function useCanvasDoc(accessToken: string, documentId: string, enabled: boolean) {
+  // A viewer's provider reads and never writes (D58).
+  const readOnly = useReadOnly()
   const [generation, setGeneration] = useState(0)
   const [slot, setSlot] = useState<DocSlot>(() => ({ documentId, generation: 0, doc: new Y.Doc() }))
   const [socket, setSocket] = useState<Socket | null>(null)
@@ -96,16 +99,22 @@ export function useCanvasDoc(accessToken: string, documentId: string, enabled: b
   useEffect(() => {
     if (!socket) return undefined
 
-    const sync = new CanvasSync(socket, documentId, doc, {
-      onJoined: () => setJoinedDocumentId(documentId),
-      onRefused: () => {
-        setJoinedDocumentId(null)
-        setNotice(REFUSED_NOTICE)
-        setGeneration((value) => value + 1)
+    const sync = new CanvasSync(
+      socket,
+      documentId,
+      doc,
+      {
+        onJoined: () => setJoinedDocumentId(documentId),
+        onRefused: () => {
+          setJoinedDocumentId(null)
+          setNotice(REFUSED_NOTICE)
+          setGeneration((value) => value + 1)
+        },
       },
-    })
+      { readOnly },
+    )
     return () => sync.destroy()
-  }, [socket, documentId, doc])
+  }, [socket, documentId, doc, readOnly])
 
   const dismissNotice = useCallback(() => setNotice(null), [])
 

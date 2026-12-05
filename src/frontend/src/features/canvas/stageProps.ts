@@ -22,6 +22,8 @@ export interface CanvasStageProps {
   view: View
   /** A shape someone else has selected, outlined in their colour: not yours, never sent. */
   remoteOutlines: readonly { shapeId: string; colour: string }[]
+  /** The demo's viewer (D58): shapes cannot be dragged and there is no `Transformer`. */
+  readOnly: boolean
   onSelect(id: string | null): void
   /** Every `dragmove`. */
   onMove(id: string, x: number, y: number): void

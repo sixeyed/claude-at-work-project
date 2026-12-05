@@ -36,6 +36,12 @@
 #   scripts/deploy.sh infra -- --set-string postgres.password=...
 #                              anything after -- goes to that command's helm call
 #
+#   DEMO_MODE=1 scripts/deploy.sh app|up|preview up
+#                              the public read-only demo (register D58): no sign-in,
+#                              one shared viewer. `preview up` also seeds it
+#                              (seed.sh --target k3d --demo --force); `app` and `up`
+#                              leave seeding to scripts/seed.sh --demo.
+#
 # One instance per NAMESPACE, reached on APP_ORIGIN; DEPLOY_ENV picks the values
 # files. Two instances on one k3d cluster:
 #
@@ -139,6 +145,15 @@ cmd_app() {
     require_matching_context
     require_cmd helm kubectl docker curl
 
+    # DEMO_MODE, read before anything is built or installed so a bad value costs nothing.
+    # Assigned on its own line: `die` inside `$(…)` only ends the subshell, and `set -e`
+    # turns that status into the end of the script.
+    local demo_text demo_args=() line
+    demo_text="$(demo_helm_args)"
+    while IFS= read -r line; do
+        [ -z "$line" ] || demo_args+=("$line")
+    done <<<"$demo_text"
+
     # The k3d registry is on the developer's machine, and nothing else can pull
     # from it: without this the pods sit in ImagePullBackOff until Helm times out.
     if [ "$DEPLOY_ENV" != k3d ]; then
@@ -191,6 +206,7 @@ cmd_app() {
         --set-string "components.asset.env.AUTH_ISSUER=$APP_ORIGIN" \
         --set-string "components.asset.env.OBJECT_STORE_PUBLIC_ENDPOINT=$(object_store_endpoint "$APP_ORIGIN" "$OBJECT_STORE_ORIGIN")" \
         --set-string "components.worker.env.REDIS_STREAMS_ADDRESS=redis-streams.$NAMESPACE.svc.cluster.local:6379" \
+        ${demo_args[@]+"${demo_args[@]}"} \
         ${helm_args[@]+"${helm_args[@]}"} \
         --wait --timeout 10m
 
@@ -315,6 +331,9 @@ cmd_preview_up() {
     cmd_infra
     helm_args=()
     cmd_app
+    # A demo preview is a deploy nobody wrote anything into, so it is reseeded every time,
+    # viewer included (a no-op without DEMO_MODE).
+    preview_seed_demo
 
     log "preview $NAMESPACE is up"
     printf 'APP_ORIGIN=%s\nOBJECT_STORE_ORIGIN=%s\n' "$APP_ORIGIN" "$OBJECT_STORE_ORIGIN"

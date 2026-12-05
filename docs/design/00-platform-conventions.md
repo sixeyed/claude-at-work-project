@@ -212,7 +212,15 @@ Adding to the sensitive set is cheap; discovering it was needed after the fact i
 
 ### 5.3 Authorization model
 
-- Coarse-grained access is role-based via the `roles` claim (`owner`, `admin`, `member`, `guest`).
+- Coarse-grained access is role-based via the `roles` claim (`owner`, `admin`, `member`, `guest`,
+  and `viewer`).
+- **`viewer` is the one role that may change nothing** (register D58). Every user write route
+  takes `require_writer` (or `require_writer_sensitive`) instead of `require_user`, and every
+  Socket.IO write handler calls `refuse_read_only`; a viewer is refused with `403 "This demo is
+  read-only."` **in every mode**, not only demo mode. `viewer` is never granted through the API —
+  only the seed loader writes it — and **demo mode** (`DEMO_MODE`) is the deploy that signs everyone
+  in as one shared viewer: Auth answers 404 on its sign-in routes and `POST /auth/viewer` issues the
+  token, with no refresh cookie.
 - Fine-grained, per-resource permissions (e.g. who can edit a given channel or document)
   are owned by the resource's service in its own tables (see each service's data model).
   Services enforce their own resource permissions; the JWT only establishes identity +
@@ -236,6 +244,12 @@ machinery in §5.1.
 CollabHub, so a `409 "That name is already taken."` on `PATCH /users/me` reveals that the name
 exists — possibly in a workspace the caller is not in. It is accepted: the response names nobody (no
 id, email or workspace), and the alternative is two people sharing a name.
+
+**A second deliberate exception (register D58).** A `viewer` is refused every write with `403 "This
+demo is read-only."`, decided by the role alone and **before** any visibility check, so the answer
+is the same whether or not the target exists or the viewer may see it. It follows no lookup that
+came back empty, so it hides nothing: it is the same refusal for every write, and a viewer's
+*reads* of what it may not see are still 404.
 
 A Socket.IO connection inherits the workspace of the token that opened it. On switch, the
 client must drop and re-establish its `/messaging` and `/canvas` connections — a live

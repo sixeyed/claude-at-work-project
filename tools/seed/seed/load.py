@@ -33,7 +33,7 @@ from seed.cli import command
 from seed.designs import ORIGIN, created_at, design_id, design_state
 from seed.ids import uuid7_at
 from seed.mentions import tokenise
-from seed.model import Bible
+from seed.model import Bible, SeedMessage
 from seed.package import Package, read_package
 
 TESTER_EMAIL = "{username}@collabhub.example"
@@ -369,8 +369,100 @@ def with_origin(pkg: Package, origin: str | None, channels: dict[str, uuid.UUID]
     )
 
 
+async def _load_demo_viewer(
+    auth: AsyncEngine, messaging: AsyncEngine, pkg: Package, ids: _Ids
+) -> None:
+    """The demo's one shared identity (D58), written after everything else.
+
+    Auth's own constants name it, so the loader and `POST /auth/viewer` cannot drift.
+    It is a `viewer` in every workspace and a plain `member` of every *public* channel —
+    nothing private, no DM — so the visibility rules the services already have show it
+    exactly what a reader should see. No `external_identities` row: nothing can sign in
+    as it, and its `.invalid` address can never be verified by an IdP.
+
+    Its read marker in a public channel is that channel's newest *top-level* message,
+    which is what unread counts (D8a); a channel with no messages gets none. The marker
+    never moves afterwards: a viewer's `mark_read` is refused.
+    """
+    from auth.identities import (
+        VIEWER,
+        VIEWER_DISPLAY_NAME,
+        VIEWER_EMAIL,
+        VIEWER_USER_ID,
+    )
+    from auth.models import User, WorkspaceMember
+    from auth.names import name_key
+    from messaging.models import MEMBER, ChannelMember, ChannelRead
+
+    bible = pkg.bible
+    start = _story_start(bible)
+    async with auth.begin() as conn:
+        await conn.execute(
+            insert(User),
+            [
+                {
+                    "id": VIEWER_USER_ID,
+                    "email": VIEWER_EMAIL,
+                    "display_name": VIEWER_DISPLAY_NAME,
+                    "display_name_key": name_key(VIEWER_DISPLAY_NAME),
+                    "created_at": start,
+                    "updated_at": start,
+                }
+            ],
+        )
+        await conn.execute(
+            insert(WorkspaceMember),
+            [
+                {
+                    "workspace_id": ids.workspaces[w.id],
+                    "user_id": VIEWER_USER_ID,
+                    "role": VIEWER,
+                    "joined_at": start,
+                }
+                for w in bible.workspaces
+            ],
+        )
+
+    public = [c for c in bible.channels if c.kind == "public"]
+    newest: dict[str, SeedMessage] = {}
+    for message in sorted(pkg.messages, key=lambda m: m.id):
+        if message.thread_root is None:
+            newest[message.channel] = message
+    async with messaging.begin() as conn:
+        await conn.execute(
+            insert(ChannelMember),
+            [
+                {
+                    "channel_id": ids.channels[c.id],
+                    "user_id": VIEWER_USER_ID,
+                    "joined_at": start,
+                    "role": MEMBER,
+                }
+                for c in public
+            ],
+        )
+        markers = [
+            {
+                "channel_id": ids.channels[c.id],
+                "user_id": VIEWER_USER_ID,
+                "last_read_id": newest[c.id].id,
+                "updated_at": newest[c.id].created_at,
+            }
+            for c in public
+            if c.id in newest
+        ]
+        if markers:
+            await conn.execute(insert(ChannelRead), markers)
+
+
 async def load(
-    pkg: Package, dsns: Dsns, streams_url: str, *, force: bool, origin: str | None = None
+    pkg: Package,
+    dsns: Dsns,
+    streams_url: str,
+    *,
+    force: bool,
+    origin: str | None = None,
+    demo: bool = False,
 ) -> LoadReport:
     from auth.models import User
     from messaging.models import Message
@@ -397,6 +489,8 @@ async def load(
         ids = _ids(pkg.bible)
         report = LoadReport(users=await _load_auth(auth, pkg.bible, ids))
         await _load_messaging(messaging, pkg, ids, report)
+        if demo:
+            await _load_demo_viewer(auth, messaging, pkg, ids)
         if canvas is not None:
             report.designs = await _load_canvas(canvas, pkg, ids)
         await _index(pkg, ids, streams_url)
@@ -411,6 +505,11 @@ async def load(
 def _configure(parser) -> None:
     parser.add_argument("package", type=Path)
     parser.add_argument("--force", action="store_true", help="empty the seeded tables first")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="also write the demo's read-only viewer: a viewer in each workspace, a member of each public channel",
+    )
 
 
 @command("load", "load a seed package into the stack named by the environment's DSNs")(_configure)
@@ -427,6 +526,7 @@ def run(args) -> int:
             os.environ["REDIS_STREAMS_URL"],
             force=args.force,
             origin=os.environ.get("APP_ORIGIN"),
+            demo=args.demo,
         )
     )
     print(  # noqa: T201

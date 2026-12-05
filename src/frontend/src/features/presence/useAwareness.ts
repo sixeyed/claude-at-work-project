@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 
+import { useReadOnly } from '../../lib/auth/readOnly'
 import type { Socket } from '../../lib/realtime/socket'
 import type { Point } from '../canvas/view'
 import { AwarenessClient } from './awarenessClient'
@@ -16,6 +17,8 @@ export function useAwareness(
   joined: boolean,
   store: PresenceStore,
 ) {
+  // A viewer's client hears everyone and sends nothing (D58).
+  const readOnly = useReadOnly()
   const client = useRef<AwarenessClient | null>(null)
   const joinedNow = useRef(joined)
 
@@ -27,14 +30,14 @@ export function useAwareness(
 
   useEffect(() => {
     if (!socket) return undefined
-    const made = new AwarenessClient(socket, documentId, store)
+    const made = new AwarenessClient(socket, documentId, store, { readOnly })
     made.setJoined(joinedNow.current)
     client.current = made
     return () => {
       made.destroy()
       client.current = null
     }
-  }, [socket, documentId, store])
+  }, [socket, documentId, store, readOnly])
 
   const moveCursor = useCallback((point: Point | null) => client.current?.moveCursor(point), [])
   const select = useCallback((ids: readonly string[]) => client.current?.select(ids), [])

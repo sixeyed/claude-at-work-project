@@ -31,7 +31,7 @@ from asset.db import session as db_session
 from asset.models import PENDING, Asset
 from asset.object_store import ObjectStore, ObjectStoreUnavailableError
 from asset.settings import Settings
-from shared import ProblemException, UserPrincipal, require_user, uuid7
+from shared import ProblemException, UserPrincipal, require_writer, uuid7
 
 router = APIRouter(prefix="/api/v1/assets", tags=["assets"])
 
@@ -95,7 +95,7 @@ def _as_response(row: Asset) -> AssetResponse:
 async def request_upload_url(
     body: UploadUrlRequest,
     request: Request,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> UploadUrlResponse:
     """Reserve an asset and sign a PUT for it. Nothing is stored yet."""
@@ -146,7 +146,7 @@ async def request_upload_url(
 async def confirm_upload(
     asset_id: uuid.UUID,
     request: Request,
-    principal: UserPrincipal = Depends(require_user),
+    principal: UserPrincipal = Depends(require_writer),
     session: AsyncSession = Depends(db_session),
 ) -> AssetResponse:
     """Check what arrived and mark the asset `ready` or `failed`.

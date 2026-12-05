@@ -546,8 +546,24 @@ an idle peer's cursor appears only at its next heartbeat (decision 24a — expec
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run found,
-each with the test that now pins it down. Empty until then.*
+Code-writer, round 1. No plan interface changed.
+
+1. **`App` starts the session in a `useLayoutEffect`, not `useEffect`.** `Callback` is a child whose
+   passive effect would run before `App`'s and call `completeSignIn` before `start()` had recorded the mode
+   (decision 23a). Every layout effect precedes every passive one. Pinned by `App.demo.test.tsx › callback in
+   demo mode sends to root`.
+2. **`Home` reads the channel list through `useChannels`** (the sidebar's own query key, so no extra request),
+   for everyone; only a viewer navigates. Pinned by `a first load of root lands in general` and `demo off: root
+   is Pick a channel`.
+3. **`/auth/viewer` gate is `only_in_demo`** (a route dependency, same shape as `not_in_demo`), so the demo-off
+   answer is a bare 404 before the body is read. Pinned by `test_the_viewer_route_is_404_with_demo_off…`.
+4. **`leave_document` now reads the principal on every call** (was: only when the connection was present), to
+   test the role. No test needed a change; `test_a_viewer_leaving_or_disconnecting_tells_no_one` pins it.
+5. **Lint layer fails on a file no stage may write:** `tools/delivery/delivery/labels.py` (from #49, on `main`)
+   is not `ruff format`-clean. Not caused by this work; for a person.
+6. **OpenAPI documents:** regenerating Messaging's and Canvas's differs from the committed files, but only in
+   `\u` escapes and parameters that predate this branch; nothing from this work (the dependency takes only a
+   `Request`). Left alone.
 
 ## Not in this plan
 
