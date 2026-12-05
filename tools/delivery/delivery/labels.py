@@ -43,7 +43,10 @@ LABELS: dict[str, tuple[str, str]] = {
     NEEDS_HUMAN: ("Stopped for a human: answer needs-human.md, then add delivery:ready", "d93f0b"),
     OUT_OF_TIME: ("Ran out of time: add delivery:ready to continue", "c5def5"),
     FAILED: ("The delivery failed: read the run's log before adding delivery:ready", "b60205"),
-    PREVIEW_DEMO: ("This issue's previews run in demo mode: no sign-in, a read-only viewer", "c2e0c6"),
+    PREVIEW_DEMO: (
+        "This issue's previews run in demo mode: no sign-in, a read-only viewer",
+        "c2e0c6",
+    ),
 }
 
 #: The permissions that may start a run, as GitHub's collaborators endpoint names them:
