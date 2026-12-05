@@ -59,18 +59,19 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 19 | "Before the first message plus N days" — **assumed** | First = least `created_at` in the whole package; cutoff strict (`<`); `now` taken when `reset()` is entered, before the lock | "Dated before" is strict. Changing to inclusive is one operator and one test |
 | 20 | What moves — **assumed** | Only messages' `created_at` (reactions, read markers and mentions take theirs from the message, as `load.py` already does). Users, workspaces, channels and memberships keep the story's start date | The issue's "opening timestamps" are the messages'. A channel created in June holding December messages reads fine. Cost: shift `_story_start` too |
 | 21 | Links in the opening — **assumed** | `with_origin` runs on the whole package, then the opening is cut, so a `{{message:id}}` always resolves; a design link in the opening stays and opens the not-found view, since no design is loaded | Cutting first would make `with_origin`'s lookup raise on a link to a later message. Dropping design-link messages later is one filter |
-| 22 | The lock and the exits — **assumed** | `pg_try_advisory_lock(0x5EED0D59)` on one Auth connection held for the run (Auth's own lock is `0x0C011AB1`, `identities.py:62`). `seed reset` exits **2** when not in demo mode (`seed reset refuses: DEMO_MODE is not on; nothing was changed`), **3** when locked (`another seed reset is running; nothing was changed`), on stderr | Distinct codes let issue C tell "skip" from "broken". Cost: two literals |
+| 22 | The lock and the exits — **assumed** | `pg_try_advisory_lock(0x5EED0D59)` on one Auth connection held for the run (Auth's own lock is `0x0C011AB1`, `identities.py:62`), through `seed.stores.seed_lock`. `seed reset` exits **2** when not in demo mode (`seed reset refuses: DEMO_MODE is not on; nothing was changed`), **3** when locked (`another seed load or reset is running; nothing was changed`), on stderr | Distinct codes let issue C tell "skip" from "broken". Cost: two literals |
 | 23 | Parsing `DEMO_MODE` and `DEMO_OPENING_DAYS` — **assumed** | `DEMO_MODE` through pydantic's `TypeAdapter(bool)`, as every service's `Settings.demo_mode` reads it; unset or empty is off; a value pydantic rejects is refused. `DEMO_OPENING_DAYS`: unset or empty → 14; a positive integer → it; anything else refused naming the variable | The seed tool agrees with the services on what "demo mode" means |
 | 24 | Where `demo:cycle` is named | `auth.cycle.DEMO_CYCLE_KEY = "demo:cycle"` and `read_cycle(redis) -> str | None` (fails open on `RedisError`); the seed tool imports the constant | One definition, as `auth.identities` names the viewer for both (gh-50) |
 | 25 | `cycleId` outside demo mode — **assumed** | Always null; R1 is read only when `demo_mode` is on | An ordinary deploy never has the key and gains no R1 read per page load. Cost: drop one condition |
-| 26 | `seed load --force` and search — **assumed** | `load(..., elasticsearch_url=None)`; with `force` and a URL, search is emptied (decision 16) before loading. The `load` command refuses `--force` without `ELASTICSEARCH_URL` (exit 2, nothing changed) | Req 12's "never leaves stale documents" through the real command, while the function's existing callers stay valid |
+| 26 | `seed load --force` and search — **assumed** | `load(..., elasticsearch_url=None)`; with `force` and a URL, search is emptied (decision 16) before loading — **on every `--force`, whether or not the stack already has users or messages**, so outside today's "already loaded" branch (`load.py:477-488`). In **every mode**: Req 12's "outside demo mode" is read as "also outside demo mode" (in demo mode the reset is the usual path, but a `--force` there leaves no stale documents either). The `load` command refuses `--force` without `ELASTICSEARCH_URL` (exit 2, nothing changed) | Req 12's "never leaves stale documents" through the real command — a stale index beside an empty database included — while the function's existing callers stay valid. Alternative: empty search only outside demo mode; that adds a `DEMO_MODE` read to `load` for no gain. Cost of changing: one condition |
 | 27 | The SPA's poll — **assumed** | `useQuery({ queryKey: ['auth', 'config'], queryFn: api.config, enabled: <signed in with a viewer session>, refetchInterval: 60_000, refetchIntervalInBackground: true })`. The held cycle is a `useRef` (client state, D24); `nextCycle` decides | "In demo mode" read as the viewer session, as gh-50 decision 15 ties the UI to the token's role. In background too, so a hidden tab still notices within 60 s |
-| 28 | "Drops its whole query cache" — **assumed** | `queryClient.resetQueries()`, not `clear()` | `clear()` removes queries under mounted observers without refetching (`query-core/src/queryCache.ts:144-164`), leaving the sidebar showing stale rows; `resetQueries` empties every query and refetches the active ones (`queryClient.ts:256-274`) |
+| 28 | "Drops its whole query cache" — **assumed** | `queryClient.resetQueries()`, not `clear()` | `clear()` removes queries under mounted observers without refetching (`query-core/src/queryCache.ts:144-164`), leaving the sidebar showing stale rows; `resetQueries` empties every query and refetches the active ones (`queryClient.ts:256-274`). Not awaited before `navigate`: an awaited reset would refetch the old route's queries first. Pinned by `a_new_cycle_drops_the_cache…` (the sidebar's held list) and `an_unchanged_cycle_keeps_the_cache` |
 | 29 | Another workspace — **assumed** | On a new cycle the SPA first asks a **bare** viewer token, `session.restartViewer()`, so it lands where a bare request lands (`CollabHub`, `identities.viewer_membership`) | Northwind also has a channel named `general` (test bible `bible.yaml:279-281`), so `/` alone would open Northwind's. `restartViewer` waits its turn in the `spending` queue like `changeWorkspace`; a failure keeps the session |
 | 30 | The notice — **assumed** | Fixed at the top of the viewport: `<div role="status" data-testid="demo-restarted">The demo started again from the beginning. <button>Dismiss</button></div>`, rendered by `App` outside `Routes`, so it survives the navigation | Rendering it in `ChatLayout` would tie it to a component that may remount on the way to `/` |
 | 31 | `seed.sh` — **assumed** | `--reset` runs `seed reset`; with `--force` or `--demo` it dies (`--reset empties every store and writes the viewer; drop --force and --demo`). `DEMO_MODE` comes from the caller's environment only, never `.env`. Every run now gives the loader `ELASTICSEARCH_URL`; `--reset` adds R1, Garage and Asset. Local ports: R1 56380, Elasticsearch 59200, Garage 53900 on k3d; compose's own 9200 and 3900, R1 through `docker-compose.seed.yml` | A demo reset must be asked for on purpose. High ports keep a k3d forward clear of a running compose stack |
 | 32 | `preview_seed_demo` | Runs `seed.sh --target k3d --reset` with `NAMESPACE`, `APP_ORIGIN` and `DEMO_MODE` passed explicitly | Req 11 |
 | 33 | The register | **D59** 🟢 once built, beside D58; D29 stays 🔴 with a note; an ADR with `adr-writer` | |
+| 34 | `seed load` against a running reset — **assumed** | `load()` takes the same `seed_lock` on the Auth database for its whole run, force or not; held → `SeedInProgress`, nothing changed; the `load` command exits **3** with decision 22's message | Both truncate the same tables and delete the same index, and a reset would otherwise write a fresh `demo:cycle` over a corpus `load` put there. One lock, one key, for every writer of the seeded stores — which also makes issue C's scheduled reset safe beside an operator's `seed.sh --force`. Alternative: lock only `--force`; a plain load on an emptied stack mid-reset would still interleave. Cost of changing: one `async with` |
 
 Nothing here builds on a 🔴 entry. The nearest is **D29** (a reindex path): the reset deletes and
 recreates `messages-v1` and re-queues `message.upsert` jobs exactly as `seed load` does — no
@@ -156,8 +157,8 @@ Paths shortened from `src/services/` and `src/frontend/src/` where obvious.
 | `features/demo/cycle.test.ts` · `App.cycle.test.tsx` | create | rule; poll and notice | 5 |
 | `lib/auth/session.test.ts` | modify | `restartViewer` | 5 |
 | `tests/smoke/test_platform.py` | modify | a demo deploy has a cycle | 5 |
-| `tools/seed/seed/demo.py` · `stores.py` · `reset.py` | create | rules; emptying; the command | 6 |
-| `tools/seed/seed/load.py` · `stages.py` · `pyproject.toml` · `uv.lock` | modify | `Dsns.asset`, search on `--force`; register `reset`; the worker dependency | 6 |
+| `tools/seed/seed/demo.py` · `stores.py` · `reset.py` | create | rules; emptying and the seed lock; the command | 6 |
+| `tools/seed/seed/load.py` · `stages.py` · `pyproject.toml` · `uv.lock` | modify | `Dsns.asset`, search on `--force`, the seed lock; register `reset`; the worker dependency | 6 |
 | `auth/auth/cycle.py` · `routers/demo.py` · `schemas.py` · `main.py` | create · modify ×3 | read the cycle; `app.state.cache` | 7 |
 | `scripts/seed.sh` · `scripts/lib/preview.sh` · `scripts/deploy.sh` · `docker-compose.seed.yml` · `.env.example` | modify | `--reset`, the stores' ports, the preview | 8 |
 | `features/demo/cycle.ts` · `useDemoCycle.ts` · `DemoRestartedNotice.tsx` | create | rule; poll; notice | 9 |
@@ -222,12 +223,18 @@ and "first" by time differ. Every test imports `seed.demo`: red for the file is
 
 **Files:** `tools/seed/tests/integration/{conftest.py, test_reset.py, test_load.py}`
 
-**Interfaces** — `seed.reset` (Task 6):
+**Interfaces** — `seed.stores` and `seed.reset` (Task 6):
 
 ```python
-RESET_LOCK_KEY = 0x5EED0D59
+# seed/stores.py — imported by both seed.load and seed.reset (reset imports load, so the lock
+# can't live in reset without a cycle)
+SEED_LOCK_KEY = 0x5EED0D59
+class SeedInProgress(RuntimeError): ...
+@asynccontextmanager
+async def seed_lock(auth: AsyncEngine) -> AsyncIterator[None]   # one connection, held; try-lock or raise
+
+# seed/reset.py — re-exports SeedInProgress
 class NotDemoMode(RuntimeError): ...
-class ResetInProgress(RuntimeError): ...
 @dataclass(frozen=True)
 class Bucket:  endpoint: str; access_key: str; secret_key: str; name: str = "collabhub-assets"
 @dataclass(frozen=True)
@@ -238,8 +245,8 @@ async def reset(pkg: Package, stores: Stores, *, demo_mode: bool, origin: str | 
 ```
 
 `seed reset <package>` reads every store from the environment (Global constraints) and exits 0, 2
-or 3 (decision 22). `seed.load.load(…, elasticsearch_url: str | None = None)`; `Dsns` gains
-`asset: str | None = None`.
+or 3 (decision 22). `seed.load.load(…, elasticsearch_url: str | None = None)` runs inside
+`seed_lock` (decision 34); `Dsns` gains `asset: str | None = None`.
 
 **conftest** (test helpers, no production import at module level): `asset_dsn` as `canvas_dsn`
 with `asset.migrations.upgrade_to_head`; `ASSET_TABLES = ("assets",)` added to `empty`;
@@ -253,19 +260,27 @@ F = 2026-09-14 10:00 UTC): `architecture` root at F, reply at F+1 d, reply at **
 F+4 d; `random` has none. Reactions on the F+1 d reply and on the F+20 d reply, so "only the
 opening's" is told apart. The opening is five messages. A `planted` fixture first runs `load(…,
 demo=True)` with the whole package (so every reloaded table holds *more* than the opening), then
-plants: an `assets` row; a Canvas design (`designs_pkg`'s shape); an `external_identities` and a
-`user_preferences` row through Auth's models; R1 keys `auth:revoked:x` and `demo:cycle` = `old`;
-`jobs:index:dead` with one entry and a `worker` group on `jobs:index`; two objects in the bucket
-(one under a prefix); `ensure_messages_index` plus one document for a message id not in the package,
-refreshed. Tests call `reset(…, demo_mode=True, now=NOW)` with `NOW` = 2026-12-05 12:00 UTC unless
-they say otherwise.
+plants, through each service's own models: an `assets` row; a Canvas design (`designs_pkg`'s shape)
+with a `document_updates` and a `document_members` row on it; `external_identities`,
+`user_preferences` and `refresh_tokens` rows for a bible person; a `message_attachments` row on a
+loaded message — so **every table in the four `models.py` holds a row** (Auth: `users`,
+`user_preferences`, `external_identities`, `workspaces`, `workspace_members`, `refresh_tokens`;
+Messaging: `channels`, `channel_members`, `channel_reads`, `messages`, `message_attachments`,
+`message_mentions`, `message_reactions`; Canvas: `documents`, `document_state`, `document_updates`,
+`document_members`; Asset: `assets`). Then R1 keys `auth:revoked:x` and `demo:cycle` = `old`; on R3,
+`jobs:index:dead` with one entry, a `worker` group on `jobs:index`, and **`jobs:keep`**, a stream
+with one entry that is neither of the issue's two; two objects in the bucket (one under a prefix);
+`ensure_messages_index` plus one document for a message id not in the package, refreshed. Tests call
+`reset(…, demo_mode=True, now=NOW)` with `NOW` = 2026-12-05 12:00 UTC unless they say otherwise.
+testkit's R1 (`/0`) and R3 (`/2`) are one Redis server (`testkit/containers.py:40-45`), which is
+what lets `jobs:keep` catch a `FLUSHALL` and the MONITOR test below see both on one sequence.
 
 | Test | Proves |
 |---|---|
 | `test_without_demo_mode_nothing_changes_and_with_it_everything_does` | `demo_mode=False` raises `NotDemoMode`; every planted thing is still there (message count 7, both R1 keys, the dead stream, the stale document, both objects, the asset row). Then `demo_mode=True` on the same stores: `auth:revoked:x` gone — the positive |
-| `test_every_table_but_alembic_version_is_emptied` | per database, every `pg_tables` row in `public` but `alembic_version` and the reloaded set (`users`, `workspaces`, `workspace_members`, `channels`, `channel_members`, `messages`, `message_reactions`, `message_mentions`, `channel_reads`) counts 0 — so a future table is covered; `alembic_version` still holds one row in each; `messages` is exactly the five opening ids |
+| `test_every_table_but_alembic_version_is_emptied` | **first, before the reset**: every `pg_tables` row in `public` but `alembic_version`, in each database, counts ≥ 1 — so a table the fixture forgot fails here rather than passing at 0. After: every such table not in the reloaded set (`users`, `workspaces`, `workspace_members`, `channels`, `channel_members`, `messages`, `message_reactions`, `message_mentions`, `channel_reads`) counts 0 — read from `pg_tables`, so a future table is covered; `alembic_version` still holds one row in each; `messages` is exactly the five opening ids |
 | `test_r1_holds_only_the_new_cycle` | R1's keys are exactly `["demo:cycle"]`, its value not `old` |
-| `test_the_streams_hold_only_the_openings_jobs` | `jobs:index:dead` is gone; `jobs:index` has exactly five entries, their `messageId`s the opening's; the `worker` group is gone (`XINFO GROUPS` empty) |
+| `test_the_streams_hold_only_the_openings_jobs` | `jobs:index:dead` is gone; `jobs:index` has exactly five entries, their `messageId`s the opening's; the `worker` group is gone (`XINFO GROUPS` empty); **`jobs:keep` still holds its one entry** — fails a `FLUSHALL` for R1 (decision 13) and a `FLUSHDB` of R3 (Req 2's "the two streams") |
 | `test_the_bucket_is_emptied_and_kept` | `list_objects_v2` returns no key (both planted, prefix included); `head_bucket` still succeeds |
 | `test_search_is_rebuilt_empty_and_mapped` | `messages` is an alias for `messages-v1` only; the stale document is gone; `get_mapping` is `worker.index.MESSAGES_MAPPINGS`; indexing a document with an unknown field is refused (strict) |
 | `test_search_with_no_index_at_all_is_created` | the `elasticsearch` fixture's empty cluster (nothing planted there): reset succeeds and `messages` → `messages-v1` |
@@ -274,20 +289,24 @@ they say otherwise.
 | `test_the_opening_is_moved_to_now` | the newest `created_at` is `NOW - 1 min`; consecutive gaps equal the package's (1 d, 1 d, 1 d…); ids unchanged; a reaction's `created_at` equals its message's moved one |
 | `test_ids_that_outlive_a_reset_are_the_same` | channel, workspace and user ids after `load` (captured before the plant) equal those after a reset and after a second reset; the viewer's id is `00000000-0000-7000-8000-00000000d3e0` |
 | `test_the_viewers_markers_are_each_public_channels_newest_opening_top_level_message` | `architecture` → the root (not the F+1 d reply, not the F+20 d one); `general` → `@ada can you try it?` (not `later`); `random` none; no viewer marker in the DM |
-| `test_the_opening_is_queued_after_the_index_exists` | the first `jobs:index` entry's id milliseconds ≥ `messages-v1`'s `settings.index.creation_date`; each job's `createdAt` is the moved time |
-| `test_the_cycle_is_a_new_uuid7_written_after_the_queue` | `demo:cycle` parses as a UUID, version 7; its timestamp ≥ the last `jobs:index` entry's ms; a second reset writes a different one |
+| `test_a_reset_that_cannot_reach_search_queues_nothing_loads_nothing_and_writes_no_cycle` | `elasticsearch_url="http://127.0.0.1:1"` (refused): `reset` raises; `jobs:index` holds **no** entry (it was deleted, and nothing was queued before the search step), `messages` counts 0, `demo:cycle` absent. Proves index-before-queue by order, not by clocks: a build that queues (or loads) before rebuilding search leaves entries here. Each job's `createdAt` being the moved time is asserted in `…moved_to_now` |
+| `test_the_cycle_is_a_new_uuid7_written_after_the_last_job` | a `redis.asyncio` `monitor()` on the shared testkit server is entered **before** the reset and drained by a task; after the reset, the test sends `ECHO end-of-reset` and reads until it (the anchor). In that one server-ordered sequence: exactly one `SET demo:cycle …` on db 0, and its position is after every `XADD jobs:index …` on db 2 (there are five). `demo:cycle` parses as a UUID, version 7; a second reset writes a different one. One sequence, one clock: a build writing the cycle before `_index` fails whatever the milliseconds (`redis/asyncio/client.py:905-984`: `MonitorCommandInfo` carries `db` and `command`) |
 | `test_a_reset_that_fails_part_way_leaves_no_cycle` | `Bucket` with a wrong secret: `reset` raises; `demo:cycle` (planted `old`) is absent — emptied at the start, never rewritten |
-| `test_a_held_lock_refuses_a_reset_and_changes_nothing` | the test takes `pg_try_advisory_lock(1592593753)` (the literal) on its own Auth connection: `reset` raises `ResetInProgress`, nothing planted changed; after `pg_advisory_unlock`, the same call succeeds |
-| `test_two_resets_at_once_one_runs_and_one_exits` | `asyncio.gather(reset(…), reset(…), return_exceptions=True)`: exactly one `ResetInProgress`, one `LoadReport`; messages exactly the five, no duplicate — run once with each listed first |
+| `test_a_held_lock_refuses_a_reset_and_changes_nothing` | the test takes `pg_try_advisory_lock(1592593753)` (the literal) on its own Auth connection: `reset` raises `SeedInProgress`, nothing planted changed; after `pg_advisory_unlock`, the same call succeeds |
+| `test_two_resets_at_once_one_runs_and_one_exits` | `asyncio.gather(reset(…), reset(…), return_exceptions=True)`: exactly one `SeedInProgress`, one `LoadReport`; messages exactly the five, no duplicate — run once with each listed first |
+| `test_a_load_and_a_reset_at_once_one_runs_and_one_exits` | `asyncio.gather(load(whole pkg, force=True, demo=True, elasticsearch_url=…), reset(…), return_exceptions=True)`, parametrized with each listed first: exactly one `SeedInProgress`, and the stores hold exactly the other's corpus, judged by **which one raised** (start order doesn't fix who wins the lock): reset refused → the seven messages and `demo:cycle` still `old`; load refused → the five and a new cycle. Fails a `load` without the lock: neither raises (decision 34) |
 | `test_the_command_refuses_without_DEMO_MODE_and_runs_with_it` | `await asyncio.to_thread(seed.cli.main, ["reset", str(path)])` (the command runs `asyncio.run`; a thread has no loop), environment set by `monkeypatch` with every store's variable: `DEMO_MODE` unset → 2, stderr names `DEMO_MODE`, nothing changed; `DEMO_MODE=1` → 0 and `auth:revoked:x` gone |
 
-**`test_load.py`** additions — red **`TypeError: load() got an unexpected keyword argument
-'elasticsearch_url'`** for the first; the second runs today:
+**`test_load.py`** additions. The file's top-level import stays `from seed.load import …` (it
+exists); `seed.stores` is imported **inside** the one test that needs it, so the file's existing
+tests keep running at red:
 
 | Test | Proves | Expected red |
 |---|---|---|
-| `test_force_reload_leaves_no_stale_search_document` | stale document planted; `load(force=False, elasticsearch_url=…)` on the empty stack keeps it (positive: only force clears), then `load(force=True, …)` → gone, `messages` → `messages-v1`, mapping strict | `TypeError` |
+| `test_force_reload_leaves_no_stale_search_document` | stale document planted; `load(force=False, elasticsearch_url=…)` on the empty stack keeps it (positive: only force clears), then `load(force=True, …)` → gone, `messages` → `messages-v1`, mapping strict | `TypeError: load() got an unexpected keyword argument 'elasticsearch_url'` |
+| `test_force_on_an_empty_stack_still_empties_search` | no users or messages, a stale document in `messages-v1`: `load(force=True, elasticsearch_url=…)` → the stale document is gone. Fails a build that empties search only inside the "already loaded" branch (decision 26) | `TypeError`, as above |
 | `test_load_force_without_an_elasticsearch_url_is_refused` | `cli.main(["load", path, "--force"])` in a thread, `ELASTICSEARCH_URL` unset, a loaded stack: exit 2, stderr names `ELASTICSEARCH_URL`, the messages are still there | exit 0 ≠ 2 (today `--force` truncates and reloads) |
+| `test_a_held_lock_refuses_a_load_and_changes_nothing` | the test holds `pg_try_advisory_lock(1592593753)` on its own Auth connection over a loaded stack: `load(force=True, …)` raises `seed.stores.SeedInProgress`, the messages and the stale document are still there; after unlock, the same call succeeds (positive) | `ModuleNotFoundError: No module named 'seed.stores'` (the in-test import) |
 
 - [ ] Write, run (`uv run pytest tools/seed/tests/integration`), record each red. Leave uncommitted.
 
@@ -355,8 +374,9 @@ jsonpath={.data.X}` prints base64 of a fixed value per key — a DSN with host `
   `api.viewer()` with **no** workspace; adopts the answer; a failure keeps the session.
 - `features/demo/useDemoCycle.ts`: `useDemoCycle(): { restarted: boolean; dismiss(): void }` —
   decision 27's query; on a read, `nextCycle`; the ref is updated **before** anything is awaited; on
-  `restarted`: `await session.restartViewer()`, `queryClient.resetQueries()`, `navigate('/', {
-  replace: true })`, `restarted` true until `dismiss()`.
+  `restarted`: `await session.restartViewer()`, then `void queryClient.resetQueries()` — **not
+  awaited**, so leaving the old route never waits on its refetch (a design's 404 included) — then
+  `navigate('/', { replace: true })`; `restarted` true until `dismiss()`.
 - `features/demo/DemoRestartedNotice.tsx`: decision 30's markup; `App` renders it when `restarted`.
 
 `cycle.test.ts` — red **`Failed to resolve import "./cycle"`**, right because every test needs it:
@@ -395,7 +415,8 @@ assertion named below fails.
 | Test | Proves | Red |
 |---|---|---|
 | `the_poll_reads_config_every_60_seconds` | after landing, config requests N; +59 999 ms → still N; +1 ms → N+1 | stays N |
-| `a_new_cycle_drops_the_cache_goes_to_general_and_shows_the_notice` | on `/c/random` showing `old words` (cycle `c1`); stubs change to `c2` and a message page with `new words`; +60 000 → the notice; location `/c/general`; `new words` shown and `old words` gone; a bare `POST /auth/viewer` recorded after the change | no notice |
+| `a_new_cycle_drops_the_cache_goes_to_general_and_shows_the_notice` | on `/c/channel-random` (cycle `c1`), the sidebar showing channels `general`, `random`, `old-room`. The stubs change to `c2`, and the channel list's handler now **holds** its answer on a deferred and, when released, answers `general`, `random`, `fresh-room`. +60 000 → a bare `POST /auth/viewer` recorded; once the held channel-list request has **arrived** (the handler records it — the anchor): `old-room` is in the document nowhere and the location is still `/` (`Home` waits on `channels.isPending`, `App.tsx:135-139`). (Both with Testing Library's `waitFor`, real-timer.) Release → `fresh-room` shown, the notice, location `/c/channel-general`. Without the cache dropped, `Home` reads the cached list and redirects at once, and the sidebar keeps `old-room` while the request is held — this is what pins dec 28 | no notice |
+| `an_unchanged_cycle_keeps_the_cache` | the pair to the above: the server's channel list changes to `fresh-room` but the cycle stays `c1`; +60 000 → the config request count rises by one (the anchor), then a real-timer settle → `old-room` still shown, `fresh-room` absent, no channel-list request after the poll, location unchanged | the anchor: the count stays N (no poll today). Green, it fails a build that resets or invalidates on every poll |
 | `the_notice_stays_until_dismissed` | notice present after another 60 000 with `c2`; click `Dismiss` → gone; +60 000 with `c2` → not back | no notice |
 | `a_first_load_during_a_reset_records_the_first_cycle_without_a_notice` | config null at start, `c1` at +60 000 → no notice, location unchanged; `c2` at +120 000 → notice (positive) | the positive half |
 | `a_null_cycle_changes_nothing` | held `c1`; null at +60 000 → no notice, no extra viewer request, location unchanged; `c1` again → nothing; `c2` → notice | the positive half |
@@ -416,7 +437,9 @@ demo; `GET /api/v1/auth/config` → `cycleId` parses as a UUID, version 7. Writt
 - [ ] `seed/stores.py`: `empty_databases(dsns)`, `empty_cache(url)` (`FLUSHDB`),
   `empty_job_streams(url)` (`DEL` both, names from `contracts.JOBS_INDEX` and `f"{JOBS_INDEX}:dead"`),
   `empty_bucket(bucket)`, `empty_search(url)` (decision 16), `write_cycle(url) -> str`
-  (`shared.uuid7()`, `SET auth.cycle.DEMO_CYCLE_KEY`). The truncate, constant text:
+  (`shared.uuid7()`, `SET auth.cycle.DEMO_CYCLE_KEY`), and `SEED_LOCK_KEY`, `SeedInProgress`,
+  `seed_lock(engine)` (decisions 22, 34: `SELECT pg_try_advisory_lock(:k)` on a connection kept
+  open; false → raise; `finally` `pg_advisory_unlock` and close). The truncate, constant text:
 
 ```sql
 -- Every table in this database but Alembic's, quoted by Postgres — never by Python (CH006).
@@ -427,15 +450,16 @@ DO $$ DECLARE tables text; BEGIN
 END $$;
 ```
 
-- [ ] `seed/reset.py`: decision 18's order. The lock connection is opened from the Auth engine and
-  held until the end (`finally`: `pg_advisory_unlock`, close). Rows: `pkg = moved_to(opening(
+- [ ] `seed/reset.py`: decision 18's order, the body inside `async with seed_lock(auth_engine)`. Rows: `pkg = moved_to(opening(
   with_origin(pkg, origin, _ids(bible).channels), days=days), now)`, then `_load_auth`,
   `_load_messaging`, `_load_demo_viewer`, `_index` (load.py's own). The command (`@command("reset",
-  …)`): read the environment, map `NotDemoMode` → 2 and `ResetInProgress` → 3 with decision 22's
+  …)`): read the environment, map `NotDemoMode` → 2 and `SeedInProgress` → 3 with decision 22's
   messages, print the report as `load` does.
-- [ ] `seed/load.py`: `Dsns.asset`; `load(…, elasticsearch_url=None)` empties search when `force`
-  and a URL (decision 26); `run` passes `ELASTICSEARCH_URL` and refuses `--force` without it; update
-  the module docstring. `stages.py` imports `reset`.
+- [ ] `seed/load.py`: `Dsns.asset`; the whole of `load`'s `try` inside `seed_lock(auth)`
+  (decision 34); `load(…, elasticsearch_url=None)` empties search when `force` and a URL, **before
+  and outside** the `if await _count(…)` branch (decision 26); `run` passes `ELASTICSEARCH_URL`,
+  refuses `--force` without it, and maps `SeedInProgress` → 3; update the module docstring.
+  `stages.py` imports `reset`.
 - [ ] Tasks 1 and 2 pass; `test_load.py` still passes whole. Leave uncommitted.
 
 ## Task 7: Auth (GREEN)
@@ -520,8 +544,9 @@ found, each with the test that now pins it down. Empty until then.*
 - **Requirements:** 1 → Tasks 1 (`demo_mode_on`), 2 (`…without_demo_mode…`, the command test), 6;
   2 → 2 (tables, R1, streams, bucket, search ×3), 6; 3 → 1, 2 (`…team_and_the_opening…`), 6;
   4 → 1, 2 (`…moved_to_now`), 6; 5 → 2 (`…ids_that_outlive…`), 6; 6 → 2 (markers), *Corrections*
-  1; 7 → 2 (`…queued_after_the_index_exists`); 8 → 2 (cycle tests), 3, 6, 7; 9 → 2 (lock, gather),
-  6; 10 → 5, 9; 11 → 4, 8; 12 → 2 (`test_load.py`), 6.
+  1; 7 → 2 (`…cannot_reach_search_queues_nothing…`); 8 → 2 (`…written_after_the_last_job`,
+  `…fails_part_way…`), 3, 6, 7; 9 → 2 (lock, gather), 6; 10 → 5 (incl. the cache pair), 9;
+  11 → 4, 8; 12 → 2 (`test_load.py`, empty stack included), 6.
 - **Where the rules meet:** a viewer reading mid-reset → nothing special in the SPA, `a_first_load_
   during_a_reset…`; the viewer token → ids test plus the viewer's memberships reloaded (R1's
   denylist emptied by `test_r1_holds_only_the_new_cycle`); search → rebuilt before the queue; the
@@ -531,6 +556,35 @@ found, each with the test that now pins it down. Empty until then.*
   _token…`; two tabs → *What no test covers*; `DEMO_MODE` unset → `…without_demo_mode…` and the
   command test; second reset → the lock and gather tests.
 - **Names:** `demo:cycle`, `cycleId`, `restartViewer`, `useDemoCycle`, `nextCycle`,
-  `RESET_LOCK_KEY = 0x5EED0D59` (= 1592593753) throughout.
+  `seed.stores.SEED_LOCK_KEY = 0x5EED0D59` (= 1592593753), `SeedInProgress`, `seed_lock`
+  throughout.
+- **Every writer of the seeded stores** — `seed reset` and `seed load`, force or not — goes through
+  `seed_lock` (decision 34): the held-lock tests for each, and `…load_and_a_reset_at_once…`.
 - **Known ripple:** `test_demo_scripts.py`'s three preview tests and `test_demo_mode.py`'s config
   test change in RED (Tasks 3, 4); no GREEN task writes a test.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** `a_new_cycle_drops_the_cache…` now holds the sidebar's channel-list refetch: while it
+   is held, `old-room` is nowhere and `Home` stays at `/` — both only true if the cache was dropped
+   (`Home` would otherwise redirect from the cached list, `App.tsx:135-139`). Paired with the new
+   `an_unchanged_cycle_keeps_the_cache`. Dec 28 and Task 5's interface now pin `resetQueries` as
+   not awaited before `navigate` (the code-pair note under *Left for later stages*, settled here).
+2. **Fixed.** Cycle-last is proven on one server-ordered sequence: a Redis `MONITOR` over testkit's
+   shared server sees `SET demo:cycle` after every `XADD jobs:index`
+   (`test_the_cycle_is_a_new_uuid7_written_after_the_last_job`). Index-before-queue is proven by
+   failure, not clocks: `…cannot_reach_search_queues_nothing_loads_nothing_and_writes_no_cycle`
+   replaces the `creation_date` comparison.
+3. **Fixed.** Decision 34: `seed load` (force or not) takes the same lock, now `seed.stores.seed_lock`
+   with `SEED_LOCK_KEY`/`SeedInProgress` (moved from `seed.reset` — reset imports load, so the lock
+   can't live there); `load` exits 3 when held. Tests: `test_a_held_lock_refuses_a_load…` and
+   `test_a_load_and_a_reset_at_once…`, both start orders.
+4. **Fixed.** `planted` adds `jobs:keep` on R3; the streams test asserts it survives, failing a
+   `FLUSHALL` and an R3 `FLUSHDB`.
+5. **Fixed.** `planted` puts a row in every table of the four `models.py` (listed), and the tables
+   test asserts every non-Alembic table is non-empty *before* the reset.
+6. **Fixed.** Decision 26 now states the "every mode" reading as **assumed**, and that search is
+   emptied on every `--force`, outside the "already loaded" branch;
+   `test_force_on_an_empty_stack_still_empties_search` tells the two builds apart.
