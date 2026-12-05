@@ -7,3 +7,6 @@
 06 test-writer: uv run --all-packages pytest tools/seed/tests/integration/test_load.py -q --no-cov 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed|^E  " | cut -c1-250
 06 test-writer: uv run --package seed pytest tools/seed/tests/integration/test_load.py -q --no-cov 2>&1 | tail -5
 06 test-writer: npm --prefix src/frontend test -- src/features/channels/zzprobe.test.tsx 2>&1 | grep -vE "^::error|node_modules|^\s*$" | cut -c1-260 | head -90
+07 test-reviewer: /home/runner/work/claude-at-work-project/caw-gh-50/.claude/delivery/sketch.sh test src/App.demo.test.tsx src/lib/auth/session.test.ts 2>&1 | grep -E "✓|×|Test …
+07 test-reviewer: ../../../../.claude/delivery/sketch.sh test src/App.demo.test.tsx src/lib/auth/session.test.ts 2>&1 | grep -E "✓|×|Tests |Error" | grep -v "::error" | cut -c1 …
+07 test-reviewer: uv run --all-packages pytest tools/seed/tests/integration/test_load.py -q --no-header -p no:cacheprovider 2>&1 | tail -12
