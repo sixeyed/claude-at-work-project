@@ -53,14 +53,17 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 14 | Socket refusal order — **assumed** | After payload parse and `principal_of`, before the denylist and visibility | Keeps today's 400 for a malformed payload; the role still beats visibility, which is what *Where the rules meet* pins |
 | 15 | How the SPA knows — **assumed** | `Session.readOnly` = the token's `roles` claim contains `viewer`; offered by `ReadOnlyContext` from `ChatLayout` | Ties the UI to the server's rule, not to a mode. Changing to the config flag is one line in `adopt` |
 | 16 | `/auth/config` unreachable at start — **assumed** | Fall back to today's `restore()` | Keeps a normal deploy's start exactly as on `main`; D38 (🔴) is not touched. Cost: a demo deploy whose Auth is down shows sign-in — where nothing works anyway |
-| 17 | A failed viewer token — **assumed** | Keep the current session (or stay `loading`), retry every **5000 ms**, never sign out | Req 10's "retries and never shows a sign-in page". A viewer renewal spends no cookie, so nothing argues for stopping. One constant |
-| 18 | A failed workspace switch in demo — **assumed** | Stay in the current workspace | Signing out is impossible in demo mode. One branch |
+| 17 | A failed viewer token — **assumed** | Keep the current session (or stay `loading`), retry every **5000 ms**, never sign out. The retry is set on **`renewalTimer`** — the timer `scheduleRenewal` clears — so any successful `adopt` (a renewal or a switch) cancels a pending retry. The retry and the renewal read the workspace **when they fire** (the active session's `wsp`), never one captured when scheduled | Req 10's "retries and never shows a sign-in page". A viewer renewal spends no cookie, so nothing argues for stopping. One constant |
+| 18 | A failed workspace switch in demo — **assumed** | Stay in the current workspace; the renewal timer already set stays as it is | Signing out is impossible in demo mode. One branch |
+| 18a | Renewal and switch racing in demo | Demo calls **stay in the `spending` queue** (`session.ts:142-169, 244-257`): a demo `renew()` joins whatever is in flight (`spending ?? spend(…)`), and a demo `changeWorkspace` waits its turn (`while (spending) await spending`) exactly as today. So a switch requested during a renewal is sent after it and adopted last; a renewal firing during a switch joins the switch | A viewer call spends no cookie, so the guard is no longer needed for replay — it is kept for ordering, the one thing it already gives. The alternative, a request counter that drops any answer but the latest, is more code and a second mechanism beside the first |
 | 19 | `/` as the viewer — **assumed** | Navigate to the channel named `general` in the first page of `GET /channels`; none → *Pick a channel* | Req 10 names `#general`; CollabHub is the default workspace by Req 4. After a switch the route is unchanged, as today |
 | 20 | The typing indicator — **assumed** | Goes with the composer | It is rendered by `MessageComposer` (`useTyping`, line 103). Moving it out is a component change |
 | 21 | What stays in a read-only row's menu — **assumed** | Reply in thread (opens it to read) and Copy link; a design keeps Copy link, loses Share | Neither writes. `offeredActions` returns `['reply', 'link']` for a live top-level message, `['link']` for a tombstone |
 | 22 | Reactions — **assumed** | Counts stay, as text; no chip is a button | Req 11: no picker, no toggle; Req 12's spirit — what was there stays visible |
 | 23 | `/settings`, `/mentions` typed as the viewer — **assumed** | Send to `/` | Their entries are hidden; a deep link to a hidden page should not render it |
+| 23a | `/auth/callback` in demo mode — **assumed** | `start()` keeps its promise and records the mode (`inDemoMode(): boolean`, exported). `completeSignIn` awaits `start`'s promise first; in demo mode it returns `false` and **touches no state** (no `signedOut`). `Callback` then navigates to `/`, not `/sign-in` | Today a code-less callback calls `signedOut()` (`session.ts:226-228`), which would replace the viewer session and send `Protected` to `/sign-in` — against Req 10. The alternative, a route-level redirect, still needs the mode before the token arrives. One branch each |
 | 24 | The viewer in its own *People here* — **assumed** | Not listed | Req 8: "never in a design's who's here"; with two tabs both show the same empty bar, which is Acceptance 6 |
+| 24a | Idle peers after a silent join — **assumed**, follows from Req 8 | A viewer sees an idle peer's cursor only at that peer's next awareness heartbeat: peers send their state on hearing `peer_joined` (`awarenessClient.ts:4-10`), which a viewer never causes. Accepted; recorded in D58 so issue C and the acceptance pass expect it | The alternative — a server-side reply of the room's last awareness states to a silent joiner — is a Canvas feature D51 doesn't have. Adding it later is one handler |
 | 25 | The user panel as the viewer — **assumed** | Name as text; no email, no Settings, no Sign out | Req 11 hides Settings and profile |
 | 26 | The viewer's read markers — **assumed** | At each public channel's newest **top-level** loaded message; a public channel with no messages gets none | The loader's own `_read_markers` marks top-level ids (`load.py:303-319`); replies are outside unread (D8a). A reply id would count the same top-level messages |
 | 27 | Reseeding a demo preview — **assumed** | `preview up` runs `seed.sh --target k3d --demo --force` every time | Req 14's "always has the viewer"; a demo deploy holds nothing anyone wrote. One flag |
@@ -118,7 +121,8 @@ the acceptance smoke see it; and, until the e2e pair exists, no CI layer runs th
 browser — the smoke pack does, on every acceptance pass.
 
 **Baseline**, from `docs/test-report.md` at `de45fc0` (HEAD is `c5a191d`): unit 1732 passed, 5 failed —
-the 5 are `testkit/tests/unit/test_cloudflare_script.py`'s sweep tests, there before this branch;
+4 in `testkit/tests/unit/test_cloudflare_script.py` and 1 in `test_preview_script.py`
+(`docs/test-report.md:16-43`), there before this branch;
 by service: auth 116, messaging 230, canvas 72, asset 39, shared 107, other 971. Integration: not run at
 that revision, so no baseline. End-to-end: 35 passed. Expected counts are "N or more".
 
@@ -263,9 +267,9 @@ use it error at setup with `ImportError`, and the rest run and fail on their own
 | `test_a_bare_viewer_request_lands_in_collabhub` | `wsp` = CollabHub, `roles == ["viewer"]`, `sub` = the viewer, `exp - iat == 900` | setup `ImportError` |
 | `test_a_named_workspace_is_honoured` | `{"workspaceId": Alpha}` → `wsp` Alpha | setup `ImportError` |
 | `test_a_workspace_the_viewer_is_not_in_is_404` | detail `No such workspace.`; a member-only workspace exists | setup `ImportError` |
-| `test_the_viewer_route_sets_no_cookie` | no `set-cookie` header, and `/auth/refresh` after it is 404 | setup `ImportError` |
+| `test_the_viewer_route_sets_no_cookie` | the 200 carries no `set-cookie` header (the positive: the same client's Dex sign-in on the demo-off app does carry one) | setup `ImportError` |
 | `test_a_viewer_token_verifies_on_userinfo` | the issued token works on a read: `GET /auth/userinfo` 200, roles `["viewer"]` | setup `ImportError` |
-| `test_viewer_is_not_a_grantable_role` | Ada (owner, signed in through Dex as `test_members.py` does) sets Grace's role to `viewer` → 400 on `role`; to `admin` → 200 | 200 ≠ 400 |
+| `test_viewer_is_not_a_grantable_role` | Ada (owner, signed in through Dex as `test_members.py` does) sets Grace's role to `viewer` → 400 on `role`; to `admin` → 200 | **passes at red — pins decision 9**: `_valid_role` already refuses anything outside `ROLES` (`routers/workspaces.py:68-74`) and `"viewer"` is not in it. It fails a build that adds `VIEWER` to `ROLES` |
 
 `auth/tests/integration/test_read_only.py` — **the walk**, demo mode off. The test builds its own
 `app = create_app(app_settings)` and `asgi_client(app)`, so it holds the routes and the issuer. A viewer
@@ -316,7 +320,7 @@ helper (no import from another test module, TID251):
 
 | Test | Proves | Expected red |
 |---|---|---|
-| `test_a_viewer_joins_and_syncs_but_its_update_is_refused` | join acks ok and `sync_step1` arrives; its `sync_step1` gets `sync_step2`; its `sync_update` acks 403 + detail; `document_updates` count unchanged; Ada in the room receives no `update` (anchored on Ada receiving Grace's next update) | ok ack |
+| `test_a_viewer_joins_and_syncs_but_its_update_is_refused` | join acks ok and `sync_step1` arrives; its `sync_step1` gets `sync_step2`; its `sync_update` acks 403 + detail; `document_updates` count unchanged; Ada in the room receives no `update` (anchored on Ada receiving Grace's next update); **the viewer receives Grace's update too** (Req 7 — fails a build that keeps the viewer out of `doc:{id}`) | ok ack |
 | `test_a_viewer_join_tells_no_one_and_a_members_does` | Ada joined; the viewer joins, then Grace joins: Ada hears `peer_joined` for Grace only | the viewer's `peer_joined` |
 | `test_a_viewer_leaving_or_disconnecting_tells_no_one` | Ada joined; viewer A leaves, viewer B disconnects, then Grace leaves: Ada hears `peer_left` for Grace only | the viewer's `peer_left` |
 | `test_a_viewer_hears_awareness_but_sends_none` | Ada's `awareness_update` reaches the viewer; the viewer's never reaches Ada (anchored on a later one from Grace) | the viewer's is relayed |
@@ -338,7 +342,7 @@ unexpected keyword argument 'demo'`**.
 
 | Test | Proves |
 |---|---|
-| `test_without_demo_no_viewer_then_with_demo_the_viewer` | one test: load without `demo` → no `users` row with the id, no `viewer` membership; reload `force=True, demo=True` → one row, `Demo viewer` |
+| `test_without_demo_no_viewer_then_with_demo_the_viewer` | one test: load without `demo` → no `users` row with the id, no `viewer` membership; reload `force=True, demo=True` → one row, `Demo viewer`, and **no `external_identities` row for its id** while the testers still have theirs (Req 5's "no Dex identity", with its positive) |
 | `test_the_viewer_is_a_viewer_in_every_workspace` | two `workspace_members` rows, role `viewer`, one per bible workspace |
 | `test_the_viewer_is_a_member_of_every_public_channel_and_nothing_else` | its `channel_members` rows = the bible's public channels exactly (role `member`); `leads`, `client-orion` and every DM absent |
 | `test_the_viewers_marker_is_each_public_channels_newest_top_level_message` | `architecture` → the root's id, **not** the newer reply's; `general` → `hi all`'s; a public channel with no messages has none; no marker in the DM that has messages |
@@ -361,7 +365,10 @@ records its argv and `NAMESPACE`); `test_an_ordinary_preview_does_not_seed`. Red
   `config(): Promise<AuthConfig>` (GET `/api/v1/auth/config`), `viewer(workspaceId?: string): Promise<TokenPair>`
   (POST `/api/v1/auth/viewer`, body `{workspaceId}` or `{}`).
 - `lib/auth/session.ts`: `Session.readOnly: boolean`; `start(): Promise<void>` — `config()`, then a viewer
-  token in demo mode, else `restore()`; in demo mode renewal and `changeWorkspace` call `viewer()`.
+  token in demo mode, else `restore()`; in demo mode renewal and `changeWorkspace` call `viewer()`, both
+  through the existing `spending` queue (decision 18a), the retry on `renewalTimer` (decision 17).
+  `inDemoMode(): boolean` — what `start()`'s config said; `completeSignIn` awaits `start` and, in demo mode,
+  returns `false` untouched (decision 23a).
 - `lib/auth/readOnly.ts`: `ReadOnlyContext = createContext(false)`, `useReadOnly(): boolean`.
 - `actionRules.Viewer.readOnly?: boolean`; `ReactionBar` prop `readOnly?: boolean`;
   `CanvasSync(socket, id, doc, events, { readOnly })`; `AwarenessClient(socket, id, store, { readOnly })`;
@@ -383,6 +390,9 @@ session.start is not a function`**, per test, and the file still loads). Fake on
 | `a_failed_viewer_renewal_keeps_the_session_and_retries_after_5000ms` | still signed in; no call at 4999 ms, one at 5001; never `signedOut` |
 | `a_failed_first_viewer_token_stays_loading_and_retries` | `loading`, then signed in after the retry |
 | `switching_workspace_in_demo_asks_for_a_viewer_token_there` | body `{workspaceId}`; `/switch-workspace` never called; a failed switch keeps the old session |
+| `a_switch_requested_during_a_viewer_renewal_lands_in_the_new_workspace` | decision 18a, order 1. The viewer handler answers with `pair(body.workspaceId ?? HOME)` and **holds only its first request** on a deferred (as `holdHistoryFetch()` does); every later one is answered at once. Advance to the renewal (840 001 ms) — held; call `changeWorkspace(AWAY)`; release the renewal; await the switch → `activeWorkspaceId` is `AWAY`. A build that sends the switch past the in-flight renewal adopts `AWAY` and then `HOME` when the renewal lands |
+| `a_renewal_firing_during_a_viewer_switch_joins_it` | order 2: hold the switch's request; advance past 840 001 ms → no second viewer request is recorded; release → `AWAY`, and exactly two viewer requests in all (start, switch) |
+| `a_successful_switch_cancels_a_pending_retry` | the renewal fails (500); before 5000 ms the switch to `AWAY` succeeds; advance to 5001 ms after the failure → no viewer request carrying `HOME`; the next request is `AWAY`'s renewal at 840 001 ms after the switch. A retry on its own timer, or one that captured `HOME`, fails it |
 
 `App.demo.test.tsx` (new; fresh `App` per test as `App.test.tsx` does). Every demo test also stubs
 `/auth/refresh` → 401, so the red is an **assertion** (the app lands on `/sign-in`), not MSW's unhandled
@@ -397,6 +407,7 @@ request; each asserts at the end that no refresh was recorded.
 | `a_design_deep_link_opens_the_design` | `/d/{id}` renders the design's title |
 | `the_banner_is_on_every_screen` | `A read-only demo of CollabHub.` on `/c/…`, `/d`, `/search` |
 | `settings_and_mentions_send_to_root` | decision 23 |
+| `callback_in_demo_mode_sends_to_root` | decision 23a: `/auth/callback` with no query → `/c/{general}`; the `Sign in` button never appeared; the session is still the viewer's (the composer is absent, the banner present) |
 | `demo_off_root_is_pick_a_channel_and_no_banner` | the positive: as today |
 
 The `*.readonly.test.tsx` files import `ReadOnlyContext`, which doesn't exist: red **`Failed to resolve
@@ -484,9 +495,11 @@ red: `sync_update` emitted.
 
 ## Task 11: The SPA (GREEN)
 
-- [ ] `api.ts`, `session.ts` (`readOnly` from the `roles` claim; `start`; viewer renewal and retry;
-  demo `changeWorkspace`), `readOnly.ts`. `App.tsx` calls `start()`; `/` renders a `Home` that, read-only,
-  navigates to `general` (decision 19); `/settings` and `/mentions` navigate to `/` when read-only.
+- [ ] `api.ts`, `session.ts` (`readOnly` from the `roles` claim; `start` and `inDemoMode`; viewer renewal
+  and retry, both in the `spending` queue and the retry on `renewalTimer`; demo `changeWorkspace` waiting
+  its turn; `completeSignIn`'s demo branch), `readOnly.ts`. `App.tsx` calls `start()`; `/` renders a `Home`
+  that, read-only, navigates to `general` (decision 19); `/settings` and `/mentions` navigate to `/` when
+  read-only; `Callback` navigates to `/` when `completeSignIn` is false and `inDemoMode()`.
 - [ ] `ChatLayout` provides `ReadOnlyContext` from `current.readOnly` and renders `<p role="status"
   data-testid="demo-banner">A read-only demo of CollabHub.</p>` at the top of `<main>` when true; hides
   `CreateChannelDialog`. Each component in the file map reads `useReadOnly()` and hides or silences what
@@ -499,7 +512,8 @@ red: `sync_update` emitted.
 ## Task 12: The record
 
 - [ ] Register: **D58** 🟢 in *Platform / Auth* — the switch, the viewer, the rule, the decisions marked
-  assumed above (by number), built-against files. Amend D51's row: a viewer sends no presence.
+  assumed above (by number), built-against files. Amend D51's row: a viewer sends no presence, so it
+  sees an idle peer's cursor only at that peer's next heartbeat (decision 24a).
 - [ ] Conventions §5.4: the 403 as a deliberate exception beside D46's; §5.3: the `viewer` role and
   demo mode. Doc 01 §3: both routes, the six dark in demo mode, the `viewer` role (§4) and `DEMO_MODE`
   (§6). Doc 03 §3.2: a viewer's join and leave send nothing. Doc 06 §4: demo start, renewal, switch; §3:
@@ -514,13 +528,21 @@ red: `sync_update` emitted.
 - [ ] `scripts/test.sh lint unit integration`, then `scripts/test.sh e2e`: each once. Integration because
   four services and the loader change; e2e, the whole layer, because every journey now starts through
   `start()` and `/auth/config`. Counts at or above the baseline.
-- [ ] `python3 .claude/hooks/checks/conventions.py $(git diff --name-only HEAD)` and
-  `.claude/hooks/security.sh`.
-- [ ] **First real run:** `DEMO_MODE=1 scripts/deploy.sh up`, `scripts/seed.sh --target k3d --demo --force`:
-  open the origin in two browsers — `#general`, the banner, no composer; switch to Northwind; open a
-  design in both and watch *People here* stay empty; let a token pass 14 minutes. Then deploy without
-  `DEMO_MODE` and sign in as Ada. Fix what it finds with a test; record it below.
+- [ ] `python3 .claude/hooks/checks/conventions.py` with the changed Python files named one by one
+  (`shared/shared/security.py`, the Auth, Messaging, Canvas and Asset routers and socket modules in the
+  file map, `auth/auth/identities.py`, `tools/seed/seed/load.py`) — no `$(…)`.
+- [ ] **No deploy in this stage.** `scripts/deploy.sh` and `scripts/seed.sh` are not the code-writer's to
+  run. The first real run is the acceptance pass: the workflow deploys this issue's `preview:demo`
+  preview, whose `preview up` seeds through Task 10's `preview_seed_demo`, and the acceptance-reviewer runs
+  Task 6's smoke pack against it.
 - [ ] Fill in *Found while building*. Leave the worktree dirty and report.
+
+**For the acceptance-reviewer — what the first real run should watch:** the demo opens in `#general`
+with the banner and no composer, and never shows `/sign-in` (nor through `/auth/callback`); a switch to
+Northwind lists only its public channels; two browsers on one design both show an empty *People here*,
+and each still sees a member's edits; a viewer token held past 14 minutes renews without a sign-in page;
+an idle peer's cursor appears only at its next heartbeat (decision 24a — expected). Konva's `readOnly`
+(no drag, no transformer) is seen only here.
 
 ## Found while building
 
@@ -535,18 +557,10 @@ each with the test that now pins it down. Empty until then.*
 
 ## Write scopes — settled by the human
 
-Round 1 stopped because no stage could write `tools/seed/` or `tests/smoke/`. The answer
-(`needs-human.md`, question 1) is option (a), narrowed, landed on `main` as PR #53 (`f338a78`):
-
-- the **test-writer** may write `tools/seed/tests/` and `tests/smoke/` — so Task 4's loader tests and
-  Task 6's smoke changes are RED work, as planned;
-- the **code-writer** may write `tools/seed/`, with `tools/seed/tests/` denied to it like every other
-  test — so Task 10's loader bullet is GREEN work, as planned;
-- `tools/delivery/` stays out of every scope; nothing in this plan writes it.
-
-The plan is otherwise unchanged by the answer. This branch is based on `c5a191d`, before `f338a78`; no task
-edits `rules.py` or its fixture. Should the runner read its scopes from the branch rather than from its
-own checkout, bringing `f338a78` onto the branch is a person's step, not a delivery task.
+`needs-human.md` Q1, landed on `main` as PR #53 (`f338a78`): the **test-writer** writes `tools/seed/tests/`
+and `tests/smoke/` (Tasks 4, 6); the **code-writer** writes `tools/seed/` but not its tests (Task 10);
+`tools/delivery/` is in no scope and no task touches it. This branch predates `f338a78`; if the runner
+reads scopes from the branch, bringing it in is a person's step.
 
 ## Self-review
 
@@ -557,7 +571,9 @@ own checkout, bringing `f338a78` onto the branch is a person's step, not a deliv
   unread → `…newest_top_level_message` and `useMarkRead.readonly`; presence → Task 3's canvas tests and
   `PresenceBar.readonly`; every mode → the walks run with demo mode off.
 - **Paths:** first load → `a_first_load_of_root_lands_in_general`; deep links → three `App.demo` tests;
-  `/sign-in` → `sign_in_typed_in_demo_mode_sends_to_root`; switch → `switching_workspace_in_demo…` (the
+  `/sign-in` → `sign_in_typed_in_demo_mode_sends_to_root`, `/auth/callback` → `callback_in_demo_mode_sends_to_root`;
+  renewal against a switch, both orders → `a_switch_requested_during…`, `a_renewal_firing_during…`,
+  `a_successful_switch_cancels_a_pending_retry`; switch → `switching_workspace_in_demo…` (the
   sidebar's public-only list is the server's existing visibility rule plus the loader's rows); expiry →
   the two renewal tests; reconnect → `CanvasSync`/`useAwareness` re-bind on `connect` and the server
   suppression tests; two tabs → `test_two_viewer_tabs_never_see_each_other`, `PresenceBar.readonly`;
@@ -565,3 +581,20 @@ own checkout, bringing `f338a78` onto the branch is a person's step, not a deliv
 - **Names:** `demo-banner`, `readOnly`, `require_writer`, `VIEWER_ROLE = "viewer"` throughout.
 - **Known ripple:** `App` now calls `/auth/config` first, so `test/api.ts` gets a default handler in
   Task 5 (RED, a test helper) — no existing App test is edited.
+
+## Review responses
+
+Round 1 — `reviews/plan-reviewer-1.md`:
+
+1. **Fixed.** Decision 18a: demo calls stay in the `spending` queue, so a switch waits for an in-flight
+   renewal and a renewal joins an in-flight switch. Decision 17 now puts the retry on `renewalTimer`, so
+   a successful `adopt` cancels it, and the workspace is read when the timer fires. Three new
+   `session.test.ts` tests: both orders, held on a deferred, and the cancelled retry.
+2. **Fixed.** The test now reads "passes at red — pins decision 9", with the build it fails.
+3. **Fixed.** Task 13 neither deploys nor seeds; the first real run is the acceptance pass on the
+   `preview:demo` preview, with what to watch. The conventions check names its files, no `$(…)`.
+4. **Fixed.** `test_a_viewer_joins_and_syncs…` asserts the viewer receives Grace's update.
+5. **Fixed.** Decision 24a, carried into D58 and the D51 amendment (Task 12).
+6. **Fixed.** Decision 23a and `callback_in_demo_mode_sends_to_root`.
+7. **Fixed, all three:** baseline 4 + 1; the no-cookie test keeps only the header half, with a sign-in's
+   `Set-Cookie` as its positive; the loader test asserts no viewer `external_identities` row.

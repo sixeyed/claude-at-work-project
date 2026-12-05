@@ -1,8 +1,8 @@
 {
-  "stage": "plan-writer",
+  "stage": "plan-reviewer",
   "status": "running",
-  "step": 3,
-  "review": "docs/plans/gh-50/reviews/plan-reviewer-1.md",
+  "step": 4,
+  "review": "",
   "rounds": {
     "plan": 2,
     "test": 1,
