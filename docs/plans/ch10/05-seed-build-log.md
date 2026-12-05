@@ -257,3 +257,27 @@ as `--json-schema`.
   the seven designs and their shares, no Orion, the thread links) run only where the story
   is unpacked, and skip in a fresh clone. Seed suite 216, and passes with the story moved
   away.
+
+## 4 Dec — seed-v1 released, and proved on a fresh deploy
+
+- **Released:** [`seed-v1`](https://github.com/sixeyed/claude-at-work-project/releases/tag/seed-v1),
+  built from `8f80c81` (main with #47). Four assets:
+
+  | Asset | Bytes | sha256 |
+  |---|---|---|
+  | `seed-v1.tar.gz` | 2,055,228 | `70257124af94ddd1d36faa84e9503105819b709d69bd3f40217b59f48e04c466` |
+  | `seed-v1-story.tar.gz` | 213,877 | `c378e71635cc35a6cd35e0b6dad2032571f9d3a48a96cba8d34416d7e25999d7` |
+
+  and a `.sha256` beside each. The story asset rebuilt from main to the same sha256 it had
+  on the branch, so the archives are reproducible.
+- **A fresh deploy, seeded as a reader would:** main deployed to a new k3d namespace,
+  `collabhub-fresh` on `http://fresh.localhost:8080` (build 81 s, deploy 89 s). Then
+  `scripts/seed.sh --target k3d` from a checkout with no `build/seed/`: it downloaded only
+  `seed-v1.tar.gz` and its `.sha256`, checked it, and loaded it in 31 s — 14 people, 20
+  channels, 17,585 messages, 14,209 reactions, 97 read markers, 714 mentions, 7 designs.
+- **Checked on that stack:** the 9 design links and 24 thread links all carry
+  `http://fresh.localhost:8080` and each resolves (a design in Canvas, a top-level message in
+  the named channel); no link carries another origin; no made-up CollabHub link is still
+  clickable; the SPA answers 200; and all 17,585 messages were in the search index about a
+  minute and a half after the load (the Worker scaling up from zero). The story asset
+  downloads separately and its checksum holds.
