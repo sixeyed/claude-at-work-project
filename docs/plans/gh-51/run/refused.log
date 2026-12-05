@@ -1,0 +1,1 @@
+01 plan-writer: grep -n -o "^| D[0-9a-z]* | .\{0,200\}" docs/design/07-open-decisions-register.md | grep -E "^(105|116|163|198|199):"
