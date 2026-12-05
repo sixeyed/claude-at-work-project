@@ -1,52 +1,23 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `fa2d28a73bf5-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `5da0d372b46a`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ❌ failed | | | | `fa2d28a73bf5-dirty` |
-| Unit | ❌ failed | 2004 | 1 | 11 | `fa2d28a73bf5-dirty` |
-| Integration | ❌ failed | 882 | 1 | 0 | `fa2d28a73bf5-dirty` |
-| End-to-end | ✅ passed | 36 | 0 | 0 | `fa2d28a73bf5-dirty` |
+| Lint | ❌ failed | | | | ⚠️ `fa2d28a73bf5-dirty` |
+| Unit | ✅ passed | 3575 | 0 | 11 | `5da0d372b46a` |
+| Integration | ✅ passed | 883 | 0 | 0 | `5da0d372b46a` |
+| End-to-end | ✅ passed | 36 | 0 | 0 | ⚠️ `fa2d28a73bf5-dirty` |
+
+> ⚠️ Lint was recorded at another revision.
+
+> ⚠️ End-to-end was recorded at another revision.
 
 ## Failures
 
-### Unit · testkit · `src.services.testkit.tests.unit.test_seed_script::test_reset_on_k3d_runs_seed_reset_with_every_store`
-
-```text
-AssertionError: assert 'value-of---c...RE_ACCESS_KEY' == 'AK'
-  
-  - AK
-  + value-of---context k3d-collabhub -n preview-x get secret collabhub-asset -o OBJECT_STORE_ACCESS_KEY
-```
-
-### Integration · other · `tools.seed.tests.integration.test_reset::test_without_demo_mode_nothing_changes_and_with_it_everything_does`
-
-```text
-AssertionError: assert ['726a5e2b-22...a56946a', ...] == ['prefix/nest...t', 'top.txt']
-  
-  At index 0 diff: '726a5e2b-2221-4e19-9e5b-9283872c9233/attachment/04382438-a875-47aa-86b9-579fec73c76a' != 'prefix/nested.txt'
-  Left contains 28 more items, first extra item: '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d4fd-770f-9c79-a7fb6fc47f98'
-  
-  Full diff:
-    [
-  +     '726a5e2b-2221-4e19-9e5b-9283872c9233/attachment/04382438-a875-47aa-86b9-579fec73c76a',
-  +     '79b53618-8dfb-4732-910b-d4e6cd7e9dca/attachment/17e59136-0c11-4ee9-a983-12abfa8a7575',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d4fd-770f-9c79-a7fb6fc47f98',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d532-705e-bec6-78bb1af664fc',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d56e-73f5-97a2-1157216cca99',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d5be-7191-966e-14933a56946a',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d5e5-77e6-9ad7-8dcbe437ced7',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d664-7089-8784-e12218749c1e',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d71d-76f8-adb2-05161397d87c',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d778-7423-9f85-bd8171d7e8da',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d7ef-75c3-a445-f9072404a96f',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d837-7031-ab77-6f49344cfcba',
-  +     '7f4b8dab-1c82-452a-9174-5acc23628fe4/attachment/01a247a7-d884-7319-b382-4472830f6ef9',
-… 18 more lines
-```
+None.
 
 ## Journeys
 
@@ -241,10 +212,11 @@ AssertionError: assert ['726a5e2b-22...a56946a', ...] == ['prefix/nest...t', 'to
 | auth | ✅ 122 passed | ✅ 190 passed |
 | canvas | ✅ 74 passed | ✅ 76 passed |
 | messaging | ✅ 232 passed | ✅ 420 passed |
-| other | ✅ 1185 passed, 11 skipped | ❌ 1 of 113 failed |
+| other | ✅ 1185 passed, 11 skipped | ✅ 113 passed |
 | shared | ✅ 117 passed | ✅ 26 passed |
-| testkit | ❌ 1 of 215 failed | ✅ 6 passed |
+| testkit | ✅ 215 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
+| frontend | ✅ 1570 passed | — |
 
 ## Coverage
 
@@ -259,3 +231,4 @@ Unit tests only.
 | messaging | `█████░░░░░` 57% | `███░░░░░░░` 36% |
 | shared | `█████████░` 92% | `████████░░` 82% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
+| frontend | `█████████░` 95% | `████████░░` 89% |

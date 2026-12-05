@@ -2,6 +2,9 @@
 
 Every GREEN task and the record are built. Vitest (1570), typecheck, ESLint, the SPA build, the seed tool's unit and integration tests, Auth's, and the whole e2e layer (36) are green. **Two tests cannot pass against any correct build and are sent back** (`reviews/code-writer-sendback-3.md`): a fake `kubectl` that mis-parses bash's `${*##…}`, and an assertion on a Garage bucket shared by the whole pytest session. They leave `scripts/test.sh unit` and `integration` red by one test each; `lint` was already red on `tools/delivery/delivery/labels.py`.
 
+## Round 2 — after the send-back (`reviews/code-writer-sendback-3.md`)
+The test pair fixed both tests. Reran: `test_seed_script.py` 7 passed; `scripts/test.sh unit integration`: **both green (883 integration passed)**. The code was unchanged since the e2e run (36 passed), so e2e was not rerun and `docs/test-report.md` holds its last result. `lint` remains red only on `tools/delivery/delivery/labels.py` (not this branch's). Send-back 1 and 2 are resolved; the "Left for the human" list below stands.
+
 ## Baseline
 Taken from the red report rather than rerun by hand: the tree was as `02-red-tests.md` says (`seed.demo`, `seed.reset`, `seed.stores`, `./cycle` and `restartViewer` missing; `test_load.py` 30 existing tests passing; `test_demo_mode.py`'s existing tests passing). The first runs after each task matched it. No difference found.
 
