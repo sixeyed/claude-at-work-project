@@ -1,7 +1,7 @@
 {
-  "stage": "plan-writer",
-  "status": "needs_human",
-  "step": 1,
+  "stage": "plan-reviewer",
+  "status": "running",
+  "step": 2,
   "review": "",
   "rounds": {
     "plan": 1,

@@ -68,6 +68,7 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 29 | `CanvasSync` as the viewer | Never emits `sync_update`, not even the handshake's delete-set diff | `canvasSync.ts:19-23`: a doc holding a delete sends a diff on every handshake; the server would refuse it, but sending nothing is cleaner than a 403 nobody reads |
 | 30 | No `tests/bdd` scenario — **a departure from the issue's *Tests***, see *Corrections* | The journey is proven by Vitest at `App` level and by the demo smoke pack against the seeded demo preview | |
 | 31 | The register | D58, 🟢 once built, in *Platform / Auth*; ADR with `adr-writer` | |
+| 32 | Who writes the seed tool and the smoke pack | **Human answer** (`needs-human.md` Q1): test-writer `tools/seed/tests/` and `tests/smoke/`; code-writer `tools/seed/` | See *Write scopes* below |
 
 Nothing here builds on a 🔴 entry. The nearest is **D38** (whether a failed renewal signs the user out):
 a viewer renewal retries, but it spends no refresh cookie, so it decides nothing about a real session,
@@ -532,18 +533,20 @@ each with the test that now pins it down. Empty until then.*
 - A tests/bdd demo journey (*Corrections* 2).
 - Rate limits on `/auth/viewer` (issue D).
 
-## Left for the human
+## Write scopes — settled by the human
 
-**No delivery stage may write `tools/seed/` or `tests/smoke/`.** The runner's scopes
-(`tools/delivery/delivery/run/rules.py:243-272`, held by
-`tools/delivery/tests/unit/fixtures/deliver-rules.json`) give the test-writer `src/services/*/tests/`,
-`src/services/testkit/`, the SPA's tests and `tests/bdd/`, and the code-writer `src/`, `docs/`,
-`charts/`, `docker/`, `scripts/` and a few root files. `tools/seed/tests/` (Task 4's loader tests),
-`tools/seed/seed/load.py` (Task 10's first bullet) and `tests/smoke/` (Task 6) are outside all of them, and
-a write there fails the run. Without the loader's `--demo`, `preview_seed_demo` fails the demo preview's
-deploy and the preview has no viewer, so Acceptance 1, 3, 4, 6 and 7 cannot pass. The plan is written as
-if the scopes allowed it; `needs-human.md` asks which way to go. A delivery cannot widen the scopes
-itself: they live in `tools/`.
+Round 1 stopped because no stage could write `tools/seed/` or `tests/smoke/`. The answer
+(`needs-human.md`, question 1) is option (a), narrowed, landed on `main` as PR #53 (`f338a78`):
+
+- the **test-writer** may write `tools/seed/tests/` and `tests/smoke/` — so Task 4's loader tests and
+  Task 6's smoke changes are RED work, as planned;
+- the **code-writer** may write `tools/seed/`, with `tools/seed/tests/` denied to it like every other
+  test — so Task 10's loader bullet is GREEN work, as planned;
+- `tools/delivery/` stays out of every scope; nothing in this plan writes it.
+
+The plan is otherwise unchanged by the answer. This branch is based on `c5a191d`, before `f338a78`; no task
+edits `rules.py` or its fixture. Should the runner read its scopes from the branch rather than from its
+own checkout, bringing `f338a78` onto the branch is a person's step, not a delivery task.
 
 ## Self-review
 
