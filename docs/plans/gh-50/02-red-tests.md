@@ -176,4 +176,41 @@ pass expects idle peers' cursors only at a heartbeat — nothing for the tests t
 
 ## Review responses
 
-*(Round 1: none yet.)*
+Round 2, answering `reviews/test-reviewer-1.md`.
+
+1. **Fixed — the 5 000 ms retry test.** `session.test.ts › a failed viewer renewal keeps the session and
+   retries after 5000ms` now advances exactly `RENEWAL_MS` (840 000), so the timer fires and the clock stops
+   there; the failure lands at a known fake instant, and the retry's due time is 845 000. Then 4 999 → no
+   request, then 1 → the retry. (It was `RENEWAL_MS + 1`, then 4 999 and 2, which a correct 5 000 ms retry
+   fires early.) Checked the other boundary tests in the file: the first-token retry starts at fake time 0
+   (the clock only moves in the test's own advances), so its 4 999/1 pair is already exact; the renewal
+   test's `RENEWAL_MS - 1` then `+2` brackets 840 000. The test still fails at red with
+   `TypeError: session.start is not a function` (12 failed, 30 passed in the file, as before). I could not
+   sketch a correct `session.ts` against it in this pass; the reviewer's own sketch (retry on `renewalTimer`
+   set when the failure is handled) is the reading it was written to.
+2. **Fixed — `deploy.sh`'s use of the helpers.** `testkit/tests/unit/test_demo_scripts.py` gains four
+   tests that run the real `scripts/deploy.sh` under `/bin/bash` with a `PATH` of fakes (`helm`, `kubectl`,
+   `docker`, `curl`, `k3d`, a trimmed `cloudflared`) that log every call into one file, and `SEED_SH` as a
+   fake that logs too:
+   - `test_deploy_app_sets_demo_enabled_only_when_DEMO_MODE_is_on` — `deploy.sh app` twice; each run has
+     exactly one `helm upgrade --install collabhub`; without the switch no `demo.enabled`, with `DEMO_MODE=1`
+     `--set demo.enabled=true`. Wrong build it fails: helpers defined but not called from `cmd_app`.
+     Red: `assert '--set demo.enabled=true' in 'helm … upgrade --install collabhub …'`.
+   - `test_deploy_app_refuses_a_bad_DEMO_MODE_before_installing` — `DEMO_MODE=yes` exits non-zero naming
+     `DEMO_MODE`, no `helm upgrade`. Red: `assert 0 != 0` (it installs today).
+   - `test_preview_up_seeds_with_demo_after_the_app_is_installed` — the real `preview up` through the fake
+     tunnel: the last app `helm upgrade` has the flag, then exactly one `seed.sh --target k3d --demo --force`,
+     after it in the call log. Wrong builds: seeding never called, called before the app release, or the flag
+     not passed in a preview. Red: the same missing `--set demo.enabled=true`.
+   - `test_an_ordinary_preview_up_installs_the_app_and_does_not_seed` — **green at red, by design**: the
+     positive (the app release installed, no flag) is in the test, and the demo test above is its
+     contrast. It fails a build that seeds without `DEMO_MODE`.
+   The preview half could be driven after all: it needs only fakes, `nohup` and `ps` from the real system
+   (the tunnel-liveness check reads `ps`). Output goes to files, not pipes, and `preview down` is run in a
+   `finally` to stop the fake tunnels.
+3. **Left for the code-writer** (minor, unverified at red): the four `tools/seed` loader tests still could
+   not be run here; the first real run is the code-writer's.
+4. Not a finding — noted; no change.
+
+Re-run: `test_demo_scripts.py` → 17 failed, 1 passed (the by-design one), each of the four new tests as
+above. Existing `test_preview_script.py` is untouched.

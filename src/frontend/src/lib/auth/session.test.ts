@@ -490,7 +490,11 @@ describe('demo mode', () => {
     session.subscribe(() => seen.push(session.snapshot().status))
     auth.problem('post', '/api/v1/auth/viewer', 500, { title: 'Internal error' })
 
-    await vi.advanceTimersByTimeAsync(RENEWAL_MS + 1)
+    // Exactly the renewal's due time (the token lives 900 s, renewal 60 s before): the clock
+    // stops at 840 000 when the timer fires, so the failure lands at a known fake instant and
+    // the retry's 5 000 ms is measured from it. (An extra millisecond here would put the
+    // failure at an unknown offset and make the 4 999 step below fire a correct retry early.)
+    await vi.advanceTimersByTimeAsync(RENEWAL_MS)
     await until(() => viewerCalls().length === 2)
     await pause(100)
     // Still signed in, on the token it had.
@@ -501,7 +505,7 @@ describe('demo mode', () => {
     await pause(100)
     expect(viewerCalls()).toHaveLength(2)
 
-    await vi.advanceTimersByTimeAsync(2)
+    await vi.advanceTimersByTimeAsync(1)
     await until(() => viewerCalls().length === 3)
     await until(() => seen.length > 0)
     expect(seen).not.toContain('signedOut')

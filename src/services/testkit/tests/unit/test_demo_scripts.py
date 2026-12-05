@@ -10,6 +10,7 @@ Until the functions exist each test fails on its own `command not found`.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -54,6 +55,183 @@ def _fake_seed(tmp_path: Path) -> tuple[Path, Path]:
     log = tmp_path / "seed.log"
     log.touch()
     return fake, log
+
+
+# --- deploy.sh really uses them ------------------------------------------------
+#
+# The helpers above could be defined and never called. These run the real `scripts/deploy.sh`
+# with fakes for every tool it reaches, all appending to one log so order can be read.
+
+FAKE_LOGGER = """#!/bin/bash
+printf '%s %s\\n' "$(basename "$0")" "$*" >>"$FAKE_LOG"
+"""
+# `k3d cluster get` must succeed (the cluster "exists"); every other fake just records.
+FAKE_SEED_LOGGING = """#!/bin/bash
+printf 'seed.sh %s\\n' "$*" >>"$FAKE_LOG"
+"""
+
+
+def _fakes(tmp_path: Path, *names: str) -> Path:
+    bindir = tmp_path / "fakebin"
+    bindir.mkdir(exist_ok=True)
+    for name in names:
+        fake = bindir / name
+        fake.write_text(FAKE_LOGGER)
+        fake.chmod(0o755)
+    for tool in (
+        "bash",
+        "dirname",
+        "git",
+        "tr",
+        "sed",
+        "cat",
+        "basename",
+        "sleep",
+        "rm",
+        "mkdir",
+        "ps",
+        "shasum",
+        "sha1sum",
+        "wc",
+        "awk",
+        "grep",
+        "head",
+        "tail",
+        "kill",
+        "date",
+        "uname",
+        "mktemp",
+        "cut",
+        "nohup",
+    ):
+        found = shutil.which(tool)
+        if found and not (bindir / tool).exists():
+            (bindir / tool).symlink_to(found)
+    return bindir
+
+
+def _deploy(
+    tmp_path: Path, bindir: Path, *args: str, **env: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    log = tmp_path / "all.log"
+    log.write_text("")  # each run starts with an empty record
+    out = tmp_path / "deploy.out"
+    err = tmp_path / "deploy.err"
+    seed = tmp_path / "seed-fake.sh"
+    seed.write_text(FAKE_SEED_LOGGING)
+    seed.chmod(0o755)
+    full = {
+        "PATH": str(bindir),
+        "HOME": str(tmp_path),
+        "IMAGE_TAG": "t",
+        "FAKE_LOG": str(log),
+        "SEED_SH": str(seed),
+        "PREVIEW_STATE_ROOT": str(tmp_path / "state"),
+        **env,
+    }
+    # Output goes to files, not pipes: a tunnel the run leaves behind would hold a pipe open.
+    with out.open("w") as out_file, err.open("w") as err_file:
+        done = subprocess.run(  # noqa: S603 — argv is the test's own: /bin/bash and literals
+            [BASH, "scripts/deploy.sh", *args],
+            env=full,
+            cwd=REPO,
+            text=True,
+            stdout=out_file,
+            stderr=err_file,
+            check=False,
+            timeout=60,
+        )
+    result = subprocess.CompletedProcess(
+        done.args, done.returncode, out.read_text(), err.read_text()
+    )
+    return result, log.read_text().splitlines()
+
+
+def _upgrades(calls: list[str]) -> list[str]:
+    return [c for c in calls if c.startswith("helm ") and " upgrade " in c and "collabhub " in c]
+
+
+def test_deploy_app_sets_demo_enabled_only_when_DEMO_MODE_is_on(tmp_path: Path) -> None:  # noqa: N802
+    bindir = _fakes(tmp_path, "helm", "kubectl", "docker", "curl")
+
+    off, off_calls = _deploy(tmp_path, bindir, "app")
+    on, on_calls = _deploy(tmp_path, bindir, "app", DEMO_MODE="1")
+
+    assert off.returncode == 0, off.stderr
+    assert on.returncode == 0, on.stderr
+    # The app chart's release is installed in both runs: the positive for the absence.
+    assert len(_upgrades(off_calls)) == 1, off_calls
+    assert len(_upgrades(on_calls)) == 1, on_calls
+    assert "demo.enabled" not in _upgrades(off_calls)[0]
+    assert "--set demo.enabled=true" in _upgrades(on_calls)[0]
+
+
+def test_deploy_app_refuses_a_bad_DEMO_MODE_before_installing(tmp_path: Path) -> None:  # noqa: N802
+    bindir = _fakes(tmp_path, "helm", "kubectl", "docker", "curl")
+
+    done, calls = _deploy(tmp_path, bindir, "app", DEMO_MODE="yes")
+
+    assert done.returncode != 0
+    assert "DEMO_MODE" in done.stderr
+    assert _upgrades(calls) == []
+
+
+def _preview_up(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    # `cloudflared` is the real tool's stand-in from the preview tests, trimmed: it prints the
+    # banner a quick tunnel prints, then stays up. `k3d cluster get` succeeding says the
+    # cluster exists; the build script's `docker` is a recorder.
+    bindir = _fakes(tmp_path, "helm", "kubectl", "docker", "curl", "k3d")
+    tunnel = bindir / "cloudflared"
+    tunnel.write_text(
+        "#!/bin/bash\n"
+        'echo "2026-10-15T10:00:01Z INF |  https://fake-$$-tunnel.trycloudflare.com  |" >&2\n'
+        "while :; do sleep 1; done\n"
+    )
+    tunnel.chmod(0o755)
+    try:
+        return _deploy(tmp_path, bindir, "preview", "up", BRANCH="demo-wiring", **env)
+    finally:
+        # Stop the tunnels the run started: the fake never exits by itself.
+        subprocess.run(  # noqa: S603 — argv is the test's own: /bin/bash and literals
+            [BASH, "scripts/deploy.sh", "preview", "down"],
+            env={
+                "PATH": str(bindir),
+                "HOME": str(tmp_path),
+                "IMAGE_TAG": "t",
+                "FAKE_LOG": str(tmp_path / "down.log"),
+                "BRANCH": "demo-wiring",
+                "PREVIEW_STATE_ROOT": str(tmp_path / "state"),
+            },
+            cwd=REPO,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=60,
+        )
+
+
+def test_preview_up_seeds_with_demo_after_the_app_is_installed(tmp_path: Path) -> None:
+    done, calls = _preview_up(tmp_path, DEMO_MODE="1")
+
+    assert done.returncode == 0, done.stderr + "\n".join(calls)
+    upgrades = _upgrades(calls)
+    assert upgrades, calls
+    assert "--set demo.enabled=true" in upgrades[-1]
+    seeds = [i for i, c in enumerate(calls) if c.startswith("seed.sh ")]
+    assert [calls[i] for i in seeds] == ["seed.sh --target k3d --demo --force"], calls
+    # Seeded after the app release went in, not before: the Messaging pod must be there.
+    assert seeds[0] > calls.index(upgrades[-1])
+
+
+def test_an_ordinary_preview_up_installs_the_app_and_does_not_seed(tmp_path: Path) -> None:
+    done, calls = _preview_up(tmp_path)
+
+    assert done.returncode == 0, done.stderr + "\n".join(calls)
+    # The positive: the app release was installed, without the demo flag.
+    upgrades = _upgrades(calls)
+    assert upgrades, calls
+    assert "demo.enabled" not in upgrades[-1]
+    assert not [c for c in calls if c.startswith("seed.sh ")]
 
 
 @pytest.mark.parametrize("value", ["1", "true"])
