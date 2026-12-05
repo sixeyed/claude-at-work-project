@@ -1,5 +1,5 @@
 {
- "_about": "Captured once from scripts/deliver.sh (bash) before the Python port; the Python rules must equal it. Plan dir docs/plans/issue-999. Changed on purpose since: the code-writer may not write .github/workflows/ (docs/plans/ch09/06-delivery-runner-plan.md).",
+ "_about": "Captured once from scripts/deliver.sh (bash) before the Python port; the Python rules must equal it. Plan dir docs/plans/issue-999. Changed on purpose since: the code-writer may not write .github/workflows/ (docs/plans/ch09/06-delivery-runner-plan.md); and the seed tool (tools/seed/) and the smoke packs (tests/smoke/) joined the test-writer's and code-writer's scopes for demo mode (gh-50).",
  "plan_dir": "docs/plans/issue-999",
  "situations": {
   "first": "round 1 of 3, nothing open",
@@ -124,7 +124,7 @@
     "Bash(rm docker/*)",
     "Bash(rm scripts/*)"
    ],
-   "write_scope": "^(src/frontend/src/.*\\.test\\.tsx?$|src/frontend/src/test/|src/services/[^/]+/tests/|src/services/testkit/|tests/bdd/|docs/plans/issue-999/02-red-tests.md$|docs/plans/issue-999/reviews/test-writer-sendback-)",
+   "write_scope": "^(src/frontend/src/.*\\.test\\.tsx?$|src/frontend/src/test/|src/services/[^/]+/tests/|src/services/testkit/|tools/seed/tests/|tests/bdd/|tests/smoke/|docs/plans/issue-999/02-red-tests.md$|docs/plans/issue-999/reviews/test-writer-sendback-)",
    "write_denied": null,
    "writer_output": "docs/plans/issue-999/02-red-tests.md",
    "earlier_pair": "plan"
@@ -204,8 +204,8 @@
     "Bash(rm docker/*)",
     "Bash(rm scripts/*)"
    ],
-   "write_scope": "^(src/|docs/|charts/|docker/|scripts/|\\.github/|\\.env\\.example$|docker-compose|(pyproject\\.toml|uv\\.lock|ruff\\.toml|README\\.md)$)",
-   "write_denied": "^(src/frontend/src/.*\\.test\\.tsx?$|src/frontend/src/test/|src/services/[^/]+/tests/|src/services/testkit/|tests/|\\.github/workflows/|docs/plans/issue-999/02-red-tests.md$|docs/plans/issue-999/reviews/[a-z]+-reviewer-|docs/plans/issue-999/04-proof.md$)",
+   "write_scope": "^(src/|tools/seed/|docs/|charts/|docker/|scripts/|\\.github/|\\.env\\.example$|docker-compose|(pyproject\\.toml|uv\\.lock|ruff\\.toml|README\\.md)$)",
+   "write_denied": "^(src/frontend/src/.*\\.test\\.tsx?$|src/frontend/src/test/|src/services/[^/]+/tests/|src/services/testkit/|tools/seed/tests/|tests/|\\.github/workflows/|docs/plans/issue-999/02-red-tests.md$|docs/plans/issue-999/reviews/[a-z]+-reviewer-|docs/plans/issue-999/04-proof.md$)",
    "writer_output": "docs/plans/issue-999/03-green-report.md",
    "earlier_pair": "test"
   },
