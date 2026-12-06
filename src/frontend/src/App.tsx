@@ -17,6 +17,8 @@ import { DesignView } from './features/canvas/DesignView'
 import { ChannelView } from './features/channels/ChannelView'
 import { ChatLayout } from './features/channels/ChatLayout'
 import { useChannels } from './features/channels/useChannels'
+import { DemoRestartedNotice } from './features/demo/DemoRestartedNotice'
+import { useDemoCycle } from './features/demo/useDemoCycle'
 import { MentionsPage } from './features/mentions/MentionsPage'
 import { SearchPage } from './features/search/SearchPage'
 import { SettingsPage } from './features/settings/SettingsPage'
@@ -242,6 +244,18 @@ export function App() {
     return () => html.removeAttribute('data-narrow')
   }, [narrow])
 
+  // Outside `Routes`, so the notice survives the navigation a restart makes.
+  const cycle = useDemoCycle()
+
+  return (
+    <>
+      {cycle.restarted && <DemoRestartedNotice onDismiss={cycle.dismiss} />}
+      <AppRoutes />
+    </>
+  )
+}
+
+function AppRoutes() {
   return (
     <Routes>
       <Route

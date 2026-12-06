@@ -508,6 +508,7 @@ scripts/seed.sh                      # download seed-v1, check it, load it
 scripts/seed.sh --target k3d         # or into the k3d deploy
 scripts/seed.sh --force              # replace whatever users and messages are there
 scripts/seed.sh --target k3d --demo  # …and add the read-only demo viewer (see below)
+DEMO_MODE=1 scripts/seed.sh --target k3d --reset  # start a demo over (see below)
 ```
 
 Sign in as `ada`, `grace` or `alan`; each has a few unread messages waiting. The generator
@@ -529,8 +530,10 @@ tar -xzf seed-v1-story.tar.gz -C tools/seed/story
 `DEMO_MODE=1 scripts/deploy.sh up` (also `app` and `preview up`) makes a deploy the public read-only
 demo: no sign-in, everyone is one shared `viewer` who sees both workspaces' public channels and
 designs and can change nothing (register D58). It needs that viewer in the database, so then run
-`scripts/seed.sh --target k3d --demo` (`preview up` does this itself). Unset, or `0`, is an
-ordinary deploy.
+`DEMO_MODE=1 scripts/seed.sh --target k3d --reset`, which also starts a running demo over: it empties
+every store, loads the team and the first two weeks of the corpus moved to now, and a visitor's browser
+returns to `#general` with a notice within a minute (register D59; `DEMO_OPENING_DAYS` sets the two
+weeks). `preview up` runs it itself. Unset, or `0`, is an ordinary deploy.
 
 ## Working in this repo
 

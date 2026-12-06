@@ -1,15 +1,19 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `bd859f5119f0-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `5da0d372b46a`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ❌ failed | | | | `bd859f5119f0-dirty` |
-| Unit | ✅ passed | 3523 | 0 | 11 | `bd859f5119f0-dirty` |
-| Integration | ✅ passed | 857 | 0 | 0 | `bd859f5119f0-dirty` |
-| End-to-end | ✅ passed | 36 | 0 | 0 | `bd859f5119f0-dirty` |
+| Lint | ❌ failed | | | | ⚠️ `fa2d28a73bf5-dirty` |
+| Unit | ✅ passed | 3575 | 0 | 11 | `5da0d372b46a` |
+| Integration | ✅ passed | 883 | 0 | 0 | `5da0d372b46a` |
+| End-to-end | ✅ passed | 36 | 0 | 0 | ⚠️ `fa2d28a73bf5-dirty` |
+
+> ⚠️ Lint was recorded at another revision.
+
+> ⚠️ End-to-end was recorded at another revision.
 
 ## Failures
 
@@ -205,14 +209,14 @@ None.
 | Service | Unit | Integration |
 |---|---|---|
 | asset | ✅ 41 passed | ✅ 35 passed |
-| auth | ✅ 122 passed | ✅ 188 passed |
+| auth | ✅ 122 passed | ✅ 190 passed |
 | canvas | ✅ 74 passed | ✅ 76 passed |
 | messaging | ✅ 232 passed | ✅ 420 passed |
-| other | ✅ 1159 passed, 11 skipped | ✅ 89 passed |
+| other | ✅ 1185 passed, 11 skipped | ✅ 113 passed |
 | shared | ✅ 117 passed | ✅ 26 passed |
-| testkit | ✅ 208 passed | ✅ 6 passed |
+| testkit | ✅ 215 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 1551 passed | — |
+| frontend | ✅ 1570 passed | — |
 
 ## Coverage
 

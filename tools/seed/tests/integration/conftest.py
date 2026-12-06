@@ -31,6 +31,7 @@ MESSAGING_TABLES = (
     "channels",
 )
 CANVAS_TABLES = ("document_updates", "document_state", "document_members", "documents")
+ASSET_TABLES = ("assets",)
 
 
 @pytest.fixture(scope="session")
@@ -54,16 +55,30 @@ def canvas_dsn(postgres_server: PostgresServer) -> str:
     return service_database(postgres_server, "canvas", upgrade_to_head)
 
 
+@pytest.fixture(scope="session")
+def asset_dsn(postgres_server: PostgresServer) -> str:
+    from asset.migrations import upgrade_to_head
+
+    return service_database(postgres_server, "asset", upgrade_to_head)
+
+
 @pytest.fixture
-async def empty(auth_dsn: str, messaging_dsn: str, canvas_dsn: str) -> None:
+async def empty(auth_dsn: str, messaging_dsn: str, canvas_dsn: str, asset_dsn: str) -> None:
     for dsn, tables in (
         (auth_dsn, AUTH_TABLES),
         (messaging_dsn, MESSAGING_TABLES),
         (canvas_dsn, CANVAS_TABLES),
+        (asset_dsn, ASSET_TABLES),
     ):
         engine = create_async_engine(dsn)
         await truncate(engine, tables)
         await engine.dispose()
+
+
+@pytest.fixture
+def cache_url(redis_server: RedisServer, redis_cache) -> str:
+    """R1's URL, with its index flushed before the test."""
+    return redis_server.url(RedisRole.CACHE)
 
 
 @pytest.fixture

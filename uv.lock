@@ -492,6 +492,7 @@ dependencies = [
     { name = "collabhub-contracts" },
     { name = "collabhub-messaging" },
     { name = "collabhub-shared" },
+    { name = "collabhub-worker" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
@@ -505,6 +506,7 @@ requires-dist = [
     { name = "collabhub-contracts", editable = "src/services/contracts" },
     { name = "collabhub-messaging", editable = "src/services/messaging" },
     { name = "collabhub-shared", editable = "src/services/shared" },
+    { name = "collabhub-worker", editable = "src/services/worker" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]

@@ -38,9 +38,9 @@
 #
 #   DEMO_MODE=1 scripts/deploy.sh app|up|preview up
 #                              the public read-only demo (register D58): no sign-in,
-#                              one shared viewer. `preview up` also seeds it
-#                              (seed.sh --target k3d --demo --force); `app` and `up`
-#                              leave seeding to scripts/seed.sh --demo.
+#                              one shared viewer. `preview up` also starts it over
+#                              (seed.sh --target k3d --reset); `app` and `up`
+#                              leave seeding to scripts/seed.sh --demo or --reset.
 #
 # One instance per NAMESPACE, reached on APP_ORIGIN; DEPLOY_ENV picks the values
 # files. Two instances on one k3d cluster:

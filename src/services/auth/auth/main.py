@@ -78,6 +78,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.settings = settings
     app.state.signing_keys = keys
     app.state.sessions = sessions
+    app.state.cache = redis_client
     app.state.denylist = Denylist(redis_client)
     app.state.oidc_clients = oidc_clients
     app.state.login_flow = LoginFlowStore(

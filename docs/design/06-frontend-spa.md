@@ -238,6 +238,14 @@ takes a token from `POST /auth/viewer` and holds it as an ordinary session whose
   `/settings` and `/mentions` send to `/`. `completeSignIn` waits for `start()` and in demo mode touches
   no state.
 
+**The cycle (register D59).** While it holds a viewer session, `App` polls `GET /auth/config` every 60 s
+through TanStack Query (`useDemoCycle`, in the background too). The cycle it holds is a ref, not store
+state. A different, non-null `cycleId` — never a first one, never null — means `seed reset` has started the
+demo over: the session asks a **bare** `POST /auth/viewer` (`session.restartViewer`, which waits its turn like
+a switch, so a visitor in Northwind lands in `CollabHub`), every query is reset (`resetQueries`, not awaited
+before the navigation), the app goes to `/` — `#general` — and `DemoRestartedNotice` says `The demo started
+again from the beginning.` until dismissed. It sits outside the routes, so it survives the navigation.
+
 A viewer is offered nothing it cannot do. `ChatLayout` shows `A read-only demo of CollabHub.` on every
 screen and offers `ReadOnlyContext` (`useReadOnly()`), which hides: New channel, New direct message,
 Settings, Sign out and the email, Mentions, the composers and their `typing`, rename and archive, a

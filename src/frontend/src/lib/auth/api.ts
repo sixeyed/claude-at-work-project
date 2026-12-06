@@ -25,8 +25,10 @@ export interface TokenPair {
 
 /**
  * What `GET /auth/config` says before anyone has signed in. `demoMode` makes this
- * deploy the public read-only demo (register D58); `cycleId` is reserved for the
- * wipe-and-reload cycle and is always null for now.
+ * deploy the public read-only demo (register D58); `cycleId` names the run of the demo
+ * (a UUID v7 that `seed reset` writes last, D59) and is null outside demo mode, before a
+ * reset has finished, and when Auth cannot reach R1. A different non-null one means the
+ * demo started again.
  */
 export interface AuthConfig {
   demoMode: boolean

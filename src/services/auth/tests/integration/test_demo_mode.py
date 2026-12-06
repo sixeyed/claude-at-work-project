@@ -66,7 +66,10 @@ async def _viewer(client: httpx.AsyncClient, **body: Any) -> httpx.Response:
 # --- /auth/config -----------------------------------------------------------
 
 
-async def test_config_says_demo_mode_in_both_modes(app_settings: Settings, engine) -> None:
+async def test_config_says_demo_mode_in_both_modes(
+    app_settings: Settings, engine, redis_cache
+) -> None:
+    # `redis_cache` flushes R1, so a `demo:cycle` another test left cannot change the answer.
     async with asgi_client(create_app(_on(app_settings))) as on:
         shown_on = await on.get("/api/v1/auth/config")
     async with asgi_client(create_app(app_settings)) as off:
@@ -76,6 +79,47 @@ async def test_config_says_demo_mode_in_both_modes(app_settings: Settings, engin
     assert shown_on.json() == {"demoMode": True, "cycleId": None}
     assert shown_off.status_code == 200, shown_off.text
     assert shown_off.json() == {"demoMode": False, "cycleId": None}
+
+
+async def test_config_carries_the_cycle_from_r1_in_demo_mode(
+    app_settings: Settings, engine, redis_cache
+) -> None:
+    """gh-51 Req 8: the key is the literal `demo:cycle`, as the seed tool writes it."""
+    cycle = str(uuid7())
+    await redis_cache.set("demo:cycle", cycle)
+
+    async with asgi_client(create_app(_on(app_settings))) as on:
+        shown = await on.get("/api/v1/auth/config")
+        await redis_cache.delete("demo:cycle")
+        absent = await on.get("/api/v1/auth/config")
+    async with asgi_client(create_app(app_settings)) as off:
+        await redis_cache.set("demo:cycle", cycle)
+        ordinary = await off.get("/api/v1/auth/config")
+
+    assert shown.status_code == 200, shown.text
+    assert shown.json() == {"demoMode": True, "cycleId": cycle}
+    assert absent.json() == {"demoMode": True, "cycleId": None}
+    # Outside demo mode R1 is not read at all (plan decision 25), though the key is there.
+    assert ordinary.json() == {"demoMode": False, "cycleId": None}
+
+
+async def test_config_cycle_is_null_when_r1_is_unreachable(
+    app_settings: Settings, engine, redis_cache
+) -> None:
+    """Fail open (Req 8, Conventions §5.2): a Redis error is a null cycle, never a 500.
+
+    Passes before the build — `cycleId` is always null — and fails a build that lets a
+    `RedisError` reach the handler. The positive half is the test above."""
+    await redis_cache.set("demo:cycle", str(uuid7()))
+    down = app_settings.model_copy(
+        update={"demo_mode": True, "redis_cache_url": "redis://127.0.0.1:1/0"}
+    )
+
+    async with asgi_client(create_app(down)) as on:
+        shown = await on.get("/api/v1/auth/config")
+
+    assert shown.status_code == 200, shown.text
+    assert shown.json() == {"demoMode": True, "cycleId": None}
 
 
 # --- the six routes that go dark ----------------------------------------------

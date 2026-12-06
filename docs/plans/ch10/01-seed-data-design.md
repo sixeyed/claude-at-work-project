@@ -150,7 +150,15 @@ loader:
 - **Canvas:** a few designs, once the canvas slices have landed.
 
 IDs are UUID v7 made from the backdated timestamps, so ordering by id still follows time.
-Loading into a stack that already has data is refused unless `--force` empties it first.
+Loading into a stack that already has data is refused unless `--force` empties it first (and
+deletes and recreates the search index too, so no stale document outlives its row).
+
+**Resetting a demo (register D59).** `scripts/seed.sh --reset` runs `seed reset` instead: it empties
+*every* store — all four databases, R1, the job streams, the bucket, search — and loads the team plus
+the **opening**, the messages dated before the first message plus `DEMO_OPENING_DAYS` (14), with no
+designs. The opening is moved in time by one shift so its newest message is a minute old, ids unchanged,
+then a new `demo:cycle` is written to R1 last. It needs `DEMO_MODE` on in the caller's environment. A
+`seed load` and a `seed reset` hold one Postgres advisory lock, so they never run together.
 
 ## Where it lives
 

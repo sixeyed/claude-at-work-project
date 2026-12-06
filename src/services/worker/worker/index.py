@@ -39,7 +39,11 @@ MESSAGES_MAPPINGS: dict[str, Any] = {
 
 
 async def ensure_messages_index(es: AsyncElasticsearch) -> None:
-    """Create `messages-v1` with its alias, or accept that a replica already did."""
+    """Create `messages-v1` with its alias, or accept that a replica already did.
+
+    A demo reset (register D59) calls this after deleting the index, to make it again empty;
+    that is not a reindex path (D29).
+    """
     try:
         await es.indices.create(
             index=MESSAGES_INDEX,

@@ -1,4 +1,4 @@
-# Publishes the two stores scripts/seed.sh writes to, for a seed load from the host.
+# Publishes the stores scripts/seed.sh writes to, for a seed load or reset from the host.
 # The dev stack keeps Postgres and Redis off the host otherwise; this override is
 # used only by `scripts/seed.sh --target compose`, which applies it and puts the
 # containers back as they were afterwards.
@@ -9,3 +9,7 @@ services:
   redis-streams:
     ports:
       - "${SEED_REDIS_STREAMS_PORT:-56379}:6379"
+  # R1, for `scripts/seed.sh --reset`, which flushes it and writes the demo cycle.
+  redis-cache:
+    ports:
+      - "${SEED_REDIS_CACHE_PORT:-56380}:6379"

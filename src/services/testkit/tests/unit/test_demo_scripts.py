@@ -25,6 +25,7 @@ FAKE_SEED = """#!/bin/bash
 printf '%s\\n' "$*" >"$FAKE_SEED_LOG"
 printf 'NAMESPACE=%s\\n' "${NAMESPACE-unset}" >>"$FAKE_SEED_LOG"
 printf 'APP_ORIGIN=%s\\n' "${APP_ORIGIN-unset}" >>"$FAKE_SEED_LOG"
+printf 'DEMO_MODE=%s\\n' "${DEMO_MODE-unset}" >>"$FAKE_SEED_LOG"
 """
 
 
@@ -218,7 +219,7 @@ def test_preview_up_seeds_with_demo_after_the_app_is_installed(tmp_path: Path) -
     assert upgrades, calls
     assert "--set demo.enabled=true" in upgrades[-1]
     seeds = [i for i, c in enumerate(calls) if c.startswith("seed.sh ")]
-    assert [calls[i] for i in seeds] == ["seed.sh --target k3d --demo --force"], calls
+    assert [calls[i] for i in seeds] == ["seed.sh --target k3d --reset"], calls
     # Seeded after the app release went in, not before: the Messaging pod must be there.
     assert seeds[0] > calls.index(upgrades[-1])
 
@@ -270,9 +271,10 @@ def test_any_other_value_is_refused(tmp_path: Path, value: str) -> None:
         assert value in refused.stderr
 
 
-def test_a_demo_preview_seeds_with_demo_and_force(tmp_path: Path) -> None:
-    """`NAMESPACE` and `APP_ORIGIN` are shell variables of the caller, not exported: the
-    function passes them to the seed script itself."""
+def test_a_demo_preview_resets(tmp_path: Path) -> None:
+    """`NAMESPACE`, `APP_ORIGIN` and `DEMO_MODE` are shell variables of the caller, not
+    exported (gh-51 decision 32): the function passes them to the seed script itself, and
+    `seed reset` refuses without `DEMO_MODE`."""
     fake, log = _fake_seed(tmp_path)
 
     done = _run(
@@ -284,9 +286,10 @@ def test_a_demo_preview_seeds_with_demo_and_force(tmp_path: Path) -> None:
 
     assert done.returncode == 0, done.stderr
     assert log.read_text().splitlines() == [
-        "--target k3d --demo --force",
+        "--target k3d --reset",
         "NAMESPACE=preview-x",
         "APP_ORIGIN=https://x.example",
+        "DEMO_MODE=1",
     ]
 
 
@@ -312,4 +315,4 @@ def test_an_ordinary_preview_does_not_seed(tmp_path: Path, env: dict[str, str]) 
     )
 
     assert seeded.returncode == 0, seeded.stderr
-    assert log.read_text().splitlines()[0] == "--target k3d --demo --force"
+    assert log.read_text().splitlines()[0] == "--target k3d --reset"

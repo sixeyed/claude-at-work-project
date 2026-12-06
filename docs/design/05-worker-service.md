@@ -107,6 +107,10 @@ each other. `dynamic: strict`, so an unmapped field from a producer is rejected 
 | `createdAt` | `date` |
 | `deleted` | `boolean` |
 
+A demo reset (register D59) deletes the concrete indices behind `messages` and `messages-v1` and
+creates `messages-v1` again through `ensure_messages_index`, then queues the opening's jobs. That is for
+demo mode only and is not the reindex path above (D29 stays 🔴).
+
 Readers query the alias, never `messages-v1`. Messaging filters on `workspaceId`,
 `channelId` and `deleted: false` and sorts on `messageId` (doc 02 §3.1.6); no visibility or
 membership data is stored in the index.
