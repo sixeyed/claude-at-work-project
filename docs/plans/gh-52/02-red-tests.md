@@ -143,3 +143,12 @@ What the tests pin that the plan leaves open:
 1. Fixed: `test_replay_plan.py::test_default_timings_are_the_issues_numbers` pins `Timings()` to the literals (reaction 5–90, shape gap 2–3, retries 2/4/8, end pause 60, reset retry 30). At red it fails with the file's `ModuleNotFoundError: seed.replay`; it fails any build whose defaults differ. `retry_delays` may be a tuple or list (compared via `tuple()`).
 2. Fixed: the draw unit test now asserts each gap is waited before its own cursor as well as its shape (wrong build: cursor, sleep, shape).
 3. Left for a later stage: the viewer test's margin is about 1.5 s; a flake there is timing, not a bug.
+
+## Review responses (round 3, code-writer-sendback-3)
+
+1. Fixed: `test_replay_text.py::test_a_link_to_a_mapped_message_is_its_url_with_the_mapped_id` expected output lacked the
+   word "and" from the input; the second fragment is now `" and b …"`. It still fails a build that rewrites the wrong id
+   or drops either link.
+2. Fixed: `test_demo_scripts.py::_demo_builds` matches `docker build ` (trailing space), so `docker buildx imagetools
+   inspect` (which `deploy.sh app` runs for the demo image) is not counted as a build. The inspect count is still pinned
+   by `test_deploy_app_checks_the_demo_image_only_in_demo_mode`.

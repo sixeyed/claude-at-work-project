@@ -222,7 +222,8 @@ def _deps_upgrades(calls: list[str]) -> list[str]:
 
 
 def _demo_builds(calls: list[str]) -> list[str]:
-    return [c for c in calls if c.startswith("docker build") and "collabhub/demo:" in c]
+    # Trailing space: `docker buildx imagetools inspect` (deploy.sh's image check) is not a build.
+    return [c for c in calls if c.startswith("docker build ") and "collabhub/demo:" in c]
 
 
 def test_a_demo_preview_installs_both_charts_in_demo_mode_and_seeds_nothing(tmp_path: Path) -> None:

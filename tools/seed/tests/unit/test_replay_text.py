@@ -57,7 +57,7 @@ def test_a_link_to_a_mapped_message_is_its_url_with_the_mapped_id() -> None:
 
     assert body == (
         f"a {ORIGIN}/c/{architecture}?message={in_opening.id}"
-        f" b {ORIGIN}/c/{architecture}?message={new_id}"
+        f" and b {ORIGIN}/c/{architecture}?message={new_id}"
     )
     # Never the seed id of the replayed target: the server's own id is the one that exists.
     assert str(replayed.id) not in body
