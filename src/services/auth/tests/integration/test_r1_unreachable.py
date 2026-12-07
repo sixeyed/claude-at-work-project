@@ -12,6 +12,7 @@ test signs in first and then makes the request under test while R1 is gone.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -24,6 +25,7 @@ from testkit.apps import asgi_client
 from testkit.auth import A_SIGNING_KEY, build_settings
 from testkit.dex import ADA, ALAN, DEX_PASSWORD, GRACE
 from testkit.dexflow import issued_cookie, session_cookie
+from testkit.silent import silent_redis, timed
 
 # Port 1 on loopback: refused at once, so the tests do not wait on a timeout.
 UNREACHABLE_REDIS = "redis://127.0.0.1:1/0"
@@ -183,3 +185,78 @@ async def test_removing_a_member_is_a_503_when_r1_is_unreachable(
     )
 
     assert resp.status_code == 503
+
+
+# --------------------------------------------------------------------------
+# An R1 that accepts the connection and never answers (gh-52, Req 15)
+#
+# Refused at once is the easy case above. A silent one holds each R1 read for as long as the
+# client's socket timeout allows: about 5 s with redis-py's defaults, which is what these fail on
+# today (`elapsed < 3`). Each asserts the fail-open (or 503) answer too, so a build that times out
+# and then answers 500 fails as well.
+# --------------------------------------------------------------------------
+
+WITHIN = 3  # seconds: one R1 timeout of 1 s, with room for the request around it
+
+
+@pytest.fixture
+async def silent() -> AsyncIterator[str]:
+    async with silent_redis() as url:
+        yield url
+
+
+def silent_app(postgres_dsn: str, dex_issuer: str, url: str, **overrides: Any):
+    settings = build_settings(
+        postgres_dsn, url, dex_issuer, auth_signing_key=A_SIGNING_KEY, **overrides
+    )
+    return create_app(settings)
+
+
+async def test_an_ordinary_read_answers_within_3_seconds_when_r1_is_silent(
+    postgres_dsn: str, dex_issuer: str, engine, silent: str
+) -> None:
+    app = silent_app(postgres_dsn, dex_issuer, silent)
+    token = app.state.token_issuer.access_token(
+        user_id=uuid.uuid4(),
+        display_name="Ada",
+        email="ada@example.test",
+        workspace_id=uuid.uuid4(),
+        roles=["member"],
+    )
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        resp, elapsed = await timed(
+            c.get("/api/v1/auth/userinfo", headers={"Authorization": f"Bearer {token.value}"})
+        )
+
+    assert resp.status_code == 200, resp.text  # the denylist fails open
+    assert elapsed < WITHIN, elapsed
+
+
+async def test_auth_config_in_demo_mode_answers_null_within_3_seconds_when_r1_is_silent(
+    postgres_dsn: str, dex_issuer: str, engine, silent: str
+) -> None:
+    app = silent_app(postgres_dsn, dex_issuer, silent, demo_mode=True)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        resp, elapsed = await timed(c.get("/api/v1/auth/config"))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"demoMode": True, "cycleId": None}
+    assert elapsed < WITHIN, elapsed
+
+
+async def test_a_member_change_is_503_within_3_seconds_when_r1_is_silent(
+    reachable: httpx.AsyncClient, postgres_dsn: str, dex_issuer: str, silent: str
+) -> None:
+    ada = await sign_in(reachable, ADA)
+    await sign_in(reachable, GRACE)
+    workspace = await own_workspace(reachable, ada)
+    transport = httpx.ASGITransport(
+        app=silent_app(postgres_dsn, dex_issuer, silent), raise_app_exceptions=False
+    )
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as slow:
+        resp, elapsed = await timed(add(slow, ada, workspace, email=GRACE, role="member"))
+
+    assert resp.status_code == 503, resp.text  # the sensitive set fails closed
+    assert elapsed < WITHIN, elapsed

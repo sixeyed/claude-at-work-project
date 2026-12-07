@@ -459,6 +459,19 @@ async def test_the_viewers_markers_are_each_public_channels_newest_opening_top_l
     ) == 2  # fmt: skip
 
 
+async def test_the_report_carries_the_cycle_it_wrote(
+    planted, reset_pkg, stores, redis_cache
+) -> None:
+    """gh-52 (plan Task 4, decision 32): the replay reads the cycle id off the report, so it
+    is the one R1 holds — not a second read, and not the previous cycle's."""
+    report = await run_reset(reset_pkg, stores)
+
+    written = await redis_cache.get("demo:cycle")
+    assert written != "old"
+    assert report.cycle_id == written
+    assert uuid.UUID(report.cycle_id).version == 7
+
+
 # --- order and failure ---------------------------------------------------------
 
 

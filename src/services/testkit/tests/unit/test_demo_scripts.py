@@ -1,15 +1,19 @@
 """`DEMO_MODE` in the deploy scripts (gh-50, Req 1 and 14; plan Task 4).
 
-`demo_enabled` and `demo_helm_args` in `scripts/lib/common.sh`, and `preview_seed_demo` in
-`scripts/lib/preview.sh`, each run under `/bin/bash` (3.2 on macOS) as a subprocess with an
-environment built from nothing, so no developer's `DEMO_MODE` or `NAMESPACE` reaches it.
-Neither bash nor the fake `seed.sh` touches the network or Docker.
+`demo_enabled` and `demo_helm_args` in `scripts/lib/common.sh`, run under `/bin/bash` (3.2 on
+macOS) as a subprocess with an environment built from nothing, so no developer's `DEMO_MODE`
+or `NAMESPACE` reaches it; and the real `deploy.sh`, with fakes for every tool it reaches.
+Nothing here touches the network or Docker.
 
-Until the functions exist each test fails on its own `command not found`.
+gh-52 (plan Task 5, decision 19): `preview_seed_demo` is gone — the `demo` component resets the
+stores itself when it starts — and so are its two tests. `deploy.sh infra` carries the demo
+flag too, since the `demo` client and Secret live in the deps chart, and `deploy.sh app` checks
+the `demo` image only in demo mode.
 """
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -18,15 +22,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[5]
 BASH = "/bin/bash"
-
-# Records what it was run with: its arguments on the first line, and the two variables the
-# real seed.sh reads (`NAMESPACE` to port-forward from, `APP_ORIGIN` for the design links).
-FAKE_SEED = """#!/bin/bash
-printf '%s\\n' "$*" >"$FAKE_SEED_LOG"
-printf 'NAMESPACE=%s\\n' "${NAMESPACE-unset}" >>"$FAKE_SEED_LOG"
-printf 'APP_ORIGIN=%s\\n' "${APP_ORIGIN-unset}" >>"$FAKE_SEED_LOG"
-printf 'DEMO_MODE=%s\\n' "${DEMO_MODE-unset}" >>"$FAKE_SEED_LOG"
-"""
 
 
 def _run(tmp_path: Path, snippet: str, **env: str) -> subprocess.CompletedProcess[str]:
@@ -49,19 +44,21 @@ def _run(tmp_path: Path, snippet: str, **env: str) -> subprocess.CompletedProces
     return done
 
 
-def _fake_seed(tmp_path: Path) -> tuple[Path, Path]:
-    fake = tmp_path / "seed.sh"
-    fake.write_text(FAKE_SEED)
-    fake.chmod(0o755)
-    log = tmp_path / "seed.log"
-    log.touch()
-    return fake, log
-
-
 # --- deploy.sh really uses them ------------------------------------------------
 #
 # The helpers above could be defined and never called. These run the real `scripts/deploy.sh`
 # with fakes for every tool it reaches, all appending to one log so order can be read.
+
+# Writes `seed-v999.tar.gz` and its matching `.sha256` into the `--dir` it is given.
+FAKE_GH = f"""#!/bin/bash
+while [ $# -gt 0 ]; do
+  [ "$1" = "--dir" ] && dir="$2"
+  shift
+done
+mkdir -p "$dir"
+printf '%s' 'a fake seed package' >"$dir/seed-v999.tar.gz"
+printf '%s  seed-v999.tar.gz\\n' '{hashlib.sha256(b"a fake seed package").hexdigest()}' >"$dir/seed-v999.tar.gz.sha256"
+"""
 
 FAKE_LOGGER = """#!/bin/bash
 printf '%s %s\\n' "$(basename "$0")" "$*" >>"$FAKE_LOG"
@@ -189,9 +186,16 @@ def _preview_up(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess
         "while :; do sleep 1; done\n"
     )
     tunnel.chmod(0o755)
+    # A demo preview builds the `demo` image, which downloads the seed package first (gh-52
+    # decision 24). `gh` is the tool that does it, so the fake writes a package and its checksum.
+    gh = bindir / "gh"
+    gh.write_text(FAKE_GH)
+    gh.chmod(0o755)
     try:
         return _deploy(tmp_path, bindir, "preview", "up", BRANCH="demo-wiring", **env)
     finally:
+        for leftover in (REPO / "build" / "seed").glob("seed-v999.*"):
+            leftover.unlink()
         # Stop the tunnels the run started: the fake never exits by itself.
         subprocess.run(  # noqa: S603 — argv is the test's own: /bin/bash and literals
             [BASH, "scripts/deploy.sh", "preview", "down"],
@@ -211,28 +215,78 @@ def _preview_up(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess
         )
 
 
-def test_preview_up_seeds_with_demo_after_the_app_is_installed(tmp_path: Path) -> None:
-    done, calls = _preview_up(tmp_path, DEMO_MODE="1")
+def _deps_upgrades(calls: list[str]) -> list[str]:
+    return [
+        c for c in calls if c.startswith("helm ") and " upgrade " in c and "collabhub-deps" in c
+    ]
+
+
+def _demo_builds(calls: list[str]) -> list[str]:
+    return [c for c in calls if c.startswith("docker build") and "collabhub/demo:" in c]
+
+
+def test_a_demo_preview_installs_both_charts_in_demo_mode_and_seeds_nothing(tmp_path: Path) -> None:
+    """gh-52 decision 19: the `demo` component resets the stores when it starts, so the host
+    no longer seeds after the install (it would race the component for the seed lock). The
+    demo client and Secret live in the deps chart, so both charts carry the switch, and the
+    `demo` image is built."""
+    done, calls = _preview_up(tmp_path, DEMO_MODE="1", SEED_VERSION="999")
 
     assert done.returncode == 0, done.stderr + "\n".join(calls)
-    upgrades = _upgrades(calls)
-    assert upgrades, calls
-    assert "--set demo.enabled=true" in upgrades[-1]
-    seeds = [i for i, c in enumerate(calls) if c.startswith("seed.sh ")]
-    assert [calls[i] for i in seeds] == ["seed.sh --target k3d --reset"], calls
-    # Seeded after the app release went in, not before: the Messaging pod must be there.
-    assert seeds[0] > calls.index(upgrades[-1])
+    app, deps = _upgrades(calls), _deps_upgrades(calls)
+    assert app, calls
+    assert deps, calls
+    assert "--set demo.enabled=true" in app[-1]
+    assert "--set demo.enabled=true" in deps[-1]
+    assert not [c for c in calls if c.startswith("seed.sh ")]
+    assert len(_demo_builds(calls)) == 1
 
 
 def test_an_ordinary_preview_up_installs_the_app_and_does_not_seed(tmp_path: Path) -> None:
     done, calls = _preview_up(tmp_path)
 
     assert done.returncode == 0, done.stderr + "\n".join(calls)
-    # The positive: the app release was installed, without the demo flag.
-    upgrades = _upgrades(calls)
-    assert upgrades, calls
-    assert "demo.enabled" not in upgrades[-1]
+    # The positive: both releases were installed, without the demo flag, and the images built.
+    app, deps = _upgrades(calls), _deps_upgrades(calls)
+    assert app, calls
+    assert deps, calls
+    assert "demo.enabled" not in app[-1]
+    assert "demo.enabled" not in deps[-1]
+    assert [c for c in calls if c.startswith("docker build")]
+    assert _demo_builds(calls) == []
     assert not [c for c in calls if c.startswith("seed.sh ")]
+
+
+def test_deploy_infra_sets_demo_enabled_only_when_DEMO_MODE_is_on(tmp_path: Path) -> None:  # noqa: N802
+    bindir = _fakes(tmp_path, "helm", "kubectl", "docker", "curl")
+
+    off, off_calls = _deploy(tmp_path, bindir, "infra")
+    on, on_calls = _deploy(tmp_path, bindir, "infra", DEMO_MODE="1")
+
+    assert off.returncode == 0, off.stderr
+    assert on.returncode == 0, on.stderr
+    # The deps release is installed in both runs: the positive for the absence.
+    assert len(_deps_upgrades(off_calls)) == 1, off_calls
+    assert len(_deps_upgrades(on_calls)) == 1, on_calls
+    assert "demo.enabled" not in _deps_upgrades(off_calls)[0]
+    assert "--set demo.enabled=true" in _deps_upgrades(on_calls)[0]
+
+
+def test_deploy_app_checks_the_demo_image_only_in_demo_mode(tmp_path: Path) -> None:
+    bindir = _fakes(tmp_path, "helm", "kubectl", "docker", "curl")
+
+    off, off_calls = _deploy(tmp_path, bindir, "app")
+    on, on_calls = _deploy(tmp_path, bindir, "app", DEMO_MODE="1")
+
+    def inspected(calls: list[str]) -> list[str]:
+        return [c for c in calls if c.startswith("docker buildx imagetools inspect")]
+
+    assert off.returncode == 0, off.stderr
+    assert on.returncode == 0, on.stderr
+    assert len(inspected(off_calls)) == 6  # the six components, as before
+    assert not [c for c in inspected(off_calls) if "collabhub/demo:" in c]
+    assert len(inspected(on_calls)) == 7
+    assert len([c for c in inspected(on_calls) if "collabhub/demo:" in c]) == 1
 
 
 @pytest.mark.parametrize("value", ["1", "true"])
@@ -269,50 +323,3 @@ def test_any_other_value_is_refused(tmp_path: Path, value: str) -> None:
         assert refused.stdout == ""
         assert "DEMO_MODE" in refused.stderr
         assert value in refused.stderr
-
-
-def test_a_demo_preview_resets(tmp_path: Path) -> None:
-    """`NAMESPACE`, `APP_ORIGIN` and `DEMO_MODE` are shell variables of the caller, not
-    exported (gh-51 decision 32): the function passes them to the seed script itself, and
-    `seed reset` refuses without `DEMO_MODE`."""
-    fake, log = _fake_seed(tmp_path)
-
-    done = _run(
-        tmp_path,
-        f"NAMESPACE=preview-x; APP_ORIGIN=https://x.example; SEED_SH={fake}; preview_seed_demo",
-        DEMO_MODE="1",
-        FAKE_SEED_LOG=str(log),
-    )
-
-    assert done.returncode == 0, done.stderr
-    assert log.read_text().splitlines() == [
-        "--target k3d --reset",
-        "NAMESPACE=preview-x",
-        "APP_ORIGIN=https://x.example",
-        "DEMO_MODE=1",
-    ]
-
-
-@pytest.mark.parametrize("env", [{}, {"DEMO_MODE": "0"}, {"DEMO_MODE": "false"}])
-def test_an_ordinary_preview_does_not_seed(tmp_path: Path, env: dict[str, str]) -> None:
-    fake, log = _fake_seed(tmp_path)
-
-    done = _run(
-        tmp_path,
-        f"NAMESPACE=preview-x; APP_ORIGIN=https://x.example; SEED_SH={fake}; preview_seed_demo",
-        FAKE_SEED_LOG=str(log),
-        **env,
-    )
-    assert done.returncode == 0, done.stderr
-    assert log.read_text() == ""  # the seed script was never run
-
-    # The positive: the same call with the switch on runs the script.
-    seeded = _run(
-        tmp_path,
-        f"NAMESPACE=preview-x; APP_ORIGIN=https://x.example; SEED_SH={fake}; preview_seed_demo",
-        FAKE_SEED_LOG=str(log),
-        DEMO_MODE="1",
-    )
-
-    assert seeded.returncode == 0, seeded.stderr
-    assert log.read_text().splitlines()[0] == "--target k3d --reset"

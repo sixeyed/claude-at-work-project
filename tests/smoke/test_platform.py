@@ -55,6 +55,15 @@ def test_the_internal_api_is_not_routed(api: APIRequestContext) -> None:
     assert content_type.startswith("text/html"), content_type
 
 
+def test_act_as_is_not_routed(api: APIRequestContext) -> None:
+    """gh-52 Req 1, D40: the demo's `act-as` route issues user tokens to one service client, so
+    it is the one internal route that must never be reachable from the origin. The Ingress sends
+    it to the SPA, like the rest of /api/v1/internal/."""
+    response = api.get("/api/v1/internal/demo/act-as")
+    content_type = response.headers.get("content-type", "")
+    assert content_type.startswith("text/html"), content_type
+
+
 def test_the_demo_opens_as_the_viewer(
     browser: Browser, origin: str, shot: Shot, demo_mode: bool
 ) -> None:

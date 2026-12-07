@@ -18,3 +18,11 @@ The plan also corrects one point in the issue: today a silent R1 costs about 5 s
 
 I also took several items from the review's "left for later stages" list.
 04 plan-reviewer approved [1.1m 17 turns $0.77 · opus · default]: Approved in round 2, with 0 critical, 0 major and 2 minor findings. All four round-1 findings are fixed, and I checked each fix against the repo. The most important one, factory-bot's post in the public #general channel, is resolved: `unpostable` now follows Messaging's visibility rule, and the integration test's refused message is Ada's in the private `leads` channel. The minor findings are that the plan runs to about 653 lines against a 600-line limit, and that an empty named design is left when `join` is skipped.
+05 test-writer done [24.7m 155 turns $4.93 · sonnet · default]: All five RED tasks are written, with no production code touched. I wrote 107 new test functions (about 130 cases with parametrisation), and every one of them fails for the reason the plan gives. Layers: Python unit 52 tests, Python integration 17, helm/bash render 13, smoke 1. The existing tests I changed or touched pass as at baseline (auth `test_r1_unreachable` 5, seed `test_reset` 20, test_dockerfiles 5 of 6, test_demo_scripts 13 of 16 — the rest are the new red ones). The deleted `preview_seed_demo` tests are gone as the plan says. Approach was TDD, as recommended. The Auth tests show a silent R1 costs about 5.0 s today. The chart pin `test_act_as_is_not_routed` passes at red by design. Nothing could be run green, and the integration replay test (including the viewer test) has never executed. The typecheck is clean, no BDD changes are needed, and the smoke test collects.
+
+Three departures:
+1. **ApiWriter constructor:** the plan gives `ApiWriter` no signature, so I fixed it as `ApiWriter(settings, pkg)` with `aclose()`.
+2. **Module for the loops:** `run_cycle` and `run_forever` are imported from `seed.replay.runner`, although the plan's interface block lists them under writer.py.
+3. **Bare 404:** a bare 404 has no `detail` in the actual output, contrary to the plan.
+
+Other additions are listed in the report. Helpers added: `testkit.silent` (`silent_redis`, `timed`). Full details are in `docs/plans/gh-52/02-red-tests.md`, including the interfaces the code-writer must match.
