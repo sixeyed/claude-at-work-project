@@ -32,7 +32,7 @@ Reds copied from the first `E` line of each run. "As planned" means the plan's e
 | `shared/unit/test_cache_client.py` · 1 | unit | 2 | 1 s timeouts, decode_responses, no retries | `ModuleNotFoundError: No module named 'shared.cache'` | yes |
 | `auth/integration/test_r1_unreachable.py` · 3 new | integration | 2 | userinfo 200 / `/auth/config` null / member add 503, each < 3 s on a silent R1 | `AssertionError: 5.016582614000072` `assert 5.01… < 3` (5.0, 5.0, 5.0) | yes (≈ 5 s, correction 1) |
 | `messaging`, `canvas`, `asset` `integration/test_r1_silent.py` · 1 each | integration | 2 | an ordinary request answers within 3 s | `assert 5.05523554399997 < 3` · `5.04253…` · `5.04080…` | yes |
-| `seed/unit/test_replay_plan.py` · 11 | unit | 3 | cutoff split; shares out; order; gap cap; ends; designs in first fifth; shape gaps; reactions; `unpostable`; `plan_cycle` | `ModuleNotFoundError: No module named 'seed.replay'` (file) | yes |
+| `seed/unit/test_replay_plan.py` · 12 (incl. `test_default_timings_are_the_issues_numbers`: `Timings()` = 5–90, 2–3, 2/4/8, 60, 30) | unit | 3 | cutoff split; shares out; order; gap cap; ends; designs in first fifth; shape gaps; reactions; `unpostable`; `plan_cycle` | `ModuleNotFoundError: No module named 'seed.replay'` (file) | yes |
 | `seed/unit/test_replay_text.py` · 6 | unit | 3 | origin; mapped link; unmapped link names target's channel/DM; mentions; thread root; initial map | same | yes |
 | `seed/unit/test_replay_tokens.py` · 5 | unit | 3 | reuse to 839.9 s, renew at 840.0; per (user, workspace); one call in flight; failure not kept; invalidate | same | yes |
 | `seed/unit/test_replay_runner.py` · 20 | unit | 3 | `with_retries` ×7, `draw` ×5, `run_cycle` ×6 (2 parametrised), `run_forever` ×2 | same | yes |
@@ -137,3 +137,9 @@ What the tests pin that the plan leaves open:
 - **`build.sh demo`** puts the package at `build/seed/seed-v<SEED_VERSION>.tar.gz` (relative) and passes
   `--build-arg SEED_PACKAGE=<that>`; the checksum failure's stderr says `checksum mismatch`; a bare build adds `demo` only
   when `DEMO_MODE` is on, and calls `gh` only then.
+
+## Review responses (round 2, test-reviewer-1)
+
+1. Fixed: `test_replay_plan.py::test_default_timings_are_the_issues_numbers` pins `Timings()` to the literals (reaction 5–90, shape gap 2–3, retries 2/4/8, end pause 60, reset retry 30). At red it fails with the file's `ModuleNotFoundError: seed.replay`; it fails any build whose defaults differ. `retry_delays` may be a tuple or list (compared via `tuple()`).
+2. Fixed: the draw unit test now asserts each gap is waited before its own cursor as well as its shape (wrong build: cursor, sleep, shape).
+3. Left for a later stage: the viewer test's margin is about 1.5 s; a flake there is timing, not a bug.

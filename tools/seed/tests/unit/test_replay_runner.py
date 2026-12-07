@@ -336,6 +336,7 @@ async def test_a_drawing_sends_a_cursor_before_each_shape_and_a_null_cursor_last
     events = writer.events
     for i, gap in enumerate(GAPS):
         waited = events.index(("sleep", gap))
+        assert waited < events.index(("cursor", at[i]))  # gap, then cursor, then the update
         assert waited < events.index(("shape", updates[i]))
         if i:
             assert waited > events.index(("shape", updates[i - 1]))

@@ -230,6 +230,19 @@ def test_unpostable_follows_messagings_visibility_rule() -> None:
     }
 
 
+# --- the issue's numbers, as production runs them ----------------------------------
+
+
+def test_default_timings_are_the_issues_numbers() -> None:
+    """Req 12 (retries 2, 4, 8 s) and Req 13 (a minute's pause) as the runner reads them."""
+    t = Timings()
+    assert t.reaction_delay == (5.0, 90.0)
+    assert t.shape_gap == (2.0, 3.0)
+    assert tuple(t.retry_delays) == (2.0, 4.0, 8.0)
+    assert t.end_pause == 60.0
+    assert t.reset_retry == 30.0
+
+
 # --- the whole plan --------------------------------------------------------------
 
 
