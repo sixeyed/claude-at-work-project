@@ -64,15 +64,18 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 | 24 | Building the image — **assumed** | `common.sh` gains `seed_package <version>` (seed.sh's download and checksum, moved); `build.sh demo` uses it and passes `--build-arg SEED_PACKAGE=build/seed/seed-v<N>.tar.gz`. A bare `build.sh` builds `demo` only when `DEMO_MODE` is on; `deploy.sh app` checks its image only then | An ordinary build needs no release download. `preview up` runs `build.sh --push` under its own `DEMO_MODE`, so a demo preview builds it |
 | 25 | The pace — **assumed** | The cycle starts when the reset returns. The first replayed message is at 0; gap *i* = min(seed gap, 2 h) × *k*, *k* = cycle ÷ Σ capped gaps; with 0 or 1 message, everything is at 0 | The issue's timeline starts posting right after the reset (t≈0:31). Cost: one offset |
 | 26 | Designs — **assumed** | Design *i* of *n* starts at (*i* + ½)/*n* × 0.2 × cycle (the timeline's 0.5/7). Per shape: wait its gap, cursor `{x, y}` = the shape's `x`, `y`, then the update. Updates come from `seed.designs.shape_updates`, built on one `Doc` with the same client id and shape ids as `design_state` | "At that shape's position" read as its top-left. Cost: one expression |
-| 27 | Reactions — **assumed** | Scheduled when the post succeeds, each 5–90 s (uniform) after; a skipped message gets none | Nothing to react to without a server id |
-| 28 | Retrying — **assumed** | Any failure is retried (connection, 4xx, 5xx); a 401 also drops that person's token first; four attempts in all; then WARNING `replay write skipped` with `seedId` | The issue says "a failed write". A 4xx retried three times costs 14 s once. Cost: one condition |
+| 27 | Reactions — **assumed** | One reaction per (person, emoji) pair in `reactions`: `{"thumbsup": [rui, petra], "heart": [rui]}` is three. Scheduled when the post succeeds, each 5–90 s (uniform) after; a skipped message gets none | Req 10's "each person … reacts once" read per emoji, since the loader writes one row per pair (`load.py:221-230`) and the opening shows them so. Alternative: one per person, first emoji only — drops reactions the seed has. Cost: one comprehension |
+| 28 | Retrying — **assumed** | A failure that proves nothing was written is retried: no connection made, or a 4xx (a 401 also drops that person's token first); four attempts in all; then WARNING `replay write skipped` with `seedId`. Idempotent writes (`act-as`, a reaction, the rename, `join_document`, an awareness or `sync_update`) retry on every failure | The issue says "a failed write". A 4xx retried three times costs 14 s once. Cost: one condition |
+| 37 | A create whose outcome is unknown — **assumed** | `POST …/messages` and `POST /documents` mint a new id per call. A read timeout, a dropped connection after sending, or a 5xx (`send_message` commits, then publishes and enqueues — `messages.py:378-395` — so a 5xx can follow a commit) is **not retried**: WARNING `replay write uncertain` with `seedId`, the event is left out of the map as a skip. httpx timeouts: connect 5 s, read/write/pool 30 s | A retry there can post a second copy, which visitors would see. Departs from Req 12's letter for that case only (correction 6). Alternative: after an unknown outcome, look for the row (`GET` the channel's latest page, match author and body) and map it — one read and one rule |
+| 38 | The text for a link not yet mapped — **assumed** | `#` + the **target's** channel `name` from the bible; a DM target (kind `dm`, no name a person sees) becomes the text `a direct message` | The link names where its target lives, as the mapped URL does (`/c/{target's channel}`). Cost: one literal |
+| 39 | A drawing write that fails — **assumed** | `create` skipped → the design is abandoned. `rename` skipped → drawn, untitled. `join` skipped → abandoned. A shape skipped → the rest of that design is abandoned, then a null cursor (one try) and leave | Every shape is one Yjs client (`designs.py:28`); a receiver holds an update whose clock follows a missing one as pending, so later shapes would never show. Alternative: fold a skipped shape into the next update (`get_update` from the last state sent) — one state vector kept |
 | 29 | The end of a cycle — **assumed** | After the last post (posted or skipped), wait 60 s, cancel reactions and drawings still pending, return; the loop then resets | A reaction due at 90 s would otherwise land in the next cycle's stores. Cost: drop the cancel |
 | 30 | A failed reset — **assumed** | Logged, retried every 30 s; no cycle runs until one succeeds; `/healthz` stays 200 | A held seed lock (gh-51's exit 3) or a store still starting clears by itself; a crash loop would only reset again |
 | 31 | Tokens — **assumed** | `TokenBook` keyed by (user, workspace); renewed once less than 60 s is left (`ServiceTokenSource`'s margin, `shared/service_tokens.py:38`); one `act-as` in flight per key; a failure is not cached. The service token is a `shared.ServiceTokenSource` | Petra is in both workspaces and a token holds one `wsp` (Conv §5.4) |
 | 32 | Status — **assumed** | `cycleId` from `LoadReport.cycle_id` (new; `reset` sets it from `write_cycle`); `cycleStartedAt` when the reset returned; `posted` counts successes; `total` the cycle's planned posts; `lastPostedAt` the last success; ISO-8601 UTC or null. `/healthz` 200 while the loop task is not done, else 503 | A second R1 read would duplicate what the reset already knows |
 | 33 | Configuration — **assumed** | `DEMO_CYCLE_HOURS` (positive number, default 6), `AUTH_INTERNAL_URL`, `MESSAGING_INTERNAL_URL`, `CANVAS_INTERNAL_URL`, `DEMO_SERVICE_CLIENT_ID` (`demo`), `DEMO_SERVICE_CLIENT_SECRET`, `DEMO_PORT` (8000), and the reset's own variables. A bad or missing one: exit 2, naming it | As `seed reset` refuses (`reset.py:124-130`). A fractional hour lets a person run short cycles |
 | 34 | One computation each | `seed.demo.cutoff(pkg, days)` is used by `opening` and `replayed`; `seed.load.loaded_members(bible, channel)` by `_load_messaging` and `unpostable` | The opening and the replay must split at one instant; who can post must match who was loaded |
-| 35 | Authors who can't post — **assumed** | Not filtered: `unpostable` is logged as a count at each cycle start, and such a message fails and is skipped (decision 28) | Checks the issue's assumption on the real package, which is not in this worktree |
+| 35 | Authors who can't post — **assumed** | Not filtered: `unpostable` — Messaging's own rule: the author is not in the channel's workspace, or the channel is not public and the author is not in `loaded_members` — is logged as a count at each cycle start; such a message is refused (404) and skipped (decision 28) | Checks the issue's assumption on the real package, which is not in this worktree. Posting needs visibility only (`messages.py:7-12`, `channels.py:344-367`) |
 | 36 | The record | **D60** 🟢 once built, beside D58, D59; ADR with `adr-writer`; D58 (27) and D59's `preview up` text change (decision 19) | — |
 
 Nothing here builds on a 🔴 entry. The nearest is **D29** (a reindex path): the replay posts through
@@ -89,14 +92,20 @@ session code changes. **D25** holds: the component is not the Worker.
 2. **The issue assumes the plan computes the pace from the package.** The package is a release
    asset, not in this worktree. The component logs it at each cycle start
    (`replaying N messages over H h: one every S s, gap scale K`); the acceptance pass records it.
-3. **Authors' membership, checked in the code:** the loader makes every bible member of a channel
-   a member, except `factory-bot` outside `#delivery` (`load.py:193-207`). Only such a message, or
-   one by someone not in the bible's list, can fail — decision 35 logs them.
+3. **Authors' membership, checked in the code:** posting needs only that the channel is visible —
+   any member of the workspace in a public channel, a channel member otherwise (`messages.py:7-12`,
+   `channels.py:344-367`). The loader gives every bible person their workspaces (`load.py:143-159`)
+   and every bible member of a channel its membership, but `factory-bot` only in `#delivery`
+   (`load.py:193-207`). So a public channel takes any author of its workspace (factory-bot in
+   `#general` posts); only an author outside the workspace, or outside a private channel or DM, is
+   refused — decision 35 logs them.
 4. **Checked, holding:** Canvas takes a `sync_update` from a connection that joined and never sent
    `sync_step1` (`canvas/realtime.py:108-121, 312-344`); engine.io accepts a client with no
    `Origin` header (`engineio/async_server.py:222-235`), and the python client sends none.
 5. **`tools/seed` says "Dev only — no image installs it"** (`pyproject.toml:4`); the demo image
    does now. Task 10 corrects the description and the ch10 design.
+6. **Req 12 retries "a failed write"**; a message or design create whose outcome is unknown is not
+   retried, because a retry can duplicate it (decision 37). Everything else is retried as Req 12 says.
 
 ## Test approach — recommendation to the test pair
 
@@ -114,7 +123,8 @@ scripts are render and bash tests; the preview is the acceptance pass.
 | Which messages, when, reactions, designs, `unpostable` | unit | `tools/seed/tests/unit/test_replay_plan.py` |
 | Bodies, links, roots, the map | unit | `test_replay_text.py` |
 | Token renewal | unit | `test_replay_tokens.py` |
-| Retries, order, lateness, the end, the loop | unit | `test_replay_runner.py` |
+| Retries, order, lateness, drawings, the end, the loop | unit | `test_replay_runner.py` |
+| Which failures can have written | unit | `test_replay_writer.py` |
 | `/status`, `/healthz` | unit | `test_replay_status.py` |
 | Shape updates | unit | `test_replay_designs.py` |
 | `seed replay` refusals; `stores_from_environ` | unit | `test_replay_command.py`, `test_reset_environ.py` |
@@ -125,8 +135,8 @@ scripts are render and bash tests; the preview is the acceptance pass.
 | The image resolves the workspace | unit | `testkit/tests/unit/test_dockerfiles.py` |
 | `act-as` is not routed on a deploy | smoke | `tests/smoke/test_platform.py` |
 
-**What no test covers:** a shape write's retry inside `draw` (it is `with_retries`, proven alone);
-a pod killed mid-cycle (Kubernetes restarts it; the start path is `run_forever`'s reset-first test);
+**What no test covers:** a real read timeout against a server (`as_write_failed` is proven on
+httpx's own exception types); a pod killed mid-cycle (Kubernetes restarts it; the start path is `run_forever`'s reset-first test);
 the real package's pace and membership (correction 2, decision 35 — the acceptance pass reads the
 log); `shared/health.py:94`'s own R1 client, which keeps redis-py's defaults (a probe, not a
 request); the NetworkPolicy's enforcement (render only; k3s enforces it on the preview).
@@ -157,7 +167,7 @@ Paths shortened from `src/services/`, `tools/seed/` and `src/services/testkit/` 
 | `testkit/testkit/silent.py` | create | `silent_redis()` helper | 2 |
 | `auth/tests/integration/test_r1_unreachable.py` | modify | Auth under a silent R1 | 2 |
 | `{messaging,canvas,asset}/tests/integration/test_r1_silent.py` | create | the other three | 2 |
-| `tests/unit/test_replay_{plan,text,tokens,runner,status,designs,command}.py` · `test_reset_environ.py` | create | the replay's rules | 3 |
+| `tests/unit/test_replay_{plan,text,tokens,runner,writer,status,designs,command}.py` · `test_reset_environ.py` | create | the replay's rules | 3 |
 | `tests/integration/test_replay.py` · `test_reset.py` | create · modify | a cycle end to end; `cycle_id` | 4 |
 | `testkit/tests/unit/test_demo_component_chart.py` · `test_build_script.py` | create | charts; build | 5 |
 | `testkit/tests/unit/test_demo_scripts.py` | modify | the preview no longer seeds — existing tests the change breaks | 5 |
@@ -209,14 +219,16 @@ name 'act_as_membership'`**, right for the file:
 | Test | Proves |
 |---|---|
 | `test_a_member_and_an_owner_pass_with_their_role` | `member` → same Membership; `owner` → same |
-| `test_the_viewer_is_refused_by_id_and_by_role` | viewer id with role `member` → None; another id with role `viewer` → None; the positive is the test above |
+| `test_the_viewer_is_refused_by_id_and_by_role` | viewer id with role `member` → None; another id with role `viewer` → None; that other id with role `member` → its Membership (the positive, in the test) |
 | `test_no_user_or_no_membership_is_refused` | each None alone, the other present |
 
 **Integration** `test_act_as.py`. Apps from `testkit.auth.build_settings` with
 `auth_service_clients` = `demo` (`["demo:act"]`) and `worker` (`["assets:write-variants"]`),
 `auth_signing_key=A_SIGNING_KEY`, demo on unless said. Rows: Petra (owner of W1), Rui (member of
 W1 only), W2 that Rui is not in, the viewer (member of W1 with role `viewer`), a soft-deleted
-member. A service token comes from the app's own `POST /api/v1/auth/service-token`. Before the
+member. A service token comes from the app's own `POST /api/v1/auth/service-token`. The scope is
+the literal `"demo:act"`, never an import from `auth.routers.internal` (that would fail the file's
+load and hide the per-test reds below). Before the
 route exists every request is 404 with Problem detail `Not Found`; each red below says how the test
 tells that apart.
 
@@ -292,7 +304,8 @@ def replayed(pkg, *, days) -> list[SeedMessage]        # created_at >= cutoff, n
 def post_times(messages, *, cycle: float) -> list[Post]  # sorted (created_at, id); decision 25
 def design_times(designs, *, cycle: float, rng, timings=Timings()) -> list[Drawing]
 def reactions_for(message, rng, timings=Timings()) -> list[Reaction]
-def unpostable(pkg, messages) -> list[SeedMessage]     # author not in loaded_members
+def unpostable(pkg, messages) -> list[SeedMessage]     # decision 35: outside the workspace, or a
+                                                       # non-public channel and not in loaded_members
 def plan_cycle(pkg, *, days, cycle: float, rng, timings=Timings()) -> CyclePlan
 
 # seed/replay/text.py
@@ -308,13 +321,28 @@ class TokenBook:
     def invalidate(self, user_id: UUID, workspace_id: UUID) -> None
 
 # seed/replay/runner.py
-class WriteFailed(Exception): status: int | None
-class Writer(Protocol):
+class WriteFailed(Exception):
+    status: int | None; outcome_unknown: bool = False   # True: the request may have been applied
+class Writer(Protocol):                                  # every method raises WriteFailed
     async def post(self, message: SeedMessage, body: str, thread_root: UUID | None) -> UUID
     async def react(self, message: SeedMessage, posted: UUID, person: str, emoji: str) -> None
-    async def draw(self, drawing: Drawing) -> None
-async def with_retries(write: Callable[[], Awaitable[T]], *, seed_id: str,
+    async def create_design(self, design: Design) -> UUID
+    async def name_design(self, design: Design, document: UUID) -> None
+    async def join(self, design: Design, document: UUID) -> None    # opens the owner's socket
+    async def cursor(self, document: UUID, at: tuple[float, float] | None) -> None
+    async def shape(self, document: UUID, update: bytes) -> None
+    async def leave(self, document: UUID) -> None
+async def with_retries(write: Callable[[], Awaitable[T]], *, seed_id: str, idempotent: bool,
                        delays=(2.0, 4.0, 8.0), sleep=asyncio.sleep, on_401=None) -> T | None
+    # not idempotent + outcome_unknown → no retry, WARNING `replay write uncertain` (decision 37)
+async def draw(drawing: Drawing, writer: Writer, *, sleep=asyncio.sleep, delays=(2.0, 4.0, 8.0)) -> None
+    # decision 39; waits drawing.gaps[i] before shape i; cursor (shape x, y) then shape; null cursor; leave
+
+# seed/replay/writer.py
+def as_write_failed(error: httpx.HTTPError | httpx.Response) -> WriteFailed
+    # ConnectError, ConnectTimeout, PoolTimeout, 4xx → outcome_unknown False; any other
+    # TransportError (ReadTimeout, ReadError, WriteError, RemoteProtocolError) or 5xx → True
+class ApiWriter: …Writer over httpx and socketio; Task 8
 async def run_cycle(pkg, plan, writer, status, *, origin, rng, timings=Timings(),
                     clock=time.monotonic, sleep=asyncio.sleep) -> None
 async def run_forever(*, reset: Callable[[], Awaitable[str]], cycle: Callable[[str], Awaitable[None]],
@@ -343,7 +371,7 @@ def replay_settings(environ) -> ReplaySettings          # ValueError naming the 
 | `test_designs_start_evenly_across_the_first_fifth_in_file_order` | 7 designs, 6 h: `at` = (i+½)/7 × 4320 (first ≈ 308.57, last ≈ 4011.43), in list order |
 | `test_shape_gaps_are_between_2_and_3_seconds` | an rng whose `uniform` returns its bounds gives 2.0 and 3.0; a seeded rng stays in [2, 3]; one gap per shape |
 | `test_one_reaction_per_person_and_emoji_5_to_90_seconds_after` | `{"thumbsup": ["rui","petra"], "heart": ["rui"]}` → three; bounds 5.0 and 90.0 reachable as above |
-| `test_unpostable_names_an_author_not_loaded_into_the_channel` | factory-bot in `general` → named; in `delivery` → not; Ada in `leads` (private, not a member) → named; Petra in `leads` → not |
+| `test_unpostable_follows_messagings_visibility_rule` | each input alone: Mira (northwind only) in `general` → named; factory-bot in `general` (public, not loaded as a member) → **not** named; Ada in `leads` (private, not a member) → named; Petra in `leads` → not; Ada in `dm-petra-rui` → named; Ada in `dm-ada-tess` → not |
 
 `test_replay_text.py`:
 
@@ -351,7 +379,7 @@ def replay_settings(environ) -> ReplaySettings          # ValueError naming the 
 |---|---|
 | `test_origin_is_this_deploys` | `{{origin}}/d/x` → `https://demo.example/d/x` |
 | `test_a_link_to_a_mapped_message_is_its_url_with_the_mapped_id` | target in the opening → `…/c/<general's _ids id>?message=<same id>`; target replayed and mapped to N → `?message=N` (not the seed id) |
-| `test_a_link_to_an_unmapped_message_is_its_channels_name` | → `#architecture` |
+| `test_a_link_to_an_unmapped_message_names_the_targets_channel` | a message in `general` linking to an unmapped target in `architecture` → `#architecture` (not `#general`); a target in `dm-petra-rui` → `a direct message` (decision 38) |
 | `test_mentions_are_tokenised_as_the_loader_does` | equals `tokenise(body, _ids(bible).users)`: `@ada` → `<@…>`; `` `@ada` `` in code stays |
 | `test_a_reply_goes_under_its_mapped_root_or_top_level` | root in opening → its own id; replayed root mapped to N → N; root unmapped (skipped) → None |
 | `test_the_map_starts_with_the_opening_mapped_to_itself` | `initial_map` keys = opening ids, each value = key; no replayed id |
@@ -372,18 +400,33 @@ def replay_settings(environ) -> ReplaySettings          # ValueError naming the 
 | `test_a_failed_write_is_retried_after_2_4_and_8_seconds` | fails 3×, then succeeds → sleeps `[2.0, 4.0, 8.0]`, result returned, no WARNING |
 | `test_a_write_failing_four_times_is_logged_with_its_seed_id_and_skipped` | → None; one WARNING `replay write skipped` carrying `seedId`; sleeps `[2, 4, 8]` |
 | `test_a_401_drops_the_token_before_the_retry` | `WriteFailed(status=401)` calls `on_401` once, then the retry |
+| `test_an_unknown_outcome_is_not_retried_for_a_create_and_is_for_an_idempotent_write` | `WriteFailed(outcome_unknown=True)` once then success: `idempotent=False` → one call, no sleep, None, one WARNING `replay write uncertain` with `seedId`; `idempotent=True` → two calls, sleeps `[2.0]`, the result |
+| `test_a_4xx_is_retried_even_for_a_create` | `WriteFailed(status=404)` 3× then success, `idempotent=False` → four calls, the result |
+| `test_a_drawing_sends_a_cursor_before_each_shape_and_a_null_cursor_last` | a 3-shape drawing: calls `create, name, join, cursor(s1), shape, cursor(s2), shape, cursor(s3), shape, cursor(None), leave`; each cursor the shape's `(x, y)`; sleeps include each gap |
+| `test_a_drawing_whose_create_is_skipped_is_abandoned` | create fails 4× → no `name`/`join`/`shape`; a WARNING with the design's seed id; a second drawing in the same test is drawn whole (the positive) |
+| `test_a_drawing_whose_name_is_skipped_is_still_drawn` | name fails 4× → all three shapes sent |
+| `test_a_shape_skipped_ends_the_drawing_with_a_null_cursor` | shape 2 fails 4× → shape 1 sent, shape 3 never; then `cursor(None)` and `leave` |
 | `test_posts_go_out_in_order_and_none_before_its_time` | each recorded post at or after its `at`, in plan order, each `thread_root` from the map at its time |
-| `test_a_late_message_is_posted_at_once_and_none_is_skipped` | the writer takes longer than the gaps: every message posted, in order, no gap waited after it was late |
+| `test_a_late_message_is_posted_at_once_and_none_is_skipped` | the writer takes longer than the gaps: every message posted, in order; a recording `sleep` shows no positive wait before a post whose `at` had passed |
 | `test_a_skipped_messages_reply_goes_top_level_and_it_gets_no_reactions` | root fails 4× → its reply's `thread_root` None; no `react` for the root; the reply's reactions happen |
 | `test_reactions_follow_their_post_by_their_delay_whatever_the_pace` | a reaction with delay d after a post at p lands at ≥ p + d, after later posts have gone |
-| `test_a_drawing_never_holds_up_the_posts` | `draw` blocks on an unset event: every post is made; then the event is set and the draw finishes |
+| `test_a_drawing_never_holds_up_the_posts` | the fake's `create_design` blocks on an unset event: every post is made; then the event is set and the drawing finishes |
 | `test_status_counts_successes_and_the_last_time` | 3 posted, 1 skipped → `posted 3`, `total 4`, `lastPostedAt` the third's |
 | `test_a_cycle_ends_end_pause_after_the_last_post_with_pending_work_cancelled` | a reaction due after the pause and a blocked drawing are cancelled when `run_cycle` returns; it returns no sooner than the pause |
 | `test_it_starts_with_a_reset_and_resets_after_each_cycle` | `run_forever(cycles=2)` → `reset, cycle(c1), reset, cycle(c2)`; the cycle gets the reset's id |
 | `test_a_failed_reset_is_retried_every_30_seconds_and_no_cycle_runs_until_one_succeeds` | reset raises twice → sleeps `[30, 30]`, then `cycle` once |
 
+`test_replay_writer.py` — imports `seed.replay.writer`, red **`ModuleNotFoundError`**; built on
+httpx's own types, no I/O (`httpx.ReadTimeout("x")`, `httpx.Response(503)`):
+`test_a_failure_before_anything_was_sent_is_known_not_applied` (`ConnectError`, `ConnectTimeout`,
+`PoolTimeout`, `Response(404)`, `Response(401)` → `outcome_unknown` False, the status kept) and
+`test_a_failure_after_the_request_was_sent_is_unknown` (`ReadTimeout`, `ReadError`,
+`RemoteProtocolError`, `WriteError`, `Response(500)`, `Response(503)` → True) — the two halves
+each other's positive.
+
 `test_replay_status.py` (httpx `ASGITransport`, no socket): `test_status_reports_the_cycle` (camelCase
-keys, ISO UTC, nulls before the first post); `test_healthz_is_200_while_the_loop_lives_and_503_after`.
+keys, ISO UTC, nulls before the first post; a new cycle sets `posted` 0, `total` and
+`lastPostedAt` afresh); `test_healthz_is_200_while_the_loop_lives_and_503_after`.
 
 `test_replay_designs.py` — red `ImportError: cannot import name 'shape_updates'`:
 `test_applying_every_shape_update_gives_the_designs_state` (fresh `Doc` ← all updates, in order,
@@ -412,13 +455,15 @@ key_source=StaticKeySource(<Auth app>.state.signing_keys.public_keys()))`, issue
 where a viewer must join), retries 0.01 s, end pause 0.2 s, cycle 3 s. Package: opening (F, F+1 d:
 `architecture` root R0, `general` "hi"), then from F+15 d: root R1 in `architecture`, a reply to R0,
 a reply to R1, `@ada can you look?` in `general` with `thumbsup: [rui]`, `see {{message:R1}}` and
-`see {{message:LATER}}` (LATER posted after it), a message by `factory-bot` in `general`
-(unpostable) with a reply, a `design-share:d1` root and reply, and one design of three shapes.
+`see {{message:LATER}}` (LATER, in `architecture`, posted after it), a message by `factory-bot`
+in `general` (public: posts), a message by **Ada in `leads`** (private, she is not a member:
+Messaging answers 404 every time) with a reply by Petra, a `design-share:d1` root and reply, and
+one design of three shapes.
 
 | Test | Proves |
 |---|---|
-| `test_a_cycle_replays_the_package_through_the_apis` | `messages` = opening ids + one row per replayed postable message, no share; each `author_id` its person; the reply to R0 has `thread_root_id` R0; the reply to R1 has R1's **new** id; the `@ada` body holds `<@ada's id>` and a mention row exists; the link to R1 is `…/c/<architecture id>?message=<R1's new id>`; the link to LATER is `#…`; Rui's `thumbsup` on the `@ada` message's new id; the design named, owned by its owner, its log/state holding three shapes; `Status.posted == total − 1` |
-| `test_a_skipped_message_is_logged_and_its_reply_goes_top_level` | factory-bot's message absent; WARNING with its seed id; its reply posted with `thread_root_id` null |
+| `test_a_cycle_replays_the_package_through_the_apis` | `messages` = opening ids + one row per replayed postable message, no share; each `author_id` its person, factory-bot's `general` message among them; the reply to R0 has `thread_root_id` R0; the reply to R1 has R1's **new** id; the `@ada` body holds `<@ada's id>` and a mention row exists; the link to R1 is `…/c/<architecture id>?message=<R1's new id>`; the link to LATER is `#architecture`; Rui's `thumbsup` on the `@ada` message's new id; the design named, owned by its owner, its log/state holding three shapes; `Status.posted == total − 1` |
+| `test_a_skipped_message_is_logged_and_its_reply_goes_top_level` | Ada's `leads` message absent; one WARNING `replay write skipped` with its seed id; Petra's reply posted in `leads` with `thread_root_id` null |
 | `test_a_viewer_watching_sees_messages_and_shapes_arrive_live` | a viewer token (`POST /auth/viewer`) on Messaging's socket gets `message_received` for a replayed message; a viewer on `/canvas` polls `GET /documents` until the design exists, joins, and receives `update` events and an `awareness_update` whose `userId` is the owner's and `cursor` a shape's `{x, y}`, then one with `cursor: null` |
 | `test_the_cycle_ends_with_a_reset_and_a_new_cycle_starts` | `run_forever(cycles=2)`: `demo:cycle` differs between the two; after the second reset the replayed rows of the first are gone; the second cycle posts again |
 | `test_no_token_reaches_the_log_or_the_status` | no `eyJ[\w-]+\.[\w-]+\.[\w-]+` in `caplog.text` or the status JSON, after a cycle that renewed at least one token (the positive: `act-as` was called) |
@@ -449,22 +494,25 @@ http://collabhub-messaging:8000`, `CANVAS_INTERNAL_URL http://collabhub-canvas:8
 | Test | Proves |
 |---|---|
 | `test_no_demo_component_without_demo_enabled` | off → no document with component `demo`; on → three (the positive) |
-| `test_components_demo_disabled_renders_nothing_even_in_demo_mode` | `demo.enabled=true, components.demo.enabled=false` → none |
+| `test_components_demo_disabled_renders_nothing_even_in_demo_mode` | `demo.enabled=true, components.demo.enabled=false` → none; the same render with `components.demo.enabled=true` → three (the positive; red there) |
 | `test_one_replica_recreated_never_rolled` | `replicas: 1`, `strategy.type: Recreate`, image `collabhub/demo:t`, liveness `/healthz`, envFrom the ConfigMap and `collabhub-demo` |
 | `test_the_configmap_names_in_cluster_addresses_and_the_origin` | the env above; `DEMO_MODE "true"`; `APP_ORIGIN http://a.localhost`; no URL is the origin's host |
 | `test_the_policy_allows_exactly_what_the_replay_and_reset_reach` | ingress `[]`; egress = DNS, postgres, redisCache, redisStreams, elasticsearch, objectStore peers and auth, messaging, canvas pods — nothing else (no otelCollector, asset, worker, frontend) |
 | `test_auth_messaging_and_canvas_accept_it_only_in_demo_mode` | their ingress `from` includes component `demo` when on, not when off; Asset's never |
 | `test_act_as_is_not_routed` | with demo on, every Ingress path that is a prefix of `/api/v1/internal/demo/act-as` is `/` to the frontend — **passes at red, pins**; fails a build that routes `/api/v1/internal` |
-| `test_the_demo_client_and_secret_exist_only_in_demo_mode` | deps off → clients `worker`, `messaging`; no `collabhub-demo`; on → `demo` with exactly `["demo:act"]`, Secret keys above |
-| `test_no_other_client_holds_demo_act` | on → `worker`'s and `messaging`'s scopes lack it |
+| `test_the_demo_client_and_secret_exist_only_in_demo_mode` | deps off → clients `worker`, `messaging`; no `collabhub-demo`; on → `demo` with exactly `["demo:act"]`, Secret keys above; and `demo` is the **only** client whose scopes hold `demo:act` (merged with the old `no_other_client` test, so its positive is the `demo` client in the same render) |
 | `test_demo_mode_needs_a_client_secret_and_ordinary_mode_does_not` | on with `demoClientSecret=` → render fails naming `demoClientSecret`; off with it empty → renders |
 
 `test_build_script.py` (runs `scripts/build.sh` under bash with a fake `docker` recorder and a fake
 `gh` that writes `seed-v999.tar.gz` and a matching `.sha256` into its `--dir`; `SEED_VERSION=999`;
-the test removes `build/seed/seed-v999.*` after):
+`shasum` faked with `test_seed_script.py`'s `FAKE_SHASUM` where the runner has none; the test
+removes `build/seed/seed-v999.*` after):
 `test_build_demo_fetches_the_package_and_passes_it_to_the_image` (`--file …/docker/demo/Dockerfile`,
 `--build-arg SEED_PACKAGE=build/seed/seed-v999.tar.gz`, tag `collabhub/demo:t`) — red: exit ≠ 0,
-`unknown component 'demo'`; `test_a_package_with_a_bad_checksum_is_refused_before_docker_runs`;
+`unknown component 'demo'`; `test_a_package_with_a_bad_checksum_is_refused_before_docker_runs` (a
+`gh` writing a wrong `.sha256` → exit ≠ 0, stderr `checksum mismatch` (seed.sh's own words,
+`seed.sh:79`), no `docker` call; then, in the same test, the matching one → one `collabhub/demo`
+build — red on both halves: the stderr says `unknown component`);
 `test_a_bare_build_adds_demo_only_in_demo_mode` (unset → six builds, no `gh`; `DEMO_MODE=1` → seven).
 
 `test_demo_scripts.py` — **existing tests the change breaks**: `test_preview_up_seeds_with_demo_after
@@ -505,12 +553,15 @@ called; no demo flag on infra; no demo inspect.
 - [ ] `seed/demo.cutoff` (and `opening` through it), `load.loaded_members` (and `_load_messaging`
   through it), `LoadReport.cycle_id`, `designs.shape_updates`, `reset.stores_from_environ`, `reset`
   setting `report.cycle_id` from `write_cycle`.
-- [ ] `seed/replay/{plan,text,tokens,runner,status}.py` to Task 3. `writer.py`: `ApiWriter`
-  (httpx to the three internal URLs; `act_as` through a `ServiceTokenSource` on
-  `{AUTH_INTERNAL_URL}/api/v1/auth/service-token`; `draw`: create, rename, `socketio.AsyncClient`
-  to `{CANVAS_INTERNAL_URL}` at `canvas/socket.io`, namespace `/canvas`, `join_document`, per shape
-  `awareness_update(id, {"cursor": {x, y}, "selection": []})` then `call("sync_update", (id,
-  update))`, final null cursor, disconnect — each write through `with_retries`).
+- [ ] `seed/replay/{plan,text,tokens,runner,status}.py` to Task 3. `writer.py`: `as_write_failed`;
+  `ApiWriter` (httpx to the three internal URLs, `httpx.Timeout(30.0, connect=5.0)`, every error
+  through `as_write_failed`; `act_as` through a `ServiceTokenSource` on
+  `{AUTH_INTERNAL_URL}/api/v1/auth/service-token`; `join` opens a `socketio.AsyncClient` to
+  `{CANVAS_INTERNAL_URL}` at `canvas/socket.io`, namespace `/canvas`, with the owner's token, and
+  emits `join_document`; `cursor` emits `awareness_update(id, {"cursor": {x, y} | None,
+  "selection": []})`; `shape` is `call("sync_update", (id, update), timeout=30)`; `leave`
+  disconnects). `runner.draw` drives it, each write through `with_retries` with
+  `idempotent=False` only for `post` and `create_design`.
 - [ ] `command.py`: `seed replay <package>` — `replay_settings`, then `uvicorn.Server` on
   `0.0.0.0:DEMO_PORT` (S104 waived: a pod's own port) beside `run_forever`, whose `reset` is
   `seed.reset.reset(…, demo_mode=True, origin=APP_ORIGIN, days=…)` returning `report.cycle_id`, and
@@ -542,7 +593,10 @@ called; no demo flag on infra; no demo inspect.
 - [ ] Conventions §5.5: `act-as` as a recorded exception beside internal endpoints; §5.2: R1
   clients time out after 1 s. Doc 01: the route in §3's table, the `demo` client in §3.1/§6.
 - [ ] `docs/plans/ch10/01-seed-data-design.md`: *Replaying a demo*, and *Where it lives* no longer
-  "dev-only". `README.md`: what a demo deploy does, the 6-hour cycle, `/status` by port-forward.
+  "dev-only". `README.md`: what a demo deploy does, the 6-hour cycle, `/status` by port-forward,
+  and that a person's `seed.sh --reset` while it runs wipes the cycle under it (replies to wiped
+  roots are skipped until the next cycle). `values.yaml`'s comment on `components.demo.enabled`:
+  off in demo mode leaves nothing seeded (decision 19).
 - [ ] ADR with `adr-writer`: a replay through the APIs with an internal `act-as`, over writing rows.
 - [ ] Sweep: `grep -rn "preview_seed_demo\|no image installs\|dev-only\|stalls" docs scripts
   tools/seed README.md charts` for text that predates this.
@@ -581,11 +635,12 @@ found, each with the test that now pins it down. Empty until then.*
 
 ## Self-review
 
-- **Requirements:** 1 → Tasks 1, 7; 2 → 5 (`…client_and_secret…`, `no_other_client…`), 9; 3 → 3
+- **Requirements:** 1 → Tasks 1, 7; 2 → 5 (`…client_and_secret…`), 9; 3 → 3
   (`tokens`), 4 (`no_token…`), 5 (configmap URLs), 8; 4 → 5, 9; 5 → 3 (`starts_with_a_reset…`), 9
   (Recreate); 6 → 3 (`replayed…`, `shares…`), 4; 7 → 3 (`gap…capped`, `first…last`, `late…`); 8 → 3
   (`text`), 4; 9 → 3 (`mentions…`), 4; 10 → 3 (`reactions…`), 4; 11 → 3 (`designs…`, `shape_gaps`),
-  3 (`shape_updates`), 4 (viewer); 12 → 3 (retries, skipped), 4; 13 → 3 (`ends_end_pause…`,
+  3 (`shape_updates`), 4 (viewer); 12 → 3 (retries, `unknown_outcome…`, `4xx…`, the three
+  drawing-skip tests, `test_replay_writer.py`), 4 (Ada's `leads` message); 13 → 3 (`ends_end_pause…`,
   `run_forever`), 4; 14 → 3 (`status`), 5 (no Service, ingress unchanged); 15 → 2, 6.
 - **Where the rules meet:** viewer and replay → 4 (viewer socket); designs with channels → 3
   (`drawing_never_holds_up…`); reset mid-drawing → 3 (`…pending_work_cancelled`); links and order →
@@ -593,8 +648,32 @@ found, each with the test that now pins it down. Empty until then.*
 - **Paths:** first deploy and restart → `run_forever` starts with a reset; Auth down → retries and
   `a_failure_is_not_kept`; channel open → viewer socket test; design open → viewer canvas test;
   `DEMO_MODE` off → chart tests and `outside_demo_mode…`; act-as from the origin → chart and smoke.
-- **Names:** `act-as`, `demo:act`, `act_as_membership`, `cache_client`, `silent_redis`,
-  `seed replay`, `TokenBook`, `with_retries`, `run_cycle`, `run_forever`, `status_app`,
-  `shape_updates`, `cutoff`, `loaded_members`, `stores_from_environ`, `LoadReport.cycle_id`.
 - **Known ripple:** `test_demo_scripts.py`'s preview tests and `test_dockerfiles.py` change in RED
   (Task 5); no GREEN task writes a test.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** Correction 3 restated from Messaging's rule (visibility, `messages.py:7-12`,
+   `channels.py:344-367`); `unpostable` and decision 35 follow it; its unit test flips each input
+   (factory-bot in `#general` is now *not* named). Task 4's refused message is Ada's in private
+   `leads` (404 on every try), with Petra's reply going top-level; factory-bot's `#general`
+   message is now asserted *posted*.
+2. **Fixed.** Decision 37 (and correction 6): `post` and `create_design` are not retried when the
+   outcome is unknown — a read-side transport error or a 5xx, since `send_message` can 5xx after
+   its commit — and are logged `replay write uncertain`; connection failures and 4xx are retried.
+   Decision 28 names the idempotent writes, which retry on everything. httpx timeouts set (Task 8).
+   Proven by `as_write_failed`'s two tests (`test_replay_writer.py`) and two `with_retries` tests.
+3. **Fixed.** The checksum test asserts `checksum mismatch` and builds with the matching package
+   in the same test; the `components.demo.enabled=false` test renders the positive beside it;
+   `no_other_client_holds_demo_act` is merged into the client test. The viewer unit test carries
+   its own positive.
+4. **Fixed.** Decision 27 (one reaction per person and emoji), decision 38 (the target's channel;
+   a DM is `a direct message`, with a test), decision 39 (what a skipped drawing write abandons,
+   with three runner tests; `draw` moved into the runner so it is unit-tested).
+
+From *Left for later stages*, taken now: the `act-as` integration test uses the literal scope;
+`FAKE_SHASUM` in the build test; `Status` resets per cycle (status test); the README and
+`values.yaml` notes (Task 10); the late-message test pinned to a recorded `sleep`. The plan is
+about 670 lines — over 600 by the three decisions and ten tests this review asked for.
