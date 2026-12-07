@@ -243,6 +243,20 @@ def viewer_membership(found: list[Membership]) -> Membership | None:
     return min(found, key=lambda m: (m.workspace.created_at, m.workspace.id), default=None)
 
 
+def act_as_membership(user: User | None, found: Membership | None) -> Membership | None:
+    """Whether the demo replay may act as this person: `found`, or None for a refusal.
+
+    Refused: no such user, no membership in the workspace, the demo viewer (by id, and
+    by role, so a viewer made another way is refused too). Pure over the loaded rows so
+    the route's one 404 answer can be proven without a database.
+    """
+    if user is None or found is None:
+        return None
+    if user.id == VIEWER_USER_ID or found.role == VIEWER:
+        return None
+    return found
+
+
 async def memberships(session: AsyncSession, user_id: uuid.UUID) -> list[Membership]:
     """Every workspace the user belongs to, oldest first."""
     result = await session.execute(

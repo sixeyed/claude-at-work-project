@@ -529,11 +529,19 @@ tar -xzf seed-v1-story.tar.gz -C tools/seed/story
 
 `DEMO_MODE=1 scripts/deploy.sh up` (also `app` and `preview up`) makes a deploy the public read-only
 demo: no sign-in, everyone is one shared `viewer` who sees both workspaces' public channels and
-designs and can change nothing (register D58). It needs that viewer in the database, so then run
-`DEMO_MODE=1 scripts/seed.sh --target k3d --reset`, which also starts a running demo over: it empties
-every store, loads the team and the first two weeks of the corpus moved to now, and a visitor's browser
-returns to `#general` with a notice within a minute (register D59; `DEMO_OPENING_DAYS` sets the two
-weeks). `preview up` runs it itself. Unset, or `0`, is an ordinary deploy.
+designs and can change nothing (register D58). The deploy also runs the **`demo` component** (image
+`collabhub/demo`, built by `DEMO_MODE=1 scripts/build.sh`, which downloads the seed package; `deploy.sh
+infra` needs the same `DEMO_MODE`). When its pod starts it resets the demo — it empties every store, loads
+the team and the first two weeks of the corpus moved to now (register D59; `DEMO_OPENING_DAYS` sets the two
+weeks) — and then **replays the rest of the corpus through the services' own APIs as the people who wrote
+it** (register D60): messages, replies, reactions and mentions, with designs drawn shape by shape, so a
+visitor sees a team at work. A cycle is 6 hours (`DEMO_CYCLE_HOURS`); a minute after the last message
+the demo is reset and the next cycle begins, and a visitor's browser returns to `#general` with a notice
+within a minute. `kubectl -n <namespace> port-forward deploy/collabhub-demo 8000` then `GET /status` shows
+the cycle and how many messages are posted. Nothing seeds from the host: `preview up` leaves it to the
+component. `DEMO_MODE=1 scripts/seed.sh --target k3d --reset` still resets by hand, but it wipes the cycle
+under a running component (replies to wiped roots are skipped until the next cycle). Unset, or `0`, is an
+ordinary deploy: no component, no `act-as` route, no `demo` client.
 
 ## Working in this repo
 

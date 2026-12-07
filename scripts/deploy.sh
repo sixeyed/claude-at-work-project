@@ -38,9 +38,12 @@
 #
 #   DEMO_MODE=1 scripts/deploy.sh app|up|preview up
 #                              the public read-only demo (register D58): no sign-in,
-#                              one shared viewer. `preview up` also starts it over
-#                              (seed.sh --target k3d --reset); `app` and `up`
-#                              leave seeding to scripts/seed.sh --demo or --reset.
+#                              one shared viewer, and the `demo` component, which resets
+#                              the demo when it starts and replays the team's messages
+#                              and designs through the APIs (register D59, D60). It
+#                              needs the `collabhub/demo` image (scripts/build.sh demo)
+#                              and `infra` run with the same DEMO_MODE. Nothing here
+#                              seeds from the host; scripts/seed.sh --reset still can.
 #
 # One instance per NAMESPACE, reached on APP_ORIGIN; DEPLOY_ENV picks the values
 # files. Two instances on one k3d cluster:
@@ -122,6 +125,13 @@ cmd_infra() {
     require_matching_context
     require_cmd helm
 
+    # DEMO_MODE, as `app` reads it: the `demo` client and its Secret live in this chart.
+    local demo_text demo_args=() line
+    demo_text="$(demo_helm_args)"
+    while IFS= read -r line; do
+        [ -z "$line" ] || demo_args+=("$line")
+    done <<<"$demo_text"
+
     # A cluster add-on rather than part of either chart: charts/collabhub refuses
     # to render without the keda.sh/v1alpha1 API its Worker pools scale with.
     log "installing KEDA $KEDA_VERSION"
@@ -137,6 +147,7 @@ cmd_infra() {
         "${DEPS_CHART_FILES[@]}" \
         --set-string "origin=$APP_ORIGIN" \
         --set-string "objectStoreOrigin=$OBJECT_STORE_ORIGIN" \
+        ${demo_args[@]+"${demo_args[@]}"} \
         ${helm_args[@]+"${helm_args[@]}"} \
         --wait --timeout 10m
 }
@@ -171,8 +182,12 @@ cmd_app() {
     # --insecure for the k3d registry's plain HTTP and answers "no such manifest"
     # without it. imagetools treats localhost as HTTP itself and uses the same
     # `docker login` credentials for a real registry, so CI needs no special case.
-    local component ref missing=()
-    for component in "${COMPONENTS[@]}"; do
+    local component ref missing=() images=("${COMPONENTS[@]}")
+    # The demo component's image, only in demo mode (`demo_args` is empty otherwise).
+    if [ ${#demo_args[@]} -gt 0 ]; then
+        images+=(demo)
+    fi
+    for component in "${images[@]}"; do
         ref="$(image_ref "$component")"
         docker buildx imagetools inspect "$ref" >/dev/null 2>&1 || missing+=("$ref")
     done
@@ -331,9 +346,8 @@ cmd_preview_up() {
     cmd_infra
     helm_args=()
     cmd_app
-    # A demo preview is a deploy nobody wrote anything into, so it is reseeded every time,
-    # viewer included (a no-op without DEMO_MODE).
-    preview_seed_demo
+    # A demo preview is not seeded from here: the `demo` component resets the demo when its
+    # pod starts (register D59, D60), and a reset from the host would race it for the seed lock.
 
     log "preview $NAMESPACE is up"
     printf 'APP_ORIGIN=%s\nOBJECT_STORE_ORIGIN=%s\n' "$APP_ORIGIN" "$OBJECT_STORE_ORIGIN"

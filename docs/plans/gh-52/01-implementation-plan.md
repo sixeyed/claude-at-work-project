@@ -623,8 +623,25 @@ with its owner's cursor; `GET /api/v1/internal/demo/act-as` on the origin is the
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+Round 1 of the code-writer:
+
+1. **Two tests no correct build passes — sent back** (`reviews/code-writer-sendback-3.md`):
+   `test_replay_text.py::test_a_link_to_a_mapped_message_is_its_url_with_the_mapped_id` expects
+   the body without the word "and" that its input holds; `test_demo_scripts.py::test_a_demo_preview_…_seeds_nothing`
+   counts `docker buildx imagetools inspect …/demo` as a build, so the plan's own `deploy.sh app`
+   check makes it 2, not 1. Both tests are the only unit failures.
+2. **A 401 is handled inside `ApiWriter`** (it drops that person's token and raises `WriteFailed(401)`),
+   not through `with_retries`' `on_401`, which stays available and unused. Same behaviour; the runner needs no
+   token knowledge. Pinned by no test (the runner's `on_401` test proves the hook).
+3. **`APP_ORIGIN` is a required setting** of `replay_settings` (links are built from it); the plan's list
+   omitted it. Pinned by `test_replay_command.py` (GOOD has it).
+4. **`seed_package` / `verify_seed_package` in `common.sh`**; `seed.sh --package` only verifies. The
+   package path is built relative to the repo root, so `build.sh` works from any directory.
+5. **Socket.IO's own loggers are replaced** by a quiet one in `ApiWriter`: engineio logs each packet at INFO and
+   the handshake packet carries a token. Pinned by `test_no_token_reaches_the_log_or_the_status` only for the
+   default levels.
+6. **`join` closes any earlier client for the design before reconnecting** (plan-reviewer-2's note).
+7. **`demo` Deployment has a liveness probe only**; it has no Service and nothing waits on readiness.
 
 ## Not in this plan
 

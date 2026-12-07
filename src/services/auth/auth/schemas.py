@@ -86,6 +86,14 @@ class ViewerTokenRequest(CamelRequest):
     workspace_id: uuid.UUID | None = None
 
 
+class ActAsRequest(CamelRequest):
+    """The demo replay's token request. The workspace is a *target*, trusted only after
+    the person's membership in it is found — the caller is a service, which holds no `wsp`."""
+
+    user_id: uuid.UUID
+    workspace_id: uuid.UUID
+
+
 class AuthConfigResponse(CamelModel):
     """What the SPA asks before it does anything else: is this a demo deploy?
 

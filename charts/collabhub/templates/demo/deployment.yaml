@@ -1,0 +1,56 @@
+{{- $component := .Values.components.demo }}
+{{- if and .Values.demo.enabled $component.enabled }}
+{{- $ctx := dict "root" $ "name" "demo" }}
+# Demo — exactly one replica, replaced rather than rolled. A rolling update would run the
+# old pod and the new one together: two resets and two replays into the same stores.
+# No Service: nothing calls it. Its port answers the kubelet's probes and `/status`, which a
+# person reads with `kubectl port-forward deploy/collabhub-demo 8000`.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "collabhub.componentFullname" $ctx }}
+  labels:
+    {{- include "collabhub.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "collabhub.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # Roll this component's pod when its own config changes.
+        checksum/config: {{ list $component.env $.Values.origin | toJson | sha256sum }}
+      labels:
+        {{- include "collabhub.selectorLabels" $ctx | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: {{ $.Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml ($component.podSecurityContext | default $.Values.defaults.podSecurityContext) | nindent 8 }}
+      containers:
+        - name: demo
+          image: {{ include "collabhub.image" (dict "root" $ "component" $component) | quote }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          securityContext:
+            {{- toYaml ($component.containerSecurityContext | default $.Values.defaults.containerSecurityContext) | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ $component.port }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "collabhub.componentFullname" $ctx }}
+            {{- range $component.envFromSecrets }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: {{ $component.probes.live }}
+              port: http
+            periodSeconds: 10
+          resources:
+            {{- toYaml ($component.resources | default $.Values.defaults.resources) | nindent 12 }}
+{{- end }}

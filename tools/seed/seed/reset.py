@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -105,11 +106,42 @@ async def reset(
             await _load_messaging(messaging, pkg, ids, report)
             await _load_demo_viewer(auth, messaging, pkg, ids)
             await _index(pkg, ids, stores.streams_url)
-            await write_cycle(stores.cache_url)
+            report.cycle_id = await write_cycle(stores.cache_url)
         return report
     finally:
         await auth.dispose()
         await messaging.dispose()
+
+
+def stores_from_environ(environ: Mapping[str, str]) -> Stores:
+    """The stores a reset empties, read from the environment — by `seed reset` and by the
+    replay, which resets at the start of every cycle.
+
+    A missing variable is a `ValueError` naming it, so each caller refuses with the name rather
+    than a bare `KeyError`. An unset or empty `OBJECT_STORE_BUCKET` is `collabhub-assets`.
+    """
+
+    def need(name: str) -> str:
+        try:
+            return environ[name]
+        except KeyError:
+            raise ValueError(f"{name} is not set") from None
+
+    return Stores(
+        auth=need("AUTH_POSTGRES_DSN"),
+        messaging=need("MESSAGING_POSTGRES_DSN"),
+        canvas=need("CANVAS_POSTGRES_DSN"),
+        asset=need("ASSET_POSTGRES_DSN"),
+        cache_url=need("REDIS_CACHE_URL"),
+        streams_url=need("REDIS_STREAMS_URL"),
+        elasticsearch_url=need("ELASTICSEARCH_URL"),
+        bucket=Bucket(
+            endpoint=need("OBJECT_STORE_ENDPOINT"),
+            access_key=need("OBJECT_STORE_ACCESS_KEY"),
+            secret_key=need("OBJECT_STORE_SECRET_KEY"),
+            name=environ.get("OBJECT_STORE_BUCKET") or "collabhub-assets",
+        ),
+    )
 
 
 def _configure(parser) -> None:
@@ -125,24 +157,10 @@ def run(args) -> int:
     try:
         demo = demo_mode_on(environ)
         days = opening_days(environ)
+        stores = stores_from_environ(environ)
     except ValueError as exc:
         print(f"seed reset refuses: {exc}; nothing was changed", file=sys.stderr)  # noqa: T201
         return 2
-    stores = Stores(
-        auth=environ["AUTH_POSTGRES_DSN"],
-        messaging=environ["MESSAGING_POSTGRES_DSN"],
-        canvas=environ["CANVAS_POSTGRES_DSN"],
-        asset=environ["ASSET_POSTGRES_DSN"],
-        cache_url=environ["REDIS_CACHE_URL"],
-        streams_url=environ["REDIS_STREAMS_URL"],
-        elasticsearch_url=environ["ELASTICSEARCH_URL"],
-        bucket=Bucket(
-            endpoint=environ["OBJECT_STORE_ENDPOINT"],
-            access_key=environ["OBJECT_STORE_ACCESS_KEY"],
-            secret_key=environ["OBJECT_STORE_SECRET_KEY"],
-            name=environ.get("OBJECT_STORE_BUCKET") or "collabhub-assets",
-        ),
-    )
     try:
         report = asyncio.run(
             reset(

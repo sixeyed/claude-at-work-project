@@ -38,7 +38,9 @@ origin: ""
 # Asset get DEMO_MODE=true: Auth answers 404 on its sign-in routes and signs the SPA in as
 # the one shared `viewer`, which every service refuses every write. scripts/deploy.sh sets
 # it from DEMO_MODE=1 — never write `true` into a values file, which would make every
-# deploy of that environment a demo. The viewer itself is loaded by scripts/seed.sh --reset (or --demo).
+# deploy of that environment a demo. The viewer itself is loaded by the `demo` component's
+# reset (register D59, D60); scripts/seed.sh --reset does the same by hand. The component
+# is `components.demo` below, and renders only when this is on.
 demo:
   enabled: false
 
@@ -286,6 +288,42 @@ components:
           - jobs:index
         minReplicas: 0
         maxReplicas: 10
+
+  # The demo replay (register D60): renders only when `demo.enabled` is also set, so it is
+  # on by default and `demo.enabled` is the one switch. Setting this to false in a demo
+  # deploy leaves the demo with nothing seeded: the component resets the demo when it
+  # starts, and a deploy script no longer does (D59).
+  demo:
+    enabled: true
+    # Exactly one pod, replaced and never rolled: a second would reset and replay too.
+    port: 8000
+    image:
+      repository: collabhub/demo
+      tag: ""
+    service:
+      # No Service: nothing calls it. `/status` is read with
+      # `kubectl port-forward deploy/collabhub-demo 8000`.
+      create: false
+      type: ClusterIP
+    probes:
+      live: /healthz
+    env:
+      APP_ENV: production
+      LOG_LEVEL: info
+      # How long a cycle is: the corpus after the opening is replayed over this many hours.
+      DEMO_CYCLE_HOURS: "6"
+      DEMO_OPENING_DAYS: "14"
+      # In-cluster Services, never the ingress: the team's tokens stay inside.
+      AUTH_INTERNAL_URL: http://collabhub-auth:8000
+      MESSAGING_INTERNAL_URL: http://collabhub-messaging:8000
+      CANVAS_INTERNAL_URL: http://collabhub-canvas:8000
+      DEMO_SERVICE_CLIENT_ID: demo
+      DEMO_PORT: "8000"
+      OBJECT_STORE_BUCKET: collabhub-assets
+    # Supplies the four databases' DSNs, REDIS_CACHE_URL, REDIS_STREAMS_URL,
+    # ELASTICSEARCH_URL, OBJECT_STORE_ENDPOINT and its keys, and DEMO_SERVICE_CLIENT_SECRET.
+    envFromSecrets:
+      - collabhub-demo
 
   frontend:
     enabled: true

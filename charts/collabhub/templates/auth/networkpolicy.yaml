@@ -1,8 +1,13 @@
 {{- $component := .Values.components.auth }}
 {{- if and $component.enabled .Values.networkPolicy.enabled }}
 {{- $ctx := dict "root" $ "name" "auth" }}
+{{- $callers := list "messaging" "canvas" "asset" "worker" }}
+{{- if and .Values.demo.enabled .Values.components.demo.enabled }}
+{{- $callers = append $callers "demo" }}
+{{- end }}
 # Auth — reached by the browser through the ingress, by every service for JWKS,
-# and by the Worker for service tokens. Reaches its own Postgres, R1 for the
+# by the Worker for service tokens, and in demo mode by the demo component for its
+# service token and `act-as` (register D60). Reaches its own Postgres, R1 for the
 # denylist, and the upstream OIDC provider (register D5).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -19,7 +24,7 @@ spec:
     - Egress
   ingress:
     {{- include "collabhub.ingressFromController" $ctx | nindent 4 }}
-    {{- include "collabhub.ingressFromComponents" (dict "root" $ "from" (list "messaging" "canvas" "asset" "worker")) | nindent 4 }}
+    {{- include "collabhub.ingressFromComponents" (dict "root" $ "from" $callers) | nindent 4 }}
   egress:
     {{- include "collabhub.egressToPeer" (dict "root" $ "name" "auth" "peer" "dns") | nindent 4 }}
     {{- include "collabhub.egressToPeer" (dict "root" $ "name" "auth" "peer" "postgres") | nindent 4 }}

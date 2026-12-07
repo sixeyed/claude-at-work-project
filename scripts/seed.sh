@@ -55,28 +55,13 @@ if [ "$reset" = 1 ] && { [ ${#force[@]} -gt 0 ] || [ ${#demo[@]} -gt 0 ]; }; the
     die "--reset empties every store and writes the viewer; drop --force and --demo"
 fi
 
+# The download and the checksum are `seed_package`'s (scripts/lib/common.sh), which
+# `build.sh demo` uses too; a package named with --package is only checked.
 if [ -z "$package" ]; then
-    dir=build/seed
-    package="$dir/seed-v$version.tar.gz"
-    mkdir -p "$dir"
-    if [ ! -f "$package" ]; then
-        log "Downloading seed-v$version"
-        if command -v gh >/dev/null 2>&1; then
-            gh release download "seed-v$version" --repo sixeyed/claude-at-work-project --dir "$dir" \
-                --pattern "seed-v$version.tar.gz*" --clobber
-        else
-            base="https://github.com/sixeyed/claude-at-work-project/releases/download/seed-v$version"
-            curl -fsSL -o "$package" "$base/seed-v$version.tar.gz"
-            curl -fsSL -o "$package.sha256" "$base/seed-v$version.tar.gz.sha256"
-        fi
-    fi
+    package="$(seed_package "$version")"
+else
+    verify_seed_package "$package"
 fi
-[ -f "$package" ] || die "no package at $package"
-[ -f "$package.sha256" ] || die "no checksum at $package.sha256"
-log "Checking $package"
-expected=$(cut -d' ' -f1 <"$package.sha256")
-actual=$(shasum -a 256 "$package" | cut -d' ' -f1)
-[ "$expected" = "$actual" ] || die "checksum mismatch for $package"
 
 pids=()
 cleanup() {

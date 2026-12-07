@@ -31,3 +31,4 @@ dex:
 
 workerClientSecret: worker-local-secret
 messagingClientSecret: messaging-local-secret
+demoClientSecret: demo-local-secret

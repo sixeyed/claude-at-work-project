@@ -13,6 +13,7 @@ speaks to object storage.)
 See docs/design/00-platform-conventions.md.
 """
 
+from shared.cache import R1_TIMEOUT_SECONDS, cache_client
 from shared.cors import install_cors, socket_allowed_origins
 from shared.denylist import Denylist, TokenState
 from shared.health import HealthCheck, build_health_router, http_check, postgres_check, redis_check
@@ -71,6 +72,7 @@ __all__ = [
     "JOB_DATA_FIELD",
     "MAX_LIMIT",
     "PROBLEM_MEDIA_TYPE",
+    "R1_TIMEOUT_SECONDS",
     "READ_ONLY_DETAIL",
     "VIEWER_ROLE",
     "CursorPart",
@@ -96,6 +98,7 @@ __all__ = [
     "UserPrincipal",
     "build_health_router",
     "build_page",
+    "cache_client",
     "decode_cursor",
     "encode_cursor",
     "http_check",

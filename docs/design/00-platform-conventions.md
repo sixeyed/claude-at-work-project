@@ -203,6 +203,11 @@ operation:
   cannot be checked. The sensitive set is: workspace membership changes, role grants and
   revocations, and asset deletion. Services mark these routes explicitly; the default is
   fail-open.
+- **R1 answers within one second or not at all.** Each of Auth, Messaging, Canvas and Asset
+  builds its R1 client with `shared.cache_client`: a 1-second connect timeout and a 1-second
+  socket timeout, no retries (register D60). An R1 that accepts a connection and never
+  answers otherwise costs every request that reads it redis-py's default of about five
+  seconds before it fails open (or 503s) as an unreachable R1 does.
 - **Logout degrades rather than refuses** — it is not in the sensitive set. When the denylist
   write fails it still revokes the refresh token and clears the cookie, and logs a warning
   that the access token stays usable until it expires (doc 01 §3).
@@ -281,6 +286,14 @@ that already runs on every request.
 - Services obtain tokens by client-credentials exchange against Auth using
   `SERVICE_CLIENT_ID` / `SERVICE_CLIENT_SECRET`, and cache them in memory until shortly
   before expiry.
+- **A recorded exception (register D60): `POST /api/v1/internal/demo/act-as`.** Everywhere
+  else a user token comes only from signing in. In demo mode Auth lets one service client,
+  `demo` (scope `demo:act`, no other client holds it), ask for a 15-minute user token for a
+  named person in a named workspace, so the demo replay can post as the seed's team. The
+  route is guarded by `require_service("demo:act")`, is 404 outside demo mode, refuses the
+  viewer, a non-member and an unknown user alike (404 `No such member.`), and takes the
+  workspace from its body, trusted because the caller holds the scope. Its callers use the
+  in-cluster address; the ingress never routes `/api/v1/internal/`.
 - Revocation is secret rotation, not the denylist — service token lifetimes are minutes.
 - Log the originating user ID from the job envelope alongside `sub` so a background write
   traces back to the user action that caused it.

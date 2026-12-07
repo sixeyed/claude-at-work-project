@@ -27,7 +27,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-import redis.asyncio as aioredis
 import socketio
 from elasticsearch import AsyncElasticsearch
 from fastapi import FastAPI
@@ -51,6 +50,7 @@ from shared import (
     SecurityConfig,
     ServiceTokenSource,
     build_health_router,
+    cache_client,
     install_cors,
     install_problem_handlers,
     install_security,
@@ -68,7 +68,7 @@ def create_app(settings: Settings, *, key_source: KeySource | None = None) -> Fa
     """
     engine = build_engine(settings.postgres_dsn)
     sessions = build_sessions(engine)
-    redis_client = aioredis.from_url(settings.redis_cache_url, decode_responses=True)
+    redis_client = cache_client(settings.redis_cache_url)
     # R3, for the index producer. Short timeouts: see `shared/jobs.py`.
     jobs = JobQueue.from_url(settings.redis_streams_url)
     # Query-only. Fails fast so a search against a sick cluster returns 503

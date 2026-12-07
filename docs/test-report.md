@@ -1,23 +1,36 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `5da0d372b46a`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `ed847674e56a-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ❌ failed | | | | ⚠️ `fa2d28a73bf5-dirty` |
-| Unit | ✅ passed | 3575 | 0 | 11 | `5da0d372b46a` |
-| Integration | ✅ passed | 883 | 0 | 0 | `5da0d372b46a` |
-| End-to-end | ✅ passed | 36 | 0 | 0 | ⚠️ `fa2d28a73bf5-dirty` |
-
-> ⚠️ Lint was recorded at another revision.
-
-> ⚠️ End-to-end was recorded at another revision.
+| Lint | ✅ passed | | | | `ed847674e56a-dirty` |
+| Unit | ❌ failed | 2103 | 2 | 11 | `ed847674e56a-dirty` |
+| Integration | ✅ passed | 900 | 0 | 0 | `ed847674e56a-dirty` |
+| End-to-end | ✅ passed | 36 | 0 | 0 | `ed847674e56a-dirty` |
 
 ## Failures
 
-None.
+### Unit · other · `tools.seed.tests.unit.test_replay_text::test_a_link_to_a_mapped_message_is_its_url_with_the_mapped_id`
+
+```text
+AssertionError: assert 'a https://de...-538388936f56' == 'a https://de...-538388936f56'
+  
+  Skipping 97 identical leading characters in diff, use -v to show
+  - 648420629 b https://demo.example/c/019edee4-d800-7011-a437-e4d377f4bf4e?message=c1bea606-0bd7-43c8-b69b-538388936f56
+  + 648420629 and b https://demo.example/c/019edee4-d800-7011-a437-e4d377f4bf4e?message=c1bea606-0bd7-43c8-b69b-538388936f56
+  ?           ++++
+```
+
+### Unit · testkit · `src.services.testkit.tests.unit.test_demo_scripts::test_a_demo_preview_installs_both_charts_in_demo_mode_and_seeds_nothing`
+
+```text
+AssertionError: assert 2 == 1
+ +  where 2 = len(['docker build --file /home/runner/work/claude-at-work-project/caw-gh-52/docker/demo/Dockerfile --tag localhost:5500/c...home/runner/work/claude-at-work-project/caw-gh-52', 'docker buildx imagetools inspect localhost:5500/collabhub/demo:t'])
+ +    where ['docker build --file /home/runner/work/claude-at-work-project/caw-gh-52/docker/demo/Dockerfile --tag localhost:5500/c...home/runner/work/claude-at-work-project/caw-gh-52', 'docker buildx imagetools inspect localhost:5500/collabhub/demo:t'] = _demo_builds(['k3d cluster get collabhub', 'k3d cluster start collabhub', 'docker build --file /home/runner/work/claude-at-work-pro...de2dd62dd /home/runner/work/claude-at-work-project/caw-gh-52', 'docker push localhost:5500/collabhub/messaging:t', ...])
+```
 
 ## Journeys
 
@@ -208,15 +221,14 @@ None.
 
 | Service | Unit | Integration |
 |---|---|---|
-| asset | ✅ 41 passed | ✅ 35 passed |
-| auth | ✅ 122 passed | ✅ 190 passed |
-| canvas | ✅ 74 passed | ✅ 76 passed |
-| messaging | ✅ 232 passed | ✅ 420 passed |
-| other | ✅ 1185 passed, 11 skipped | ✅ 113 passed |
-| shared | ✅ 117 passed | ✅ 26 passed |
-| testkit | ✅ 215 passed | ✅ 6 passed |
+| asset | ✅ 41 passed | ✅ 36 passed |
+| auth | ✅ 125 passed | ✅ 198 passed |
+| canvas | ✅ 74 passed | ✅ 77 passed |
+| messaging | ✅ 232 passed | ✅ 421 passed |
+| other | ❌ 1 of 1281 failed | ✅ 119 passed |
+| shared | ✅ 118 passed | ✅ 26 passed |
+| testkit | ❌ 1 of 226 failed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
-| frontend | ✅ 1570 passed | — |
 
 ## Coverage
 
@@ -225,10 +237,9 @@ Unit tests only.
 | Package | Lines | Branches |
 |---|---|---|
 | asset | `██████░░░░` 66% | `█████░░░░░` 54% |
-| auth | `██████░░░░` 62% | `██░░░░░░░░` 23% |
+| auth | `██████░░░░` 62% | `██░░░░░░░░` 24% |
 | canvas | `██████░░░░` 62% | `███░░░░░░░` 38% |
 | contracts | `██████████` 100% | — |
 | messaging | `█████░░░░░` 57% | `███░░░░░░░` 36% |
 | shared | `█████████░` 92% | `████████░░` 82% |
 | worker | `██████░░░░` 65% | `███░░░░░░░` 30% |
-| frontend | `█████████░` 95% | `████████░░` 89% |

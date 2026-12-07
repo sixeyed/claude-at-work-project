@@ -71,6 +71,7 @@ Base path `/api/v1`. Token endpoints and JWKS are unauthenticated; all others re
 | POST | `/auth/switch-workspace` | cookie | Refresh cookie + target workspace → new token scoped to that workspace. |
 | POST | `/auth/service-token` | none | Client-credentials grant for internal service tokens (Conventions §5.5). |
 | GET | `/auth/config` | none | `{"demoMode": bool, "cycleId": str \| null}`, in every mode. The SPA asks it first (register D58). `cycleId` is R1's `demo:cycle` — which run of the demo this is (D59) — read in demo mode only; null otherwise, when no reset has finished, and when R1 cannot be reached (fail open, never a 500). |
+| POST | `/internal/demo/act-as` | service token, scope `demo:act` | Internal, `/api/v1/internal/`, never routed (register D60). Demo mode only (bare 404 otherwise): body `{"userId", "workspaceId"}`; a 15-minute access token for that person in that workspace, with their real role. 404 `No such member.` for the viewer, a non-member or an unknown or deleted user. Logged (user ids, never the token). Only the `demo` service client holds `demo:act`, and only in demo mode. |
 | POST | `/auth/viewer` | none | Demo mode only (404 otherwise): a 15-minute access token for the shared `viewer`, `roles: ["viewer"]`, scoped to the workspace named in the optional body `{"workspaceId"}` (a bare request lands in `CollabHub`, else the oldest) — 404 `No such workspace.` unless the viewer belongs to it. No refresh token, no cookie. |
 
 **Demo mode (register D58).** With `DEMO_MODE` on, the six sign-in routes — `/auth/login/{provider}`,
@@ -371,6 +372,7 @@ Common vars per Conventions §8, plus:
 | `AUTH_PREVIOUS_KEYS` | Prior public keys still valid for verification (rotation). |
 | `AUTH_ACCESS_TOKEN_MINUTES` | Default 15. |
 | `DEMO_MODE` | Default false (register D58). On: the public read-only demo — the six sign-in routes are 404, `POST /auth/viewer` issues the shared viewer's token. Also read, and acted on by nothing yet, by Messaging, Canvas and Asset. |
+| `AUTH_SERVICE_CLIENTS` | In demo mode the deps chart adds the `demo` client (scope `demo:act` only, secret `demoClientSecret`) beside `worker` and `messaging` (register D60). |
 | `AUTH_REFRESH_TOKEN_DAYS` | Default 30. |
 | `OIDC_PROVIDERS` | JSON array of upstream providers: `name`, `authority`, `internalAuthority`, `clientId`, `clientSecret`, `scopes`. Replaces the `OIDC_{PROVIDER}_AUTHORITY` form this table first specified — pydantic-settings cannot discover unknown variable prefixes without a custom settings source, and `AUTH_SERVICE_CLIENTS` already uses this shape. |
 | `AUTH_LOGIN_STATE_TTL_SECONDS` | Default 300. How long a half-finished login may sit in R1. |

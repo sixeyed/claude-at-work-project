@@ -99,6 +99,17 @@ workerClientSecret: ""
 # `assets:download` scopes.
 messagingClientSecret: ""
 
+# Demo mode (register D58, D60). When on, Auth gets a `demo` service client with the one
+# scope `demo:act`, and the `collabhub-demo` Secret exists for the app chart's `demo`
+# component. scripts/deploy.sh sets it from DEMO_MODE=1, beside the app chart's own
+# `demo.enabled` — never write `true` into a values file.
+demo:
+  enabled: false
+
+# Required when `demo.enabled`, otherwise unused. The `demo` client's secret, which the
+# component presents to Auth for the team's tokens (Conventions §5.5).
+demoClientSecret: ""
+
 auth:
   # Optional: Auth's RS256 signing key as PEM, e.g.
   # `--set-file auth.signingKey=signing.pem`. Empty means generate one on first

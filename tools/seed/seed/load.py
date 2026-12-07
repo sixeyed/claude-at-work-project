@@ -78,6 +78,8 @@ class LoadReport:
     reads: int = 0
     mentions: int = 0
     designs: int = 0
+    #: The `demo:cycle` a reset wrote last; None for a load, which starts no cycle.
+    cycle_id: str | None = None
 
 
 @dataclass
@@ -160,6 +162,18 @@ async def _load_auth(engine: AsyncEngine, bible: Bible, ids: _Ids) -> int:
     return len(bible.people)
 
 
+def loaded_members(bible: Bible, channel_id: str) -> list[str]:
+    """Who the loader makes a member of a channel: the bible's list, in its order, except that
+    `factory-bot` is a member of `delivery` only — it posts in other channels without joining.
+
+    One rule for the loader and for the replay's `unpostable`, so who can post there matches
+    who was loaded.
+    """
+    return [
+        m for m in bible.members_of(channel_id) if m != "factory-bot" or channel_id == "delivery"
+    ]
+
+
 async def _load_messaging(engine: AsyncEngine, pkg: Package, ids: _Ids, report: LoadReport) -> None:
     from messaging.dms import pair_name
     from messaging.models import (
@@ -200,9 +214,7 @@ async def _load_messaging(engine: AsyncEngine, pkg: Package, ids: _Ids, report: 
                     "role": ADMIN if i == 0 and c.kind != "dm" else MEMBER,
                 }
                 for c in bible.channels
-                for i, p in enumerate(
-                    m for m in bible.members_of(c.id) if m != "factory-bot" or c.id == "delivery"
-                )
+                for i, p in enumerate(loaded_members(bible, c.id))
             ],
         )
         rows = [

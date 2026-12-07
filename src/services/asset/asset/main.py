@@ -17,7 +17,6 @@ stop every other route working too.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from asset.db import build_engine, build_sessions
@@ -31,6 +30,7 @@ from shared import (
     KeySource,
     SecurityConfig,
     build_health_router,
+    cache_client,
     install_cors,
     install_problem_handlers,
     install_security,
@@ -42,7 +42,7 @@ from shared import (
 def create_app(settings: Settings, *, key_source: KeySource | None = None) -> FastAPI:
     """Build the app. `key_source` defaults to Auth's published JWKS."""
     engine = build_engine(settings.postgres_dsn)
-    redis_client = aioredis.from_url(settings.redis_cache_url, decode_responses=True)
+    redis_client = cache_client(settings.redis_cache_url)
     keys = key_source or JwksClient(settings.auth_jwks_url)
 
     @asynccontextmanager
