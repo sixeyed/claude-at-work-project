@@ -1,0 +1,7 @@
+01 plan-writer done [13.7m 149 turns $7.85 · opus · default · 2 refused]: I've written and self-reviewed the plan for gh-52. It builds a new `demo` component (`seed replay` in a `collabhub/demo` image built from tools/seed) that runs gh-51's reset, then replays the corpus through the services' APIs. Each person's token comes from a new demo-mode-only Auth route, `POST /api/v1/internal/demo/act-as` (scope `demo:act`). The plan also adds the chart and deps-chart pieces, and one `shared.cache_client` that gives all four services' R1 clients a 1-second timeout. The test approach is TDD, not BDD: demo mode can't run on the e2e stack (D58) and the SPA doesn't change, so the tests are unit, integration, helm and bash, plus a smoke check. 18 decisions are marked assumed. The ones a person is most likely to change:
+- `preview up` no longer runs its own host-side reset, because it would race the component's reset on start.
+- The `demo` client secret is a required value, as the other clients' secrets are; it is not generated.
+- Every failed write is retried, 4xx included.
+- Reactions and drawings still pending at the end of a cycle are cancelled.
+- A failed reset is retried every 30 s.
+The plan also corrects one point in the issue: today a silent R1 costs about 5 s per read (redis-py 8.0.1's default timeout), not an endless stall. The package's pace and whether every author can post can't be checked here, because the package isn't in the worktree. The component logs both at each cycle start, for the acceptance pass to record.

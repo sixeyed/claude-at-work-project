@@ -1,0 +1,2 @@
+01 plan-writer: grep -n -o "^| D\(40\|41\|51\|54\|57\|26\|27\|32\) | [^|]*| [^|]\{0,300\}" docs/design/07-open-decisions-register.md
+01 plan-writer: ls /home/runner/work/claude-at-work-project/claude-at-work-project/.venv/lib/python3.12/site-packages/engineio
