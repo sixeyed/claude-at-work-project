@@ -1,8 +1,10 @@
-# Green — gh-52, round 1
+# Green — gh-52, round 1 (after the send-back returned)
 
-Every GREEN and finishing task is built. Integration (900), e2e, lint (including `helm lint`) and the
-convention and security checks are green. The unit layer has **two failures, both tests no correct build can pass**; they
-are sent back to the test-writer (`reviews/code-writer-sendback-3.md`) and nothing was built round them.
+Every GREEN and finishing task is built and every layer is green. The two tests sent back
+(`reviews/code-writer-sendback-3.md`) were fixed by the test-writer; against the unchanged code both pass, and
+`scripts/test.sh lint unit` now passes (Vitest 147 files, 1570 tests; Python unit all green).
+Integration (900) and e2e passed on the earlier run; no input to them changed since (only two unit test files), so
+they were not rerun. The committed `docs/test-report.md` holds unit and lint from this run.
 
 ## Baseline
 Not rerun before building: the red report's counts were taken as given, and the first runs of each file failed

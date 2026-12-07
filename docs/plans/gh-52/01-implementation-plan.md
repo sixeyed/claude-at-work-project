@@ -625,7 +625,7 @@ with its owner's cursor; `GET /api/v1/internal/demo/act-as` on the origin is the
 
 Round 1 of the code-writer:
 
-1. **Two tests no correct build passes — sent back** (`reviews/code-writer-sendback-3.md`):
+1. **Two tests no correct build passes — sent back, fixed by the test-writer, now green** (`reviews/code-writer-sendback-3.md`):
    `test_replay_text.py::test_a_link_to_a_mapped_message_is_its_url_with_the_mapped_id` expects
    the body without the word "and" that its input holds; `test_demo_scripts.py::test_a_demo_preview_…_seeds_nothing`
    counts `docker buildx imagetools inspect …/demo` as a build, so the plan's own `deploy.sh app`
