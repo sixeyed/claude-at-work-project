@@ -17,3 +17,4 @@ The plan also corrects one point in the issue: today a silent R1 costs about 5 s
    - **39:** what a failed drawing step abandons. The drawing logic moved into the runner so it has unit tests.
 
 I also took several items from the review's "left for later stages" list.
+04 plan-reviewer approved [1.1m 17 turns $0.77 · opus · default]: Approved in round 2, with 0 critical, 0 major and 2 minor findings. All four round-1 findings are fixed, and I checked each fix against the repo. The most important one, factory-bot's post in the public #general channel, is resolved: `unpostable` now follows Messaging's visibility rule, and the integration test's refused message is Ada's in the private `leads` channel. The minor findings are that the plan runs to about 653 lines against a 600-line limit, and that an empty named design is left when `join` is skipped.
