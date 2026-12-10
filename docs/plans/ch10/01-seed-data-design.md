@@ -138,7 +138,10 @@ Stage 4 is the only expensive one, and runs on **Claude Opus 5.5** through the B
 ## Loading
 
 `scripts/seed.sh [--version vN]` downloads the release asset, checks its sha256, and runs the
-loader:
+loader. The loader writes only what is dated before the moment it runs (`seed load --until`
+overrides it, added 2026-12-10): the story runs past today, and an assistant must never read a
+message from the future. A reply after the cut goes though its root stays; a design made after
+it goes; reactions, mentions, read markers and design shares follow the kept messages:
 
 - **Auth:** users (with display names) and workspace memberships. Ada, Grace and Alan are linked
   to their existing Dex identities; the team can't sign in, and doesn't need to.
