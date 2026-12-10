@@ -60,3 +60,6 @@ Plan-reviewer 3's *Left for later stages*: the cancelled-page tests don't assert
 - The fake `ResizeObserver` is on `globalThis`; the hook must create it with `new ResizeObserver(cb)` at effect time (not module load), and use `observe`/`unobserve`/`disconnect` only.
 - `giveLayout` now returns `{ writes }`; `fireResize()` wraps in `act`.
 - Files I added or changed outside the plan's test files: none.
+
+## Review responses (round 2)
+1. **Divider test unstable — fixed.** Cause found: `aMessage` ids are random (`id()`), and the divider takes the first message after the marker by id order, so in some runs `unread` sorted before `read` and no divider was drawn (the earlier tests in the file only changed which random ids came up). The test now gives the two messages `messageIdAt(1)` / `messageIdAt(2)`, as `MessageList.divider.test.tsx` does. Deterministic; the file's 10 tests all still fail at red, the divider one at `expected [] to include <div role="separator" …>` as before. The other growth tests don't depend on id order (one list, rendered newest-first by the stub). Minor items left for later stages as the review records.

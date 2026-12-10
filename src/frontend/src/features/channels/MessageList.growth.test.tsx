@@ -26,6 +26,7 @@ import {
   aMessagePage,
   anAttachment,
   aWorkspaceMember,
+  messageIdAt,
   WORKSPACE_ID,
 } from '../../test/factories'
 import { giveLayout } from '../../test/layout'
@@ -182,8 +183,20 @@ describe('MessageList — growth at the bottom', () => {
   )
 
   it('the unread divider appearing is observed', async () => {
-    const read = aMessage({ channelId: CHANNEL, authorId: GRACE, body: 'already read' })
-    const unread = aMessage({ channelId: CHANNEL, authorId: GRACE, body: 'not read yet' })
+    // The divider orders by message id, and `aMessage`'s ids are random: with them
+    // "unread" sorted before "read" in some runs and no divider was drawn.
+    const read = aMessage({
+      id: messageIdAt(1),
+      channelId: CHANNEL,
+      authorId: GRACE,
+      body: 'already read',
+    })
+    const unread = aMessage({
+      id: messageIdAt(2),
+      channelId: CHANNEL,
+      authorId: GRACE,
+      body: 'not read yet',
+    })
     messaging.get('/api/v1/channels/{channel_id}/messages', aMessagePage([unread, read]))
     renderList(read.id)
     const divider = await screen.findByRole('separator', { name: 'New messages' })
