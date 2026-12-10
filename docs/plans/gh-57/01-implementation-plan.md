@@ -329,8 +329,14 @@ return entered.left
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+- **File split (no test).** The plan put `useSwitchedAway` and `WorkspaceLanding` in
+  `features/channels/WorkspaceLanding.tsx`. That path differs from `workspaceLanding.ts` only by case
+  (breaks a checkout on macOS), and a hook beside a component trips `react-refresh/only-export-components`.
+  Built as `useSwitchedAway.ts` (hook) and `SwitchLanding.tsx` (the `WorkspaceLanding` component, same name
+  and props). Pinned by every `App.switch.test.tsx` test.
+- **`JSX.Element`** return type left inferred (plan review finding 1).
+- The scenario vocabulary (`docs/plans/ch06/gherkin/00-scenario-vocabulary.md`) was not updated with
+  `Ada is asked to pick a channel`: it is a closed ch06 plan document, not this delivery's record.
 
 ## Not in this plan
 

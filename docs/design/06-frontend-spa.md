@@ -270,6 +270,17 @@ only to someone in more than one workspace (gh-34). The SPA must:
    one workspace must never keep serving another; this is the most likely source of bugs
    here and is worth an explicit test.
 4. Reset Yjs documents and awareness state for any open canvas.
+5. **Leave the old workspace's channel page** (gh-57). A channel belongs to the workspace it was
+   opened in, so when the active workspace changes under a `/c/…` address — from the menu, the
+   demo viewer's switch, or a renewal that adopts another workspace — the SPA replaces the address
+   with the new workspace's channel named exactly `general`, else `/` (Pick a channel). The rule is
+   `landingPath` (`features/channels/workspaceLanding.ts`), which `Home`'s viewer redirect shares.
+   It is keyed on `activeWorkspaceId`, not the menu, through `ChannelRoute`: the old channel is
+   never fetched under the new token, so "No such channel." never shows. The address waits for the
+   new list with an empty pane (it does not pass through `/`, which would open the phone drawer and
+   remount the shell), and a list that fails lands on `/`. The landing replaces the history entry,
+   and drops `?thread=` and `?message=`. A refused switch moves nothing. Other pages stay put;
+   `/d/:id` keeps its own move to `/d`.
 
 Cross-workspace views (an all-workspaces unread badge) cannot be served by a single token
 and are out of scope until a dedicated aggregate endpoint exists. **Search is one
