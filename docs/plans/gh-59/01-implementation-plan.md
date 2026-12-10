@@ -47,13 +47,15 @@ Taken in this plan — each needs the plan-reviewer's yes or no:
 |---|---|---|---|
 | 8 | What is observed | The scroller's **direct children** (each row, divider, banner), re-synced after every commit so a new row is observed and a removed one unobserved | There is no content element: each `article` is a direct child of the scroller, and 13 test files find the scroller as `article.parentElement` (`MessageList.test.tsx:51`, `App.narrow.test.tsx:716` asserts it). A wrapper `<div>` would be one `observe` call but would break all of those — RED work across 13 files for no behaviour |
 | 9 | Also observing the scroller itself — **assumed** | Yes: its `clientHeight` changing (the thread root gaining a chip in its `max-h-48` box above the replies, the composer growing a line, "Jump to latest" appearing) is handled the same way | The issue says the scroller's box "does not change"; it does, and the summary asks for the bottom to hold "whatever made the content taller". It is one more `observe` and one more height compared. Dropping it later: one line and one test |
-| 10 | When a callback acts | Only when `scrollHeight` or `clientHeight` differs from the last recorded pair. The pair is recorded by `settle()` at the end of each component layout effect and after every re-scroll | This is what makes "one scroll, not two" (*Where the rules meet*) true: the layout effect has already scrolled a new message in, and the observer's notification for that same layout finds nothing changed. It also stops a width-only change (a panel resize) from writing `scrollTop`. The alternative — always re-scroll when `wasAtBottom` — writes `scrollTop` twice for every new message |
-| 11 | A prepend in flight | The observer does nothing while `heightBeforePrepend` is set (both components) | Until the anchor is applied, the prepend owns `scrollTop`: a re-scroll in between would be added to by the anchor (`scrollTop += gained`). After it lands, decision 10 skips the rows' own notifications. The alternative — let it act — leaves the anchor right only by the browser's clamping |
+| 10 | When a callback acts | Only when `scrollHeight` or `clientHeight` differs from the last recorded pair. The pair is recorded by `settle()` at the end of each component layout effect and after every re-scroll, and by every callback that finds it changed, whether it then acts or is held off — so a height change already seen while suspended or scrolled up is never acted on later by a width-only notification | This is what makes "one scroll, not two" (*Where the rules meet*) true: the layout effect has already scrolled a new message in, and the observer's notification for that same layout finds nothing changed. It also stops a width-only change (a panel resize) from writing `scrollTop`. The alternative — always re-scroll when `wasAtBottom` — writes `scrollTop` twice for every new message |
+| 11 | A prepend in flight | The observer does nothing while `heightBeforePrepend` is set (both components) — and that ref is set only when a page fetch really starts, and cleared whenever the page fetch ends, landed or not | Until the anchor is applied, the prepend owns `scrollTop`: a re-scroll in between would be added to by the anchor (`scrollTop += gained`). After it lands, decision 10 skips the rows' own notifications. The alternative — let it act — leaves the anchor right only by the browser's clamping. Because the ref now switches Req 1 off, it must never outlive its fetch (decision 17) |
 | 12 | Measuring `wasAtBottom` at the end of each layout effect, not only on scroll events | Yes, in both components, through `settle()` | Doc 06 *Read state*: "measured — after a scroll and after any programmatic scroll — never assumed". Without it a newer page appended below a window leaves `wasAtBottom` true from the scroll that asked for it, and the next reaction would pull the reader past the new page; and the thread's own-reply re-scroll from far up (`ThreadPanel.tsx:124-126`) leaves it false until the browser's asynchronous scroll event, so *Where the rules meet*'s "Req 1 then keeps you there" would hang on event timing. The alternative — leave the effects alone — keeps both holes. `atLiveEnd` replaces both components' private copies of the same formula (`measure`, `atLiveEnd`) |
 | 13 | Where the hook lives | `features/channels/useStickToBottom.ts`, beside `MessageList`; `STICK_THRESHOLD` and `atLiveEnd` move there, and `MessageList` re-exports `STICK_THRESHOLD` | The thread panel already imports from `features/channels`. Moving the constant avoids a `MessageList ↔ hook` import cycle; the re-export keeps every importer working |
 | 14 | Test approach | TDD in Vitest; no scenario | See *Test approach* |
 | 15 | The register | No new entry | This is a behaviour rule inside D31 (read state) and D53 (windows), both decided, recorded in doc 06 §5.2 as the issue asks. Nothing open is settled |
 | 16 | A growth during a jump's highlight, after which the reader is no longer at the bottom — **assumed** | When the jump ends, the layout effect measures again (decision 12); the reader is pulled down only if that measurement, or a later scroll, says they are at the bottom | The issue says only that nothing pulls *while* the jump runs. Catching up on a growth that happened during it would move a reader who has just been shown a highlighted message. Changing it: one branch in the effect that runs when `jump.jumping` turns false |
+| 17 | How the prepend suspension ends when no page lands | (a) `ThreadPanel`'s `loadOlder` returns without recording when the thread query is already fetching (`queryClient.isFetching({ queryKey: key, exact: true }) > 0`, `key = threadKeys.detail(workspaceId, channelId, rootId)`), as `MessageList.tsx:256` already does — `fetchNextPage({ cancelRefetch: false })` would only join that fetch (`@tanstack/query-core/build/modern/query.js:190-192`), so no page and no `isFetchingNextPage`. (b) Both components get a second layout effect, declared after the anchor effect: `if (!isFetchingNextPage) heightBeforePrepend.current = null`, keyed on `[isFetchingNextPage]` | A page fetch cancelled by `invalidateQueries` (its default `cancelRefetch: true`, `query.js:188-189`; the thread join ack does this) or failing ends with `isFetchingNextPage` false (`infiniteQueryObserver.js:41-43`: it is fetching *and* the fetch's meta says forward) and the same rows, so the anchor effect never runs and the ref sticks on — Req 1 off in that list until the next reply, which the anchor branch would then mis-take for a prepend. A landed page and `fetchStatus: "idle"` arrive in one state (`query.js:362-370`), so the anchor effect consumes the ref in that same commit before (b) runs. The alternative — key the suspension on `isFetchingNextPage` alone — leaves the render between `loadOlder` and the fetch starting unsuspended, and the stale ref for the anchor branch. (b) goes in `MessageList` too: one rule for the family, reachable there through a cancelled page |
+| 18 | The thread panel's own reply-link jump (`useThreadJump`) — **assumed** | Does not hold Req 1 off | Req 4 names the message list only, and says "the same conditions under which a new message does not pull the reader today": in the panel nothing holds a new reply off during a reply-link jump (`ThreadPanel.tsx:124`), so nothing holds growth off either. A target within 80px of the bottom of a short thread could be pulled down while highlighted. Changing it: `useThreadJump` returns a `jumping` flag and `suspended` reads it — a few lines and one test |
 
 Nothing here touches a 🔴 entry. The nearest is **D20** (React Native vs. PWA, Frontend): the
 phone layout is the same two components in the browser, with no platform-specific code. D31, D48,
@@ -87,11 +89,11 @@ changed list anyway (Task 7).
 | Behaviour | Layer | File |
 |---|---|---|
 | `atLiveEnd`; the observed set is the scroller and exactly its current children; a new scroller is observed and the old observer disconnected | Vitest | `features/channels/useStickToBottom.test.tsx` (create) |
-| At the bottom, each cause (reaction, thread summary, edit, image, divider) grows a row that is observed, and the list goes to the bottom; scrolled up it does not; new message + growth is one write; a prepend keeps its anchor; the scroll race in both orders | Vitest | `features/channels/MessageList.growth.test.tsx` (create) |
+| At the bottom, each cause (reaction, thread summary, edit, image, divider) grows a row that is observed, and the list goes to the bottom; scrolled up it does not; new message + growth is one write; a prepend keeps its anchor, and a cancelled one leaves nothing suspended; the scroll race in both orders | Vitest | `features/channels/MessageList.growth.test.tsx` (create) |
 | No pull while a jump runs; pulled again once it has ended | Vitest | `MessageList.jump.test.tsx` (modify) |
 | No pull while detached, nor past a newer page; after Jump to latest the new scroller sticks | Vitest | `MessageList.window.test.tsx` (modify) |
 | After a re-scroll `atBottom` is measured: the channel is still read when the bottom is reached, and stops being read when it is not | Vitest | `MessageList.reading.test.tsx` (modify) |
-| Thread panel: at the bottom it sticks (wide and full-screen), scrolled up it does not, your own reply then settles at the bottom, a prepend keeps its anchor | Vitest | `features/threads/ThreadPanel.test.tsx` (modify) |
+| Thread panel: at the bottom it sticks (wide and full-screen), scrolled up it does not, your own reply then settles at the bottom, a prepend keeps its anchor, and a joined or cancelled page fetch leaves nothing suspended | Vitest | `features/threads/ThreadPanel.test.tsx` (modify) |
 
 **What no test here covers:** that a browser's `ResizeObserver` reports a row's growth in the same
 frame, before paint (the issue's *Timing*). That is the HTML event loop's order — resize observations
@@ -233,9 +235,11 @@ The hook's behaviour, for Task 5: a `useLayoutEffect` with no dependency list ru
 commit. If `scroller.current` is not the element it observes, it disconnects the old observer and
 creates one for the new element (none if `null`). It then observes the scroller and every element
 in `scroller.current.children` it does not yet observe, and unobserves those no longer children.
-The callback: return if `suspended()`, if `!wasAtBottom.current`, or if the scroller's
-`{ scrollHeight, clientHeight }` equals the recorded pair; else `scrollTop = scrollHeight`, then
-`settle()`. Unmounting disconnects.
+The callback: read the scroller's `{ scrollHeight, clientHeight }`; return if it equals the
+recorded pair; record it; return if `suspended()` or `!wasAtBottom.current`; else
+`scrollTop = scrollHeight`, then `settle()`. (Recording before the guards is decision 10: a change
+seen while held off is not acted on by a later notification that changed nothing.) A new scroller
+element starts with no recorded pair. Unmounting disconnects.
 
 Tests mount a small harness component that renders `<div role="log" aria-label="Rows">` with a
 given list of `<p>` children and calls the hook; `wasAtBottom` and `suspended` come from the test.
@@ -246,7 +250,8 @@ given list of `<p>` children and calls the hook; `wasAtBottom` and `suspended` c
 | `observes the scroller and exactly its children, after rows are added and removed` | `resizeObserved()` equals `[scroller, ...children]` after mount, after a rerender with a fourth row, and after one without the first row (the removed `p` is gone) | same |
 | `a remounted scroller is observed and the old one forgotten` | rerendering the harness with a new `key` on the scroller: `resizeObserved()` holds the new element and its rows and none of the old | same |
 | `a callback with nothing changed since settle writes nothing; a changed height writes once` | `giveLayout(scroller, { 500, 1000, 500 })`, then a rerender so the harness's own layout effect calls `settle()` (which measures `wasAtBottom` true); `fireResize()` with the same geometry → `writes` is `[]`; `giveLayout` with `scrollHeight` +40 then `fireResize()` → `writes` is `[1040]` and `wasAtBottom.current` is true | same |
-| `suspended() and a reader off the bottom each hold it off alone` | each input flipped alone, the other two held true: suspended → `[]`; `wasAtBottom` false → `[]`; then both cleared → `[1040]` | same |
+| `suspended() and a reader off the bottom each hold it off alone` | each input flipped alone, the others held as "would act", with a fresh +40 growth before each fire (the pair is recorded on every changed callback): suspended → `[]`; `wasAtBottom` false → `[]`; then both cleared, grow to 1120 → `[1120]` | same |
+| `a height change seen while held off is not acted on by a later unchanged notification` | decision 10's recording on an early return: `wasAtBottom` false, grow to 1040, `fireResize()` → `[]`; set `wasAtBottom.current = true` with the geometry unchanged, `fireResize()` → still `[]`; positive: grow to 1080, `fireResize()` → `[1080]`. A build that records only in `settle()` writes `[1040]` at the second fire | same |
 
 ## Task 3: The message list (RED)
 
@@ -271,6 +276,7 @@ fake exists (Task 1), so every file loads and every test runs.
 | `a scroll up after a growth is the reader's latest word` | the race, one order: at the bottom → grow → 1100; a scroll event at `scrollTop` 300 → grow to 1200 → still 300 | the first half: 500, expected 1100 |
 | `a new message and the growth it causes make one scroll` | *Where the rules meet*: at the bottom, `messageArrives` → `writes` is `[1000]`; `fireResize()` at the same geometry → still `[1000]`; the new row then settles 40px taller (`giveLayout` 1040, `scrollTop` 1000) → `fireResize()` → that record is `[1040]`. Also asserts the new message's `article` is in `resizeObserved()` | the last step: `[]`, expected `[1040]` |
 | `a prepend keeps its anchor, and growth after it still sticks` | Req 5 on a list the reader is both near the top of and at the bottom of: `clientHeight` 500, `scrollHeight` as `articles × 300 + extra` (a getter over a variable the test raises to "grow", as `ThreadPanel.test.tsx:198-201` defines one — 600 for two), `scrollTop` 50 (gap 50, under 120 from the top); a scroll loads the older page, held by a deferred MSW response; while held, grow (+40) and `fireResize()` → `scrollTop` still 50; release → the anchor writes `50 + gained`; `fireResize()` → unchanged; then +40 more and `fireResize()` → at the new `scrollHeight` | the last step: the anchored value, expected the bottom. A build without decision 11 or 10 fails an earlier step |
+| `an older page cancelled before it lands does not leave Req 1 switched off` | decision 17(b) in the list: the same short-list fixture; the scroll loads the older page, held by a deferred MSW response that is never released before the cancel; `await act(() => queryClient.invalidateQueries({ queryKey: messageKeys.list(WORKSPACE_ID, CHANNEL) }))` — the default `cancelRefetch` cancels the page and the refetch answers the first page at once; wait until `queryClient.getQueryState(key)?.fetchStatus` is `'idle'` and "Loading older messages…" is gone; the rows are the same two. Then a scroll event at the bottom, grow +40, `fireResize()` → at the new `scrollHeight`. Release the held response at the end | the last step: unchanged, expected the bottom — no observer. A build with the observer but without 17(b) fails it the same way: `heightBeforePrepend` is still set, so `suspended()` holds it off |
 
 `MessageList.jump.test.tsx` — beside `does not pull to the bottom when a message arrives during the
 highlight`, with its fixture (`layoutEveryElement`, `stubScrollIntoView`, `cachedLatest`, a target):
@@ -308,6 +314,8 @@ With the file's `renderPanel`, `scroller()`, `arrives`, `reply`:
 | `scrolled up, a reaction on the last reply moves nothing — and back at the bottom it does` | Req 3 at the 80px boundary (`500 / 1000 / 420`): grow, `fireResize()` → 420; then `scrollTop` 500 and a scroll event; grow to 1100, `fireResize()` → 1100 | the second half: 500, expected 1100 |
 | `your own reply from far up, then its row settling taller, stays at the bottom` | *Where the rules meet* (own reply) and decision 12: `300 / 2000 / 0`, scroll event; `arrives` a reply by Ada → 2000 (as today); `giveLayout(log, { 300, 2040, 2000 })`, `fireResize()` → 2040 | 2000, expected 2040: no observer — and a build with the observer but without `settle()` in the layout effect also fails, because `wasAtBottom` is still false from the scroll at 0 |
 | `a prepend keeps its anchor, and growth after it still sticks` | Req 5 in the panel: `clientHeight` 150, `scrollHeight` = `articles × 100` (getter), `scrollTop` 0 — two replies: gap 50, at the bottom and at the top; the scroll loads the older page; the anchor gives 100; `fireResize()` → 100; one more reply's worth of height (+40 through the getter), `fireResize()` → the new `scrollHeight` | the last step: 100, expected 340 |
+| `a scroll to the top during a thread refetch does not switch growth off — and loads older replies after it` | decision 17(a), the reviewer's first path. Same fixture as the prepend test (`'older'` cursor on the first page); the no-cursor stub answers its first call at once and holds its second on a deferred promise (`messaging.get` takes a resolver that returns a promise — `test/api.ts:92`). `act(() => void queryClient.invalidateQueries({ queryKey: key }))` starts the held refetch; a scroll event at `scrollTop` 0 (near the top and at the bottom). Assert no `'older'` request was made while it was held (`requests()`, as the first scrolling test filters them). Release; wait until `getQueryState(key)?.fetchStatus` is `'idle'`. Grow +40, `fireResize()` → 240. Positive: `scrollTop` back to 0, a scroll event → "oldest" appears and the anchor holds (`scrollTop` grows by 100) | the growth step: 0, expected 240 — no observer. A build with the observer and today's unconditional `loadOlder` fails it too: the ref, set on the joined fetch, is never cleared |
+| `a page fetch cancelled by a thread refetch does not switch growth off` | decision 17(b), the reviewer's second path: same fixture; the `'older'` request held on a deferred promise; a scroll event at 0 starts it ("Loading older replies…" shows); `await act(() => queryClient.invalidateQueries({ queryKey: key }))` cancels it and the refetch answers the first page at once; wait for `fetchStatus` `'idle'`; the two replies only. A scroll event at 0, grow +40, `fireResize()` → 240. Release the held request at the end | 0, expected 240 — no observer; with the observer but without 17(b), the ref is still set |
 
 ## Task 5: The hook and both components (GREEN)
 
@@ -324,12 +332,19 @@ With the file's `renderPanel`, `scroller()`, `arrives`, `reply`:
     callback, so it sees this render's `jump.jumping`, not the one the observer was created under.
   - The layout effect's last line `setAtBottom(measure(element))` becomes `settle()`. Its early
     return for a missing scroller is unchanged; the hook notices the new element itself.
+  - Decision 17(b): after that effect, `useLayoutEffect(() => { if (!isFetchingNextPage)
+    heightBeforePrepend.current = null }, [isFetchingNextPage])`, with a comment saying why it
+    comes second.
   - Docblock: extend **Sticking to the bottom** with growth (Req 1) and its three suspensions.
 - [ ] `ThreadPanel.tsx`: drop `atLiveEnd` and the `STICK_THRESHOLD` import (keep `LOAD_THRESHOLD`);
   import `atLiveEnd` and `useStickToBottom`; `useStickToBottom(scroller, { wasAtBottom, suspended:
   () => heightBeforePrepend.current !== null })`; the layout effect ends with `settle()` on both
-  branches (after the anchor, and after the stick). Docblock: the *replies scroll* paragraph gains
-  growth.
+  branches (after the anchor, and after the stick). Decision 17: `loadOlder` returns first when
+  `queryClient.isFetching({ queryKey: threadKeys.detail(workspaceId, channelId, rootId), exact: true }) > 0`
+  (`useQueryClient`; the key memoised, since `loadOlder` is `useThreadJump`'s input); its docblock
+  says so, as `MessageList`'s does; and the same clearing effect as `MessageList`, on
+  `thread.isFetchingNextPage`, after the anchor effect. Docblock: the *replies scroll* paragraph
+  gains growth. Decision 18: no jump suspension here.
 - [ ] Run Tasks 2–4's files, then the whole Vitest suite and `typecheck`: 1570 + the new tests, or
   more, all passing. An existing test that now fails is not edited: it is a send-back to the
   test-writer, with the test and what it printed.
@@ -379,7 +394,8 @@ found, each with the test that now pins it down. Empty until then.*
 
 - **Issue coverage:** Req 1 → Tasks 2–4 (growth tests), 5; Req 2 → Task 3's `it.each` over four
   causes and the divider; Req 3 → Task 3 scrolled-up, Task 4 at 80px; Req 4 → Task 3 jump and
-  window; Req 5 → Task 3 and Task 4 prepend; Req 6 → Task 3 reading (both), Task 2 `settle`; Req 7 →
+  window; Req 5 → Task 3 and Task 4 prepend, and the suspension ending when no page lands → Task 3
+  cancelled page, Task 4 refetch-join and cancelled page (decision 17); Req 6 → Task 3 reading (both), Task 2 `settle`; Req 7 →
   nothing added, by decision 1/7 (a shrink re-scrolls only if heights changed and the reader was at
   the bottom, which the browser's clamping already leaves at the bottom). *Where the rules meet*: one
   scroll → Task 3; read marking → Task 3 reading; the scroll race → Task 3 (both orders); own reply →
@@ -396,4 +412,24 @@ found, each with the test that now pins it down. Empty until then.*
   new mount and a new observer; `fullScreen` keeps the same element (Task 4).
 - **Known ripple:** `setup.ts` and `layout.ts` are test helpers, so they are RED work (Task 1).
   `MessageList`'s layout effect now writes `wasAtBottom`; if an existing test depended on the old
-  value, that is a send-back, not a GREEN edit.
+  value, that is a send-back, not a GREEN edit. `ThreadPanel`'s `loadOlder` now skips while the
+  thread is fetching: the existing `scrolling to the top loads older replies…` test scrolls only
+  after the first page has settled, so it is unaffected.
+
+## Review responses
+
+Round 1 (`reviews/plan-reviewer-1.md`):
+
+1. **Fixed.** Decision 17: `ThreadPanel`'s `loadOlder` records the anchor only when a page fetch
+   will really start (as `MessageList`'s does), and both components clear `heightBeforePrepend`
+   whenever `isFetchingNextPage` turns false, after the anchor effect — so a joined, cancelled or
+   failed page fetch can't leave Req 1 off. Decision 11 points to it. Tests: Task 4 *a scroll to the
+   top during a thread refetch…* (the first path, with the "older replies still load" positive) and
+   *a page fetch cancelled by a thread refetch…* (the second), and Task 3 *an older page cancelled
+   before it lands…* for the list; each expected red says it fails at RED for want of the observer,
+   and names the observer-without-17 build it also fails. Task 5 carries the code.
+2. **Fixed.** Decision 18 (**assumed**): the panel's reply-link jump does not hold Req 1 off, with
+   the reason and the cost of changing it.
+3. **Fixed.** Decision 10 and Task 2's behaviour: every callback that finds the pair changed records
+   it before the guards. New Task 2 test *a height change seen while held off…*; the *each hold it
+   off alone* test now grows before every fire.
