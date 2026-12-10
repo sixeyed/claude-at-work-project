@@ -5,3 +5,4 @@
 09 test-writer: for i in 1 2 3 4; do npm --prefix src/frontend test -- src/features/channels/MessageList.growth.test.tsx 2>&1 | grep -E "unread divider|Tests " ; done
 10 test-reviewer: cd /home/runner/work/claude-at-work-project/caw-gh-59/docs/plans/gh-59 && ls -R . | head -50 && git status --short | head -30
 11 code-writer: cd src/frontend && npm test -- src/features/channels/useStickToBottom.test.tsx 2>&1 | tail -20
+13 acceptance-reviewer: cd /home/runner/work/claude-at-work-project/caw-gh-59; git status --short; (scripts/smoke.sh --out build/acceptance/standard 2>&1 | tail -30)
