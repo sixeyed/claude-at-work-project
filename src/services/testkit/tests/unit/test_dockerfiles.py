@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
-SERVICES = ("auth", "messaging", "canvas", "asset", "worker")
+SERVICES = ("auth", "messaging", "canvas", "asset", "worker", "demo")
 
 
 def member_roots() -> set[str]:

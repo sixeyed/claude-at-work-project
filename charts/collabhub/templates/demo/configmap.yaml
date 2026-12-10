@@ -1,0 +1,23 @@
+{{- $component := .Values.components.demo }}
+{{- if and .Values.demo.enabled $component.enabled }}
+{{- $ctx := dict "root" $ "name" "demo" }}
+# Demo — the replay component (register D60). Only in demo mode: it resets the demo, then
+# posts the rest of the seed corpus through the services' own APIs.
+#
+# Non-secret config only (Conventions §8). Its Secret, `collabhub-demo`, holds the store
+# addresses and the `demo` client's secret. The service addresses are in-cluster Services:
+# the team's tokens never go through the ingress. DEMO_MODE is not a per-component choice —
+# the component exists only when the deploy is a demo, so it is always on here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "collabhub.componentFullname" $ctx }}
+  labels:
+    {{- include "collabhub.labels" $ctx | nindent 4 }}
+data:
+  {{- range $key, $value := $component.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+  DEMO_MODE: "true"
+  APP_ORIGIN: {{ required "origin is empty: the demo component's links are built from it (scripts/deploy.sh sets it from APP_ORIGIN)" $.Values.origin | quote }}
+{{- end }}

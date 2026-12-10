@@ -16,7 +16,6 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from auth.db import build_engine, build_sessions
@@ -27,6 +26,7 @@ from auth.oidc import build_clients
 from auth.routers import auth as auth_routes
 from auth.routers import demo as demo_routes
 from auth.routers import federation as federation_routes
+from auth.routers import internal as internal_routes
 from auth.routers import preferences as preference_routes
 from auth.routers import users as user_routes
 from auth.routers import wellknown as wellknown_routes
@@ -38,6 +38,7 @@ from shared import (
     SecurityConfig,
     StaticKeySource,
     build_health_router,
+    cache_client,
     install_cors,
     install_problem_handlers,
     install_security,
@@ -56,7 +57,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
     engine = build_engine(settings.postgres_dsn)
     sessions = build_sessions(engine)
-    redis_client = aioredis.from_url(settings.redis_cache_url, decode_responses=True)
+    redis_client = cache_client(settings.redis_cache_url)
 
     oidc_clients = build_clients(settings.oidc_providers)
 
@@ -118,6 +119,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
     app.include_router(wellknown_routes.router)
     app.include_router(demo_routes.router)
+    app.include_router(internal_routes.router)
     app.include_router(federation_routes.router)
     app.include_router(auth_routes.router)
     app.include_router(user_routes.router)

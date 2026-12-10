@@ -1,17 +1,17 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `5da0d372b46a`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `db4a549c54a0`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ❌ failed | | | | ⚠️ `fa2d28a73bf5-dirty` |
-| Unit | ✅ passed | 3575 | 0 | 11 | `5da0d372b46a` |
-| Integration | ✅ passed | 883 | 0 | 0 | `5da0d372b46a` |
-| End-to-end | ✅ passed | 36 | 0 | 0 | ⚠️ `fa2d28a73bf5-dirty` |
+| Lint | ✅ passed | | | | `db4a549c54a0` |
+| Unit | ✅ passed | 3675 | 0 | 11 | `db4a549c54a0` |
+| Integration | ✅ passed | 900 | 0 | 0 | ⚠️ `ed847674e56a-dirty` |
+| End-to-end | ✅ passed | 36 | 0 | 0 | ⚠️ `ed847674e56a-dirty` |
 
-> ⚠️ Lint was recorded at another revision.
+> ⚠️ Integration was recorded at another revision.
 
 > ⚠️ End-to-end was recorded at another revision.
 
@@ -208,13 +208,13 @@ None.
 
 | Service | Unit | Integration |
 |---|---|---|
-| asset | ✅ 41 passed | ✅ 35 passed |
-| auth | ✅ 122 passed | ✅ 190 passed |
-| canvas | ✅ 74 passed | ✅ 76 passed |
-| messaging | ✅ 232 passed | ✅ 420 passed |
-| other | ✅ 1185 passed, 11 skipped | ✅ 113 passed |
-| shared | ✅ 117 passed | ✅ 26 passed |
-| testkit | ✅ 215 passed | ✅ 6 passed |
+| asset | ✅ 41 passed | ✅ 36 passed |
+| auth | ✅ 125 passed | ✅ 198 passed |
+| canvas | ✅ 74 passed | ✅ 77 passed |
+| messaging | ✅ 232 passed | ✅ 421 passed |
+| other | ✅ 1270 passed, 11 skipped | ✅ 119 passed |
+| shared | ✅ 118 passed | ✅ 26 passed |
+| testkit | ✅ 226 passed | ✅ 6 passed |
 | worker | ✅ 19 passed | ✅ 17 passed |
 | frontend | ✅ 1570 passed | — |
 
@@ -225,7 +225,7 @@ Unit tests only.
 | Package | Lines | Branches |
 |---|---|---|
 | asset | `██████░░░░` 66% | `█████░░░░░` 54% |
-| auth | `██████░░░░` 62% | `██░░░░░░░░` 23% |
+| auth | `██████░░░░` 62% | `██░░░░░░░░` 24% |
 | canvas | `██████░░░░` 62% | `███░░░░░░░` 38% |
 | contracts | `██████████` 100% | — |
 | messaging | `█████░░░░░` 57% | `███░░░░░░░` 36% |

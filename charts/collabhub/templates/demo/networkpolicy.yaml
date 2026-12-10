@@ -1,0 +1,33 @@
+{{- $component := .Values.components.demo }}
+{{- if and .Values.demo.enabled $component.enabled .Values.networkPolicy.enabled }}
+{{- $ctx := dict "root" $ "name" "demo" }}
+# Demo — nothing may reach it; its port answers kubelet probes only, which come from the
+# node. Reaches exactly what the reset and the replay reach: the four databases, R1 (the
+# cycle id), R3 (the opening's index jobs), Elasticsearch and the object store (emptied by
+# the reset), and Auth, Messaging and Canvas, which it calls by their in-cluster Services.
+# Not Asset, the Worker or the collector: it uploads nothing and exports no traces.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "collabhub.componentFullname" $ctx }}
+  labels:
+    {{- include "collabhub.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "collabhub.selectorLabels" $ctx | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    {{- include "collabhub.egressToPeer" (dict "root" $ "name" "demo" "peer" "dns") | nindent 4 }}
+    {{- include "collabhub.egressToPeer" (dict "root" $ "name" "demo" "peer" "postgres") | nindent 4 }}
+    {{- include "collabhub.egressToPeer" (dict "root" $ "name" "demo" "peer" "redisCache") | nindent 4 }}
+    {{- include "collabhub.egressToPeer" (dict "root" $ "name" "demo" "peer" "redisStreams") | nindent 4 }}
+    {{- include "collabhub.egressToPeer" (dict "root" $ "name" "demo" "peer" "elasticsearch") | nindent 4 }}
+    {{- include "collabhub.egressToPeer" (dict "root" $ "name" "demo" "peer" "objectStore") | nindent 4 }}
+    {{- include "collabhub.egressToComponent" (dict "root" $ "target" "auth") | nindent 4 }}
+    {{- include "collabhub.egressToComponent" (dict "root" $ "target" "messaging") | nindent 4 }}
+    {{- include "collabhub.egressToComponent" (dict "root" $ "target" "canvas") | nindent 4 }}
+{{- end }}

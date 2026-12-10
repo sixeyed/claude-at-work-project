@@ -4,6 +4,9 @@
 #   scripts/build.sh                  every component
 #   scripts/build.sh auth messaging   only these
 #   scripts/build.sh --push           build, then push to IMAGE_REGISTRY
+#   scripts/build.sh demo             the demo replay's image: the seed package (release
+#                                     seed-v$SEED_VERSION, default 1) is downloaded, checked
+#                                     and baked in. A bare build adds it when DEMO_MODE is on.
 #
 # Images are tagged ${IMAGE_REGISTRY}/collabhub/<component>:${IMAGE_TAG}; the
 # defaults are in scripts/lib/common.sh. The frontend's VITE_* URLs default to
@@ -25,13 +28,20 @@ while [ $# -gt 0 ]; do
             ;;
         -*) die "unknown option '$1'" ;;
         *)
-            is_component "$1" || die "unknown component '$1' (expected: ${COMPONENTS[*]})"
+            is_component "$1" || die "unknown component '$1' (expected: ${COMPONENTS[*]} demo)"
             selected+=("$1")
             ;;
     esac
     shift
 done
-[ ${#selected[@]} -gt 0 ] || selected=("${COMPONENTS[@]}")
+if [ ${#selected[@]} -eq 0 ]; then
+    selected=("${COMPONENTS[@]}")
+    # The demo image needs the seed package, which is a release download: only a demo
+    # deploy builds it unasked.
+    if demo_enabled; then
+        selected+=(demo)
+    fi
+fi
 
 require_cmd docker git
 
@@ -54,6 +64,12 @@ for component in "${selected[@]}"; do
             --build-arg "VITE_CANVAS_URL=${VITE_CANVAS_URL-}"
             --build-arg "VITE_ASSET_URL=${VITE_ASSET_URL-}"
         )
+    fi
+
+    if [ "$component" = demo ]; then
+        # The package goes into the image (docker/demo/Dockerfile): it is what the component
+        # replays. Fetched and checked here, before docker runs, as scripts/seed.sh does.
+        args+=(--build-arg "SEED_PACKAGE=$(seed_package "${SEED_VERSION:-1}")")
     fi
 
     log "building $ref"

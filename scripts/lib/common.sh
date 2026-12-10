@@ -22,9 +22,10 @@
 #   BRANCH          the branch a `deploy.sh preview` is named after. Default: the
 #                   checked-out branch.
 #   DEMO_MODE       1 or true: the app is the public read-only demo, signed in as one
-#                   shared viewer (register D58). `deploy.sh app`, `up` and
-#                   `preview up` carry it into the chart; `preview up` also seeds the
-#                   viewer. Default: off. Any other value is refused.
+#                   shared viewer (register D58). `deploy.sh infra`, `app`, `up` and
+#                   `preview up` carry it into the charts, and the `demo` component
+#                   resets and replays the demo (register D60); a build then includes
+#                   its image. Default: off. Any other value is refused.
 #   PREVIEW_STATE_ROOT  where previews keep their tunnel pids, logs and URLs.
 #                   Default: <git common dir>/collabhub-previews.
 #
@@ -98,9 +99,11 @@ require_cmd() {
     done
 }
 
+# The six components, and `demo`: an image of its own (docker/demo/) that only a demo deploy
+# runs, so a bare build or an image check adds it only when DEMO_MODE is on.
 is_component() {
     local c
-    for c in "${COMPONENTS[@]}"; do
+    for c in "${COMPONENTS[@]}" demo; do
         [ "$c" = "$1" ] && return 0
     done
     return 1
@@ -131,6 +134,41 @@ demo_helm_args() {
     local value
     value="$(_demo_mode_value)" || exit 1
     [ "$value" = off ] || printf '%s\n' --set demo.enabled=true
+}
+
+# Refuses a seed package whose checksum is not the one beside it. $1 is the package; its
+# `.sha256` is the same path plus the suffix.
+verify_seed_package() {
+    local package="$1" expected actual
+    [ -f "$package" ] || die "no package at $package"
+    [ -f "$package.sha256" ] || die "no checksum at $package.sha256"
+    log "Checking $package"
+    expected=$(cut -d' ' -f1 <"$package.sha256")
+    actual=$(shasum -a 256 "$package" | cut -d' ' -f1)
+    [ "$expected" = "$actual" ] || die "checksum mismatch for $package"
+}
+
+# The seed package (a GitHub Release asset of sixeyed/claude-at-work-project) for release
+# $1, downloaded into build/seed when it is not there, and checked against its checksum.
+# Prints its path relative to the repo root — what the demo image's build context wants.
+# Used by seed.sh and by `build.sh demo`.
+seed_package() {
+    local version="$1" dir=build/seed package
+    package="$dir/seed-v$version.tar.gz"
+    mkdir -p "$REPO_ROOT/$dir"
+    if [ ! -f "$REPO_ROOT/$package" ]; then
+        log "Downloading seed-v$version"
+        if command -v gh >/dev/null 2>&1; then
+            gh release download "seed-v$version" --repo sixeyed/claude-at-work-project \
+                --dir "$REPO_ROOT/$dir" --pattern "seed-v$version.tar.gz*" --clobber
+        else
+            local base="https://github.com/sixeyed/claude-at-work-project/releases/download/seed-v$version"
+            curl -fsSL -o "$REPO_ROOT/$package" "$base/seed-v$version.tar.gz"
+            curl -fsSL -o "$REPO_ROOT/$package.sha256" "$base/seed-v$version.tar.gz.sha256"
+        fi
+    fi
+    verify_seed_package "$REPO_ROOT/$package"
+    printf '%s' "$package"
 }
 
 image_ref() { printf '%scollabhub/%s:%s' "${IMAGE_REGISTRY:+$IMAGE_REGISTRY/}" "$1" "$IMAGE_TAG"; }

@@ -21,16 +21,28 @@ OPENING_DAYS = 14
 _LATEST_BEFORE_NOW = timedelta(minutes=1)
 
 
-def opening(pkg: Package, *, days: int = OPENING_DAYS) -> Package:
-    """The messages dated before the first message plus `days`, and no designs.
+def cutoff(pkg: Package, *, days: int = OPENING_DAYS) -> datetime | None:
+    """The instant the opening ends and the replay begins: the first message plus `days`.
 
-    "First" is the least `created_at`, not the first in the list. The cutoff is strict. A reply
-    whose root is not kept is dropped with it, so a thread never loads without its root.
+    "First" is the least `created_at`, not the first in the list; None for a package with no
+    messages. `opening` keeps what is before it and `seed.replay.plan.replayed` what is at or
+    after it, so the two meet at one instant by construction.
     """
     if not pkg.messages:
+        return None
+    return min(m.created_at for m in pkg.messages) + timedelta(days=days)
+
+
+def opening(pkg: Package, *, days: int = OPENING_DAYS) -> Package:
+    """The messages dated before the cutoff, and no designs.
+
+    The cutoff is strict. A reply whose root is not kept is dropped with it, so a thread
+    never loads without its root.
+    """
+    end = cutoff(pkg, days=days)
+    if end is None:
         return replace(pkg, designs=[])
-    cutoff = min(m.created_at for m in pkg.messages) + timedelta(days=days)
-    early = [m for m in pkg.messages if m.created_at < cutoff]
+    early = [m for m in pkg.messages if m.created_at < end]
     kept_ids = {m.id for m in early}
     kept = [m for m in early if m.thread_root is None or m.thread_root in kept_ids]
     return replace(pkg, messages=kept, designs=[])

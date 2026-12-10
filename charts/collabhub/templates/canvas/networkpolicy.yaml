@@ -1,9 +1,14 @@
 {{- $component := .Values.components.canvas }}
 {{- if and $component.enabled .Values.networkPolicy.enabled }}
 {{- $ctx := dict "root" $ "name" "canvas" }}
+{{- $callers := list "worker" }}
+{{- if and .Values.demo.enabled .Values.components.demo.enabled }}
+{{- $callers = append $callers "demo" }}
+{{- end }}
 # Canvas — reached by the browser through the ingress (REST, and the WebSocket
-# at /canvas/socket.io) and by the Worker for document state and its sweep
-# endpoint. Reaches Postgres, R1 (configured; nothing is cached there yet), R2 for
+# at /canvas/socket.io), by the Worker for document state and its sweep
+# endpoint, and in demo mode by the demo component, which draws designs over
+# the socket. Reaches Postgres, R1 (configured; nothing is cached there yet), R2 for
 # the relay, and Auth for JWKS. Canvas produces no jobs, so no R3 (doc 03).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -20,7 +25,7 @@ spec:
     - Egress
   ingress:
     {{- include "collabhub.ingressFromController" $ctx | nindent 4 }}
-    {{- include "collabhub.ingressFromComponents" (dict "root" $ "from" (list "worker")) | nindent 4 }}
+    {{- include "collabhub.ingressFromComponents" (dict "root" $ "from" $callers) | nindent 4 }}
   egress:
     {{- include "collabhub.egressToPeer" (dict "root" $ "name" "canvas" "peer" "dns") | nindent 4 }}
     {{- include "collabhub.egressToPeer" (dict "root" $ "name" "canvas" "peer" "postgres") | nindent 4 }}

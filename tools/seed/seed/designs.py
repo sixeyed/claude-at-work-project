@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from pycrdt import Doc, Map
 
 from seed.ids import uuid7_at
-from seed.model import Bible, Design, DesignShare, SeedMessage
+from seed.model import Bible, Design, DesignShape, DesignShare, SeedMessage
 
 #: Designs shipped in the story with gh-12, so nobody draws one before this.
 DESIGNS_FROM = date(2026, 11, 30)
@@ -83,23 +83,45 @@ def shape_ids(design: Design) -> list[str]:
     return [str(uuid7_at(at, i, key=f"shape:{design.id}:{i}")) for i in range(len(design.shapes))]
 
 
+def _shape_fields(z: int, s: DesignShape) -> dict:
+    fields = {
+        "type": s.type, "x": s.x, "y": s.y, "width": s.width, "height": s.height,
+        "rotation": s.rotation,
+        "fill": s.fill or (INK if s.type == "text" else BLUE),
+        "stroke": s.stroke or INK,
+        "z": z,
+    }  # fmt: skip
+    if s.type == "text":
+        fields["text"] = s.text
+    return fields
+
+
 def design_state(design: Design) -> bytes:
     """The design's whole drawing as one Yjs update, `z` in the order the shapes are listed."""
     doc = Doc(client_id=_CLIENT_ID)
     shapes = doc.get("shapes", type=Map)
     with doc.transaction():
         for z, (sid, s) in enumerate(zip(shape_ids(design), design.shapes, strict=True)):
-            fields = {
-                "type": s.type, "x": s.x, "y": s.y, "width": s.width, "height": s.height,
-                "rotation": s.rotation,
-                "fill": s.fill or (INK if s.type == "text" else BLUE),
-                "stroke": s.stroke or INK,
-                "z": z,
-            }  # fmt: skip
-            if s.type == "text":
-                fields["text"] = s.text
-            shapes[sid] = Map(fields)
+            shapes[sid] = Map(_shape_fields(z, s))
     return doc.get_update()
+
+
+def shape_updates(design: Design) -> list[bytes]:
+    """One Yjs update per shape, in order: the replay draws a design one shape at a time.
+
+    Built on one `Doc` with `design_state`'s client id, shape ids and fields, so applying every
+    update in order gives exactly the state the loader stores. Each update is what its own
+    transaction added (the state-vector diff), so one update alone is not the whole drawing.
+    """
+    doc = Doc(client_id=_CLIENT_ID)
+    shapes = doc.get("shapes", type=Map)
+    updates: list[bytes] = []
+    for z, (sid, s) in enumerate(zip(shape_ids(design), design.shapes, strict=True)):
+        before = doc.get_state()
+        with doc.transaction():
+            shapes[sid] = Map(_shape_fields(z, s))
+        updates.append(doc.get_update(before))
+    return updates
 
 
 def design_link(design: Design) -> str:

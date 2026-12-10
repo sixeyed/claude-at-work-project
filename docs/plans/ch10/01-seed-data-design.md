@@ -160,10 +160,22 @@ designs. The opening is moved in time by one shift so its newest message is a mi
 then a new `demo:cycle` is written to R1 last. It needs `DEMO_MODE` on in the caller's environment. A
 `seed load` and a `seed reset` hold one Postgres advisory lock, so they never run together.
 
+**Replaying a demo (register D60).** In a demo deploy the `demo` component runs `seed replay <package>`
+(`tools/seed/seed/replay/`): the reset above, then everything after the opening's cutoff, except design
+shares and their replies, posted **through Messaging's and Canvas's own APIs** as the people who wrote it —
+so a visitor sees it arrive live. Each person's token comes from Auth's internal `act-as`. Messages go in
+seed order, each gap capped at 2 hours and scaled so the last lands `DEMO_CYCLE_HOURS` (6) after the cycle
+began; a reply goes under its root's *server* id (a seed-id → server-id map, the opening mapping to itself);
+reactions follow their message by 5–90 s; the designs start across the first fifth of the cycle and are drawn
+a shape every 2–3 s over the `/canvas` socket with the owner's cursor. A failed write is retried 2, 4, 8 s
+apart, then logged and skipped. A minute after the last message the reset runs and the next cycle starts.
+`GET /status` shows the cycle (`kubectl port-forward deploy/collabhub-demo 8000`).
+
 ## Where it lives
 
-- `tools/seed/`: a dev-only uv workspace member, like `tools/delivery`, holding the generator
-  (stages 1–6), the loader and `style.yaml`. Its tests read a test bible in
+- `tools/seed/`: a uv workspace member, like `tools/delivery`, holding the generator
+  (stages 1–6), the loader, the replay and `style.yaml`. The generator and loader are dev tools; the
+  replay is also installed by the `demo` image (`docker/demo/`, built by `scripts/build.sh demo`). Its tests read a test bible in
   `tests/fixtures/story/`; the tests of the real story run only where it is unpacked.
 - Neither the generated messages nor the story is committed. Each release `seed-vN` has two
   assets: `seed-vN.tar.gz`, the package `scripts/seed.sh` loads, and `seed-vN-story.tar.gz`,

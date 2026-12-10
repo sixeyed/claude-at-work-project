@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 
 [manifest]
@@ -493,8 +493,13 @@ dependencies = [
     { name = "collabhub-messaging" },
     { name = "collabhub-shared" },
     { name = "collabhub-worker" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pycrdt" },
     { name = "pydantic" },
+    { name = "python-socketio", extra = ["asyncio-client"] },
     { name = "pyyaml" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -507,8 +512,13 @@ requires-dist = [
     { name = "collabhub-messaging", editable = "src/services/messaging" },
     { name = "collabhub-shared", editable = "src/services/shared" },
     { name = "collabhub-worker", editable = "src/services/worker" },
+    { name = "fastapi", specifier = ">=0.140.7" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pycrdt", specifier = ">=0.12.50" },
     { name = "pydantic", specifier = ">=2.9" },
+    { name = "python-socketio", extras = ["asyncio-client"], specifier = ">=5.16.4" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "uvicorn", specifier = ">=0.51.0" },
 ]
 
 [[package]]

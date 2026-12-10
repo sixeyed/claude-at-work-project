@@ -1,8 +1,13 @@
 {{- $component := .Values.components.messaging }}
 {{- if and $component.enabled .Values.networkPolicy.enabled }}
 {{- $ctx := dict "root" $ "name" "messaging" }}
+{{- $callers := list "worker" }}
+{{- if and .Values.demo.enabled .Values.components.demo.enabled }}
+{{- $callers = append $callers "demo" }}
+{{- end }}
 # Messaging — reached by the browser through the ingress (REST and the
-# /messaging WebSocket) and by the Worker for its internal sweep endpoint.
+# /messaging WebSocket), by the Worker for its internal sweep endpoint, and in demo
+# mode by the demo component, which posts and reacts through the REST API.
 # Reaches Postgres, all three Redis instances (R3 to enqueue jobs:index),
 # Elasticsearch read-only for GET /search/messages (register D8c), Auth for JWKS
 # and its own service token, and Asset for the attachment claim and download URLs.
@@ -21,7 +26,7 @@ spec:
     - Egress
   ingress:
     {{- include "collabhub.ingressFromController" $ctx | nindent 4 }}
-    {{- include "collabhub.ingressFromComponents" (dict "root" $ "from" (list "worker")) | nindent 4 }}
+    {{- include "collabhub.ingressFromComponents" (dict "root" $ "from" $callers) | nindent 4 }}
   egress:
     {{- include "collabhub.egressToPeer" (dict "root" $ "name" "messaging" "peer" "dns") | nindent 4 }}
     {{- include "collabhub.egressToPeer" (dict "root" $ "name" "messaging" "peer" "postgres") | nindent 4 }}
