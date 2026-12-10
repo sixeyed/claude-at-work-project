@@ -84,6 +84,12 @@ def ada_is_asked_to_sign_in(ada: ChatPage, base_url: str) -> None:
     assert SignInPage(ada.page, base_url).is_shown(), ada.page.url
 
 
+@then("Ada is asked to pick a channel")
+def ada_is_asked_to_pick_a_channel(ada: ChatPage) -> None:
+    """After a switch from a channel page: the Pick-a-channel page, not the old channel's error."""
+    assert ada.is_asking_to_pick_a_channel(), ada.page.url
+
+
 @then("they are asked to sign in")
 def stranger_is_asked_to_sign_in(stranger: ChatPage, base_url: str) -> None:
     assert SignInPage(stranger.page, base_url).is_shown(), stranger.page.url
