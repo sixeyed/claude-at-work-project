@@ -17,6 +17,9 @@ import { DesignView } from './features/canvas/DesignView'
 import { ChannelView } from './features/channels/ChannelView'
 import { ChatLayout } from './features/channels/ChatLayout'
 import { useChannels } from './features/channels/useChannels'
+import { WorkspaceLanding } from './features/channels/SwitchLanding'
+import { useSwitchedAway } from './features/channels/useSwitchedAway'
+import { landingPath } from './features/channels/workspaceLanding'
 import { DemoRestartedNotice } from './features/demo/DemoRestartedNotice'
 import { useDemoCycle } from './features/demo/useDemoCycle'
 import { MentionsPage } from './features/mentions/MentionsPage'
@@ -137,8 +140,8 @@ function Home() {
   const channels = useChannels(session?.accessToken ?? '', session?.activeWorkspaceId ?? null)
   if (!session?.readOnly) return <NoChannelSelected />
   if (channels.isPending) return null
-  const general = channels.data?.find((channel) => channel.name === 'general')
-  return general ? <Navigate to={`/c/${general.id}`} replace /> : <NoChannelSelected />
+  const landing = landingPath(channels.data ?? [])
+  return landing === '/' ? <NoChannelSelected /> : <Navigate to={landing} replace />
 }
 
 function NoChannelSelected() {
@@ -155,7 +158,20 @@ function NotFound() {
 
 function ChannelRoute() {
   const state = useSession()
+  const switchedAway = useSwitchedAway(
+    state.status === 'signedIn' ? state.session.activeWorkspaceId : null,
+  )
   if (state.status !== 'signedIn') return null
+  // The workspace changed under this address: the channel belongs to the old one, so it is
+  // never asked for under the new token. The landing replaces the address.
+  if (switchedAway) {
+    return (
+      <WorkspaceLanding
+        accessToken={state.session.accessToken}
+        workspaceId={state.session.activeWorkspaceId}
+      />
+    )
+  }
   return (
     <ChannelView
       accessToken={state.session.accessToken}

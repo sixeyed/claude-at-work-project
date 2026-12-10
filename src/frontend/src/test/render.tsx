@@ -17,10 +17,18 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, renderHook, type RenderOptions } from '@testing-library/react'
+import { act, render, renderHook, type RenderOptions } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, type ReactElement, type ReactNode } from 'react'
-import { MemoryRouter, Route, Routes, useLocation, type Location } from 'react-router-dom'
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  type Location,
+  type NavigateFunction,
+} from 'react-router-dom'
 
 import { SocketProvider } from '../lib/realtime/SocketProvider'
 import { asSocket, FakeSocket } from './socket'
@@ -47,12 +55,24 @@ function LocationSpy({ onChange }: { onChange: (location: Location) => void }) {
   return null
 }
 
+/** Holds the router's `navigate`, so a test can press Back the way a browser does. */
+function NavigateSpy({ into }: { into: { current: NavigateFunction | null } }) {
+  const navigate = useNavigate()
+  useEffect(() => {
+    into.current = navigate
+  }, [navigate, into])
+  return null
+}
+
 function setUp({ route = '/', path, queryClient, socket }: ProviderOptions) {
   const client = queryClient ?? createTestQueryClient()
   const fake = socket === undefined ? new FakeSocket('test-token') : socket
   const seen: { current: Location | null } = { current: null }
+  const visits: string[] = []
+  const navigator: { current: NavigateFunction | null } = { current: null }
   const onLocation = (location: Location) => {
     seen.current = location
+    visits.push(location.pathname + location.search)
   }
 
   function Providers({ children }: { children: ReactNode }) {
@@ -69,6 +89,7 @@ function setUp({ route = '/', path, queryClient, socket }: ProviderOptions) {
               children
             )}
             <LocationSpy onChange={onLocation} />
+            <NavigateSpy into={navigator} />
           </SocketProvider>
         </MemoryRouter>
       </QueryClientProvider>
@@ -80,7 +101,19 @@ function setUp({ route = '/', path, queryClient, socket }: ProviderOptions) {
     return seen.current
   }
 
-  return { Providers, queryClient: client, socket: fake, location }
+  /** `pathname + search` of every location the router showed, in order, the first included. */
+  const visited = () => [...visits]
+
+  /** The browser's Back: the router's `navigate(-1)`, inside `act`. */
+  const back = async () => {
+    const navigate = navigator.current
+    if (!navigate) throw new Error('the router has not rendered')
+    await act(async () => {
+      await navigate(-1)
+    })
+  }
+
+  return { Providers, queryClient: client, socket: fake, location, visited, back }
 }
 
 export function renderWithProviders(

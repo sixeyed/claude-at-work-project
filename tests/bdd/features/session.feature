@@ -39,6 +39,7 @@ Feature: Sessions
     And Ada has created a public channel named "general"
     When Ada switches to the "ada's Workspace" workspace
     Then Ada sees the "ada's Workspace" workspace
+    And Ada is asked to pick a channel
     And "general" is not in Ada's channel list
     When Ada reloads CollabHub
     Then Ada sees the "ada's Workspace" workspace

@@ -417,6 +417,21 @@ class ChatPage:
         self.page.locator(f'[data-testid="workspace-option"][data-workspace-name="{name}"]').click()
         expect(self.page.get_by_test_id("workspace-name")).to_have_text(name)
 
+    def is_asking_to_pick_a_channel(self) -> bool:
+        """Whether the app is on `/` saying "Pick a channel", with no channel error anywhere.
+
+        All three, waited for together: a page that kept the old channel's address shows
+        `channel-error` and a path of `/c/…`, and a page that only passed through `/` would
+        not still be on it once the others hold.
+        """
+        return _holds(
+            lambda: (
+                expect(self.page.get_by_test_id("no-channel-selected")).to_be_visible(),
+                expect(self.page.get_by_test_id("channel-error")).to_have_count(0),
+                expect(self.page).to_have_url(re.compile(r"^[^/]*//[^/]+/?(\?.*)?$")),
+            )
+        )
+
     # --- settings ---------------------------------------------------------
 
     def open_settings(self) -> None:
