@@ -32,9 +32,10 @@ import {
   messageIdAt,
   WORKSPACE_ID,
 } from '../../test/factories'
-import { layoutEveryElement, stubScrollIntoView } from '../../test/layout'
+import { giveLayout, layoutEveryElement, stubScrollIntoView } from '../../test/layout'
 import { setPageAttention } from '../../test/page'
 import { renderWithProviders } from '../../test/render'
+import { fireResize, resizeObserved } from '../../test/resize'
 import { FakeSocket } from '../../test/socket'
 import { useChatStore } from '../../stores/chat'
 import { MessageList } from './MessageList'
@@ -470,6 +471,82 @@ describe('MessageList — a window short of the present', () => {
 
       expect(await screen.findByText('sent from the window', {}, WAIT)).toBeInTheDocument()
     })
+  })
+
+  // gh-59: growth keeps a reader at the bottom, but never in a window short of the present.
+  it('a detached window is not pulled down by growth; after Jump to latest the new list is', async () => {
+    const held = deferred()
+    // The present's page is held too, so the list is seen to be replaced, not patched.
+    const present = deferred()
+    const asked = serveHistory({ 'newer:n12': held.promise, plain: present.promise })
+    await openWindow()
+    // Past the link's highlight, so only the detachment can be what holds growth off.
+    await sleep(2100)
+    // The reader is at the bottom of the window; the newer page they asked for is held,
+    // so the list stays detached with `wasAtBottom` true.
+    atBottom()
+    await vi.waitFor(() => expect(newerAsked(asked)).toHaveLength(1), WAIT)
+    expect(jumpToLatest()).toBeInTheDocument()
+    const old = scrollerEl()
+
+    const during = giveLayout(old, { clientHeight: 500, scrollHeight: 1300, scrollTop: 700 })
+    fireResize()
+    expect(during.writes).toEqual([])
+    expect(old.scrollTop).toBe(700)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }))
+    await screen.findByText('Loading messages…', {}, WAIT)
+    expect(old).not.toBeInTheDocument()
+    present.release()
+    await screen.findByText('message 16', {}, WAIT)
+    expect(jumpToLatest()).not.toBeInTheDocument()
+    held.release()
+
+    // The present's page mounts a new scroller, observed from the start.
+    const fresh = scrollerEl()
+    expect(fresh).not.toBe(old)
+    expect(resizeObserved()).toContain(fresh)
+    expect(resizeObserved()).not.toContain(old)
+    giveLayout(fresh, { clientHeight: 500, scrollHeight: 1300, scrollTop: 1200 })
+    fireResize()
+    expect(fresh.scrollTop).toBe(1300)
+  })
+
+  it('the page that reaches the present is not jumped past by a later growth', async () => {
+    serveHistory()
+    await openWindow()
+    // Past the link's highlight: after this only the measurement can stop a stick.
+    await sleep(2100)
+    const element = scrollerEl()
+    // 100px a message plus 800 of padding, and `extra` for a row that grows.
+    const state = { extra: 0 }
+    Object.defineProperty(element, 'scrollHeight', {
+      configurable: true,
+      get: () => element.querySelectorAll('article').length * 100 + 800 + state.extra,
+    })
+    const toBottom = () => {
+      element.scrollTop = element.scrollHeight - 500
+      fireEvent.scroll(element)
+    }
+
+    toBottom()
+    await screen.findByText('message 14', {}, WAIT)
+    toBottom()
+    await screen.findByText('message 16', {}, WAIT)
+    await vi.waitFor(() => expect(jumpToLatest()).not.toBeInTheDocument())
+    // The last page landed below the reader: they have not moved and are 200px up.
+    expect(element.scrollTop).toBe(1000)
+    expect(element.scrollHeight - element.scrollTop - 500).toBeGreaterThan(80)
+
+    state.extra = 40
+    fireResize()
+    expect(element.scrollTop).toBe(1000)
+
+    // The positive: once the reader is at the bottom, the same growth moves them.
+    toBottom()
+    state.extra = 80
+    fireResize()
+    expect(element.scrollTop).toBe(element.scrollHeight)
   })
 
   it('a window that reached the present is still there after a refetch with more than a page of new messages', async () => {

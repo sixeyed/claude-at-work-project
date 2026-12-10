@@ -19,21 +19,27 @@ export type Layout = Record<'clientHeight' | 'scrollHeight' | 'scrollTop', numbe
  * Give the element the geometry a browser would: a viewport inside a taller
  * content box, with a `scrollTop` that remembers what the component writes to
  * it. Calling it again redefines the properties (they are `configurable`).
+ * Returns `{ writes }`: every value assigned to `scrollTop` since this call,
+ * frozen or not; each call starts a new record.
  */
 export function giveLayout(
   element: HTMLElement,
   { clientHeight, scrollHeight, scrollTop, frozen = false }: Layout,
-) {
+): { writes: number[] } {
   let top = scrollTop
+  // Every value assigned to `scrollTop` since this call, frozen or not.
+  const writes: number[] = []
   Object.defineProperty(element, 'clientHeight', { configurable: true, get: () => clientHeight })
   Object.defineProperty(element, 'scrollHeight', { configurable: true, get: () => scrollHeight })
   Object.defineProperty(element, 'scrollTop', {
     configurable: true,
     get: () => top,
     set: (value: number) => {
+      writes.push(value)
       if (!frozen) top = value
     },
   })
+  return { writes }
 }
 
 /**

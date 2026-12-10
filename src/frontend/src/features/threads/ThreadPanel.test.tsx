@@ -17,6 +17,7 @@ import { auth, messaging, requests } from '../../test/api'
 import { aMessage, aThreadPage, aWorkspaceMember, WORKSPACE_ID } from '../../test/factories'
 import { giveLayout } from '../../test/layout'
 import { renderWithProviders } from '../../test/render'
+import { fireResize, resizeObserved } from '../../test/resize'
 import { FakeSocket } from '../../test/socket'
 import { threadKeys, upsertThreadMessage } from './threadCache'
 import { ThreadPanel } from './ThreadPanel'
@@ -39,7 +40,7 @@ function reply(overrides: Partial<Message> = {}): Message {
   return aMessage({ channelId: CHANNEL, threadRootId: root.id, authorId: GRACE, ...overrides })
 }
 
-function panel(channelId = CHANNEL, onClose = vi.fn()) {
+function panel(channelId = CHANNEL, onClose = vi.fn(), fullScreen = false) {
   return (
     <ThreadPanel
       accessToken="token"
@@ -49,18 +50,19 @@ function panel(channelId = CHANNEL, onClose = vi.fn()) {
       userId={ADA}
       myRole={null}
       onClose={onClose}
+      fullScreen={fullScreen}
     />
   )
 }
 
-function renderPanel({ channelId = CHANNEL, onClose = vi.fn() } = {}) {
+function renderPanel({ channelId = CHANNEL, onClose = vi.fn(), fullScreen = false } = {}) {
   auth.members([
     aWorkspaceMember({ id: ADA, displayName: 'Ada Lovelace' }),
     aWorkspaceMember({ id: GRACE, displayName: 'Grace Hopper' }),
   ])
   useChatStore.getState().setConnectionStatus('connected')
   const socket = new FakeSocket('token')
-  const view = renderWithProviders(panel(channelId, onClose), { socket })
+  const view = renderWithProviders(panel(channelId, onClose, fullScreen), { socket })
   return { ...view, socket, onClose }
 }
 
@@ -255,6 +257,210 @@ describe('ThreadPanel — scrolling', () => {
 
     await screen.findByText('from grace')
     expect(log.scrollTop).toBe(420)
+  })
+})
+
+/**
+ * gh-59: a reader at the bottom of the replies stays there when a row grows. The
+ * fake `ResizeObserver` fires only on `fireResize()`, after the test has changed
+ * the geometry — as a browser reports a size change after layout.
+ */
+describe('ThreadPanel — growth', () => {
+  const tada = [{ emoji: 'tada', count: 1, reacted: false }]
+
+  /**
+   * Replies of 100px each in a 150px viewport at `scrollTop` 0: two replies are 50px
+   * short of filling it, so the reader is at the bottom *and* at the top. `state.extra`
+   * is a row growing taller.
+   */
+  function shortLog(log: HTMLElement) {
+    const state = { extra: 0 }
+    giveLayout(log, { clientHeight: 150, scrollHeight: 0, scrollTop: 0 })
+    Object.defineProperty(log, 'scrollHeight', {
+      configurable: true,
+      get: () => log.querySelectorAll('article').length * 100 + state.extra,
+    })
+    return state
+  }
+
+  const [newestReply, middleReply, oldestReply] = ['newest', 'middle', 'oldest'].map((body) =>
+    reply({ body }),
+  )
+
+  it.each([false, true])(
+    'at the bottom, a reaction on the last reply keeps it in view (fullScreen: %s)',
+    async (fullScreen) => {
+      messaging.get(THREAD, aThreadPage(root, [reply({ body: 'already here' })]))
+      const { queryClient } = renderPanel({ fullScreen })
+      await screen.findByText('already here')
+      const log = scroller()
+      // 1000 − 421 − 500 = 79 below the viewport: within reach of the bottom.
+      giveLayout(log, { clientHeight: 500, scrollHeight: 1000, scrollTop: 421 })
+      fireEvent.scroll(log)
+
+      arrives(queryClient, reply({ body: 'the last reply', reactions: tada }))
+      await screen.findByText('the last reply')
+      const row = screen.getByText('the last reply').closest('article') as HTMLElement
+      // The positive first: the chip is there, in the row the observer is on.
+      expect(within(row).getByRole('button', { name: /, 1$/ })).toBeInTheDocument()
+      expect(resizeObserved()).toContain(row)
+
+      giveLayout(log, { clientHeight: 500, scrollHeight: 1040, scrollTop: log.scrollTop })
+      fireResize()
+
+      expect(log.scrollTop).toBe(1040)
+    },
+  )
+
+  it('scrolled up, a reaction on the last reply moves nothing — and back at the bottom it does', async () => {
+    const last = reply({ body: 'already here' })
+    messaging.get(THREAD, aThreadPage(root, [last]))
+    const { queryClient } = renderPanel()
+    await screen.findByText('already here')
+    const log = scroller()
+    // 1000 − 420 − 500 = 80: on the threshold, which is not within it.
+    giveLayout(log, { clientHeight: 500, scrollHeight: 1000, scrollTop: 420 })
+    fireEvent.scroll(log)
+
+    arrives(queryClient, { ...last, reactions: tada, version: 1 })
+    await screen.findByRole('button', { name: /, 1$/ })
+    giveLayout(log, { clientHeight: 500, scrollHeight: 1040, scrollTop: 420 })
+    fireResize()
+    expect(log.scrollTop).toBe(420)
+
+    // The positive: the same reader at the bottom is taken down by the same kind of growth.
+    giveLayout(log, { clientHeight: 500, scrollHeight: 1040, scrollTop: 500 })
+    fireEvent.scroll(log)
+    giveLayout(log, { clientHeight: 500, scrollHeight: 1100, scrollTop: 500 })
+    fireResize()
+    expect(log.scrollTop).toBe(1100)
+  })
+
+  it('your own reply from far up, then its row settling taller, stays at the bottom', async () => {
+    messaging.get(THREAD, aThreadPage(root, [reply({ body: 'already here' })]))
+    const { queryClient } = renderPanel()
+    await screen.findByText('already here')
+    const log = scroller()
+    giveLayout(log, { clientHeight: 300, scrollHeight: 2000, scrollTop: 0 })
+    fireEvent.scroll(log)
+
+    arrives(queryClient, reply({ authorId: ADA, body: 'my reply' }))
+    await screen.findByText('my reply')
+    expect(log.scrollTop).toBe(2000)
+
+    // The row settles 40px taller. The reader was last measured at the top, so only a
+    // measurement after the panel's own scroll can say they are at the bottom now.
+    giveLayout(log, { clientHeight: 300, scrollHeight: 2040, scrollTop: 2000 })
+    fireResize()
+
+    expect(log.scrollTop).toBe(2040)
+  })
+
+  it('a prepend keeps its anchor, and growth after it still sticks', async () => {
+    messaging.get(THREAD, ({ request }) =>
+      new URL(request.url).searchParams.get('cursor') === 'older'
+        ? aThreadPage(root, [oldestReply])
+        : aThreadPage(root, [newestReply, middleReply], 'older'),
+    )
+    renderPanel()
+    await screen.findByText('newest')
+    const log = scroller()
+    const state = shortLog(log)
+
+    fireEvent.scroll(log)
+    await screen.findByText('oldest')
+    // 300 now, 200 before: what was under the reader's eye is still under it.
+    expect(log.scrollTop).toBe(100)
+
+    fireResize()
+    expect(log.scrollTop).toBe(100)
+
+    // One more row's worth of height, and the reader is at the bottom again.
+    state.extra = 40
+    fireResize()
+    expect(log.scrollTop).toBe(340)
+  })
+
+  it('a scroll to the top during a thread refetch does not switch growth off — and loads older replies after it', async () => {
+    const refetchHeld = (() => {
+      let release!: () => void
+      const promise = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return { promise, release }
+    })()
+    let firstPageCalls = 0
+    messaging.get(THREAD, async ({ request }) => {
+      if (new URL(request.url).searchParams.get('cursor') === 'older') {
+        return aThreadPage(root, [oldestReply])
+      }
+      firstPageCalls += 1
+      // The load answers at once; the refetch after it is held.
+      if (firstPageCalls === 2) await refetchHeld.promise
+      return aThreadPage(root, [newestReply, middleReply], 'older')
+    })
+    const { queryClient } = renderPanel()
+    await screen.findByText('newest')
+    const log = scroller()
+    const state = shortLog(log)
+    const threadCursors = () =>
+      requests()
+        .filter((r) => r.url.pathname.endsWith('/thread'))
+        .map((r) => r.url.searchParams.get('cursor'))
+
+    act(() => void queryClient.invalidateQueries({ queryKey: key }))
+    await vi.waitFor(() => expect(firstPageCalls).toBe(2))
+    // Near the top and at the bottom, while the refetch runs: no older page is asked for.
+    fireEvent.scroll(log)
+    expect(threadCursors()).not.toContain('older')
+
+    refetchHeld.release()
+    await vi.waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe('idle'))
+    state.extra = 40
+    fireResize()
+    expect(log.scrollTop).toBe(240)
+
+    // The positive: a later scroll to the top still loads the older replies, anchored.
+    log.scrollTop = 0
+    fireEvent.scroll(log)
+    await screen.findByText('oldest')
+    expect(log.scrollTop).toBe(100)
+  })
+
+  it('a page fetch cancelled by a thread refetch does not switch growth off', async () => {
+    let release!: () => void
+    const olderHeld = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    messaging.get(THREAD, async ({ request }) => {
+      if (new URL(request.url).searchParams.get('cursor') === 'older') {
+        await olderHeld
+        return aThreadPage(root, [oldestReply])
+      }
+      return aThreadPage(root, [newestReply, middleReply], 'older')
+    })
+    const { queryClient } = renderPanel()
+    await screen.findByText('newest')
+    const log = scroller()
+    const state = shortLog(log)
+
+    fireEvent.scroll(log)
+    await screen.findByText('Loading older replies…')
+
+    // The refetch cancels the page fetch (the default `cancelRefetch`) and answers at once.
+    await act(() => queryClient.invalidateQueries({ queryKey: key }))
+    await vi.waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe('idle'))
+    await vi.waitFor(() =>
+      expect(screen.queryByText('Loading older replies…')).not.toBeInTheDocument(),
+    )
+    expect(log.querySelectorAll('article')).toHaveLength(2)
+
+    // No scroll event: one at 0 would start a new older fetch, and suspend growth by design.
+    state.extra = 40
+    fireResize()
+
+    expect(log.scrollTop).toBe(240)
+    release()
   })
 })
 

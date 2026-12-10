@@ -1,15 +1,15 @@
 # Test report
 
-Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `514e3089ae09-dirty`.
+Written by `scripts/test.sh` after every layer it runs, so an edit by hand is lost. Revision `c099b9abdf82-dirty`.
 
 ## Layers
 
 | Layer | Result | Passed | Failed | Skipped | Revision |
 |---|---|--:|--:|--:|---|
-| Lint | ✅ passed | | | | `514e3089ae09-dirty` |
-| Unit | ✅ passed | 3701 | 0 | 11 | `514e3089ae09-dirty` |
+| Lint | ✅ passed | | | | `c099b9abdf82-dirty` |
+| Unit | ✅ passed | 3703 | 0 | 11 | `c099b9abdf82-dirty` |
 | Integration | ⚪ not run | | | | |
-| End-to-end | ✅ passed | 36 | 0 | 0 | `514e3089ae09-dirty` |
+| End-to-end | ✅ passed | 36 | 0 | 0 | `c099b9abdf82-dirty` |
 
 ## Failures
 
@@ -212,7 +212,7 @@ None.
 | shared | ✅ 118 passed | — |
 | testkit | ✅ 226 passed | — |
 | worker | ✅ 19 passed | — |
-| frontend | ✅ 1596 passed | — |
+| frontend | ✅ 1598 passed | — |
 
 ## Coverage
 
