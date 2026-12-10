@@ -228,6 +228,21 @@ describe('renewal', () => {
     )
   })
 
+  // Green at red, by design (gh-57 Req 5 leans on it): a renewal's `adopt` takes the workspace from
+  // the token it was answered with, so another tab's switch reaches this one. It fails a
+  // `session.ts` that kept the old workspace on renewal.
+  it('a renewal answered in another workspace moves the session there', async () => {
+    auth.refresh(pair(HOME))
+    await session.restore()
+    expect(signedInSession(session).activeWorkspaceId).toBe(HOME)
+    auth.refresh(pair(AWAY))
+
+    await session.restore()
+
+    expect(signedInSession(session).activeWorkspaceId).toBe(AWAY)
+    expect(signedInSession(session).accessToken).toBe(tokenFor(AWAY))
+  })
+
   it('signs out when a renewal is refused, rather than retrying a spent token', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     auth.refresh(pair(HOME, 120))
