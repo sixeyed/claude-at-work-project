@@ -21,3 +21,4 @@
 - `LANDING_CHANNEL` has no test of its own.
 - A few tests fail one step earlier than the plan says.
 - The new step phrase is not in the scenario vocabulary, which no test stage writes.
+04 test-reviewer approved [3.5m 38 turns $0.69 · sonnet · default · 1 refused]: Approved. 17 of 17 planned-red App.switch tests fail as the plan and report say, and workspaceLanding.test.ts is a load failure by design (every test needs the module). A correct sketch turns all new tests green, and App.narrow and App.cycle stay green. Three wrong builds (push instead of replace, non-sticky switched-away, old channel still rendered) each fail the intended tests. Findings: 0 critical, 0 major, 2 minor. The BDD scenario's steps bind but it can't run until the code exists.
