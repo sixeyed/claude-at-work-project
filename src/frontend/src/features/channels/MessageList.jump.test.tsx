@@ -39,9 +39,10 @@ import {
   messageIdAt,
   WORKSPACE_ID,
 } from '../../test/factories'
-import { layoutEveryElement, stubScrollIntoView } from '../../test/layout'
+import { giveLayout, layoutEveryElement, stubScrollIntoView } from '../../test/layout'
 import { setPageAttention } from '../../test/page'
 import { createTestQueryClient, renderWithProviders } from '../../test/render'
+import { fireResize } from '../../test/resize'
 import { FakeSocket } from '../../test/socket'
 import { useChatStore } from '../../stores/chat'
 import { MessageList } from './MessageList'
@@ -529,6 +530,41 @@ describe('MessageList — opening a message link', () => {
     expect(highlighted()).toEqual([target])
     expect(scroller.scrollTop).toBe(700)
     expect(scrolledTo(spy)).toEqual([target])
+  })
+
+  it('does not pull to the bottom when a row grows during the highlight, and does once it has ended', async () => {
+    // gh-59 Req 4. Fake `setTimeout` only, so the highlight's two seconds are ours to spend.
+    fakeClock()
+    layoutEveryElement({ clientHeight: 500, scrollHeight: 1200, scrollTop: 700 })
+    const spy = stubScrollIntoView()
+    serveHistory()
+    const target = messageIdAt(59)
+    renderList({ target, queryClient: cachedLatest() })
+    await flush(() => spy.mock.calls.length > 0)
+    expect(highlighted()).toEqual([target])
+
+    // At the bottom as the reader last measured, so only the jump guard can stop a re-scroll.
+    const scroller = screen.getAllByRole('article')[0].parentElement as HTMLElement
+    giveLayout(scroller, { clientHeight: 500, scrollHeight: 1200, scrollTop: 700 })
+    fireEvent.scroll(scroller)
+    const during = giveLayout(scroller, { clientHeight: 500, scrollHeight: 1300, scrollTop: 700 })
+    fireResize()
+    expect(scroller.scrollTop).toBe(700)
+    expect(during.writes).toEqual([])
+    expect(highlighted()).toEqual([target])
+
+    // The highlight ends. Nothing pulls by itself (the reader is 100px up now) …
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    await flush()
+    expect(highlighted()).toEqual([])
+    expect(scroller.scrollTop).toBe(700)
+
+    // … but a reader at the bottom is stuck again by the next growth.
+    giveLayout(scroller, { clientHeight: 500, scrollHeight: 1300, scrollTop: 800 })
+    fireEvent.scroll(scroller)
+    giveLayout(scroller, { clientHeight: 500, scrollHeight: 1400, scrollTop: 800 })
+    fireResize()
+    expect(scroller.scrollTop).toBe(1400)
   })
 
   it('holds reads off when a link is followed on the open channel, after flushing a held read', async () => {

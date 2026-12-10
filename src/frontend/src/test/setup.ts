@@ -11,6 +11,7 @@
  * - `connect()` is replaced with the fake socket for every test, so no unit
  *   test can open a real connection.
  * - `window.matchMedia` is the fake of `viewport.ts`, at 1024px.
+ * - `ResizeObserver` is the fake of `resize.ts`, which fires only when a test says so.
  * - After each test: handlers, recorded requests, sockets, the page's focus and
  *   visibility, the DOM and the Zustand store go back to where they started.
  */
@@ -24,6 +25,7 @@ import { useChatStore } from '../stores/chat'
 import { resetRequests, server } from './api'
 import { resetStage } from './canvasStage'
 import { resetPageAttention } from './page'
+import { installResizeObserver, resetResizeObservers } from './resize'
 import { resetSockets } from './socket'
 import { installViewport } from './viewport'
 
@@ -44,6 +46,10 @@ server.listen({ onUnhandledRequest: 'error' })
 // it calls `setViewportWidth`. Installed again after each test, below.
 installViewport()
 
+// jsdom has no `ResizeObserver` either: the fake of `resize.ts` never fires by
+// itself, so a test says when a browser would have reported a size change.
+installResizeObserver()
+
 const initialChat = useChatStore.getState()
 
 afterEach(() => {
@@ -53,6 +59,7 @@ afterEach(() => {
   resetRequests()
   resetSockets()
   resetStage()
+  resetResizeObservers()
   resetPageAttention()
   useChatStore.setState(initialChat, true)
   // The layout memory (gh-41) is the page's, not the store's: a test's saved widths never reach the next.

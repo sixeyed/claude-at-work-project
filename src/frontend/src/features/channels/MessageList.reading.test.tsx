@@ -29,6 +29,7 @@ import {
 import { giveLayout, layoutEveryElement } from '../../test/layout'
 import { setPageAttention } from '../../test/page'
 import { renderWithProviders } from '../../test/render'
+import { fireResize } from '../../test/resize'
 import { FakeSocket } from '../../test/socket'
 import { useChatStore } from '../../stores/chat'
 import { MessageList } from './MessageList'
@@ -235,6 +236,44 @@ describe('MessageList — marking read', () => {
     await vi.waitFor(() => expect(marks(socket)).toEqual([messageIdAt(4)]))
     await settle()
     expect(marks(socket)).toEqual([messageIdAt(4)])
+  })
+
+  it('growth at the bottom keeps the channel read, with the reader at the new bottom', async () => {
+    // gh-59 Req 1 and Req 6: nothing about *when* a channel counts as read changes.
+    setPageAttention({ visible: true, focused: true })
+    stubHistory(m(1), m(2))
+    renderList()
+    await screen.findByText('message 2')
+    const scroller = scrollerElement()
+    giveLayout(scroller, { clientHeight: 500, scrollHeight: 1200, scrollTop: 700 })
+    fireEvent.scroll(scroller)
+    await vi.waitFor(() => expect(useChatStore.getState().readingChannelId).toBe(CHANNEL))
+
+    giveLayout(scroller, { clientHeight: 500, scrollHeight: 1300, scrollTop: 700 })
+    fireResize()
+
+    expect(scroller.scrollTop).toBe(1300)
+    await settle()
+    expect(useChatStore.getState().readingChannelId).toBe(CHANNEL)
+  })
+
+  it('a re-scroll that does not reach the bottom is measured, not assumed', async () => {
+    setPageAttention({ visible: true, focused: true })
+    stubHistory(m(1), m(2))
+    renderList()
+    await screen.findByText('message 2')
+    const scroller = scrollerElement()
+    // Frozen: the list's own scroll to the bottom is ignored, so the reader stays 100px up.
+    giveLayout(scroller, BOTTOM)
+    fireEvent.scroll(scroller)
+    // The positive first: it was being read before the growth.
+    await vi.waitFor(() => expect(useChatStore.getState().readingChannelId).toBe(CHANNEL))
+
+    giveLayout(scroller, { ...BOTTOM, scrollHeight: 1300 })
+    fireResize()
+
+    // A build that assumes the re-scroll arrived leaves `atBottom` true and the channel read.
+    await vi.waitFor(() => expect(useChatStore.getState().readingChannelId).toBeNull())
   })
 
   it('reports the channel as being read only while all three inputs hold', async () => {
