@@ -23,6 +23,7 @@ and 3 when the lock is held.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import os
 import re
@@ -484,10 +485,13 @@ async def load(
     origin: str | None = None,
     demo: bool = False,
     elasticsearch_url: str | None = None,
+    until: datetime | None = None,
 ) -> LoadReport:
     from auth.models import User
     from messaging.models import Message
 
+    if until is not None:
+        pkg = as_of(pkg, until)
     if pkg.designs and dsns.canvas is None:
         raise ValueError("the package has designs, but no canvas database was given")
     pkg = with_origin(pkg, origin, _ids(pkg.bible).channels)
@@ -528,9 +532,39 @@ async def load(
             await canvas.dispose()
 
 
+def as_of(pkg: Package, end: datetime) -> Package:
+    """The package as it stood at `end`: messages dated strictly before it, designs made before it.
+
+    The story runs past the day it is loaded, and nothing in the app may be dated in the future.
+    A reply after `end` goes, though its root stays; a root is never after its own replies.
+    Reactions, mentions, read markers and design shares are derived from the kept messages.
+    """
+    return replace(
+        pkg,
+        messages=[m for m in pkg.messages if m.created_at < end],
+        designs=[d for d in pkg.designs if created_at(d) < end],
+    )
+
+
+def _instant(value: str) -> datetime:
+    """`--until`: an ISO 8601 instant with its zone, so it never depends on the machine's."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"{value!r} is not an ISO 8601 instant") from exc
+    if parsed.tzinfo is None:
+        raise argparse.ArgumentTypeError(f"{value!r} has no time zone; add Z or an offset")
+    return parsed.astimezone(UTC)
+
+
 def _configure(parser) -> None:
     parser.add_argument("package", type=Path)
     parser.add_argument("--force", action="store_true", help="empty the seeded tables first")
+    parser.add_argument(
+        "--until",
+        type=_instant,
+        help="load only what is dated before this instant (default: now), e.g. 2026-12-10T12:00:00Z",
+    )
     parser.add_argument(
         "--demo",
         action="store_true",
@@ -562,6 +596,7 @@ def run(args) -> int:
                 origin=os.environ.get("APP_ORIGIN"),
                 demo=args.demo,
                 elasticsearch_url=elasticsearch_url,
+                until=args.until or datetime.now(UTC),
             )
         )
     except SeedInProgress as exc:

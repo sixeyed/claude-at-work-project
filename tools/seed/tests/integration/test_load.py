@@ -86,6 +86,20 @@ async def test_index_jobs_published_once_per_message(
     assert await redis_streams.xlen("jobs:index") == 5
 
 
+async def test_nothing_after_until_is_written_or_indexed(
+    empty, pkg, auth_dsn, messaging_dsn, streams_url, redis_streams
+):
+    # A minute apart from T: the root, a reply, a reacted-to reply, then two more. The cut
+    # keeps the root and the first reply; the reactions go with the second.
+    until = T + timedelta(minutes=1, seconds=30)
+    dsns = Dsns(auth=auth_dsn, messaging=messaging_dsn)
+    await load(pkg, dsns, streams_url, force=False, until=until)
+    assert await scalar(messaging_dsn, "select count(*) from messages") == 2
+    assert await scalar(messaging_dsn, "select max(created_at) from messages") < until
+    assert await scalar(messaging_dsn, "select count(*) from message_reactions") == 0
+    assert await redis_streams.xlen("jobs:index") == 2
+
+
 async def test_tester_has_dex_email(empty, pkg, auth_dsn, messaging_dsn, streams_url):
     await load(pkg, Dsns(auth=auth_dsn, messaging=messaging_dsn), streams_url, force=False)
     assert (

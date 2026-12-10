@@ -511,6 +511,10 @@ scripts/seed.sh --target k3d --demo  # …and add the read-only demo viewer (see
 DEMO_MODE=1 scripts/seed.sh --target k3d --reset  # start a demo over (see below)
 ```
 
+The story runs on to go-live and into January 2027, so a load leaves out everything dated
+after the moment it runs: nothing in the app is from the future, and loading it again later
+brings in more (`uv run seed load <package> --until <instant>` picks the moment).
+
 Sign in as `ada`, `grace` or `alan`; each has a few unread messages waiting. The generator
 is `tools/seed` (`uv run seed sources|facts|scenes|generate|validate|package`), and its design
 and plan are `docs/plans/ch10/01-seed-data-design.md` and `02-seed-data-plan.md`.
