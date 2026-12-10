@@ -19,6 +19,14 @@
  * not after. A window short of the present has no live end: it never sticks, and
  * neither does the page that finally reaches the present.
  *
+ * **Growth sticks too (gh-59).** A reader at the bottom stays there when a row grows
+ * — a reaction, a thread summary, an edit, an image loading, the unread divider —
+ * which fires no scroll event: `useStickToBottom` watches the sizes and re-scrolls.
+ * It holds off while a jump runs, while the window is detached, and while an older
+ * page is being anchored; a reader who has scrolled up is never moved. Every layout
+ * this component makes ends in the hook's `settle()`, which measures whether the
+ * reader is at the live end rather than assuming it.
+ *
  * **Who may cancel whom.** History has four fetchers: the mount and join-ack
  * refetches, `loadOlder` (a scroll to the top) and `loadNewer` (a scroll to the
  * bottom of a window). A page fetch never cancels a refetch — it passes
@@ -69,6 +77,7 @@ import { captureFor, findDivider, readTarget, type DividerCapture } from './read
 import { useMarkRead } from './useMarkRead'
 import { usePageAttention } from './usePageAttention'
 import { useMessageJump } from './useMessageJump'
+import { atLiveEnd, useStickToBottom } from './useStickToBottom'
 import {
   messageKeys,
   reachesPresent,
@@ -99,22 +108,12 @@ interface Props {
   scrollerRef?: RefObject<HTMLDivElement | null>
 }
 
-/** Within this many pixels of the bottom counts as "watching the live end". */
-export const STICK_THRESHOLD = 80
+export { STICK_THRESHOLD } from './useStickToBottom'
 /** Within this many pixels of the top starts fetching the next page back. */
 export const LOAD_THRESHOLD = 120
 
 /** Nothing loaded yet — one array, so an effect that depends on it is not re-run each render. */
 const NO_MESSAGES: Message[] = []
-
-/**
- * Whether the viewport is at the live end. The gap below the viewport, not the
- * gap below the top edge: at the very bottom `scrollTop` stops a whole
- * `clientHeight` short of `scrollHeight`.
- */
-function measure(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight < STICK_THRESHOLD
-}
 
 export function MessageList({
   accessToken,
@@ -271,7 +270,7 @@ export function MessageList({
   const onScrolled = useCallback(() => {
     const element = scroller.current
     if (!element) return
-    const bottom = measure(element)
+    const bottom = atLiveEnd(element)
     wasAtBottom.current = bottom
     setAtBottom(bottom)
   }, [])
@@ -292,6 +291,15 @@ export function MessageList({
     onScrolled,
   )
 
+  // Read by the resize observer's callback, which outlives the render that made it.
+  const seeking = useRef(false)
+  seeking.current = jump.jumping || detached
+  const { settle } = useStickToBottom(scroller, {
+    wasAtBottom,
+    suspended: () => seeking.current || heightBeforePrepend.current !== null,
+    onMeasured: setAtBottom,
+  })
+
   // A read held by the throttle when a jump starts was earned before it; send it
   // now rather than at the end of its window, which would be a read mid-jump.
   useEffect(() => {
@@ -309,7 +317,7 @@ export function MessageList({
     }
     if (newerWanted.current) {
       newerWanted.current = false
-      if (element && measure(element)) loadNewer()
+      if (element && atLiveEnd(element)) loadNewer()
     }
   }, [isFetching, loadOlder, loadNewer])
 
@@ -353,7 +361,7 @@ export function MessageList({
     const element = scroller.current
     if (!element) return
 
-    const bottom = measure(element)
+    const bottom = atLiveEnd(element)
     wasAtBottom.current = bottom
     setAtBottom(bottom)
 
@@ -411,10 +419,20 @@ export function MessageList({
     reachedPresent.current = !detached
 
     // Measure after any programmatic scroll: that is what says whether the
-    // reader is, now, at the live end. `isPending` is a dependency because the
-    // scroller does not exist until the history arrives, even when it is empty.
-    setAtBottom(measure(element))
-  }, [messages.length, isPending, jump.jumping, detached])
+    // reader is, now, at the live end — and record the height just laid out, so
+    // the resize observer's notification for this same layout does nothing.
+    // `isPending` is a dependency because the scroller does not exist until the
+    // history arrives, even when it is empty.
+    settle()
+  }, [messages.length, isPending, jump.jumping, detached, settle])
+
+  // Declared after the anchor effect, which consumes the anchor in the commit a
+  // page lands in: whenever no page fetch is running, none is waiting to be
+  // anchored. A page cancelled by a refetch, or one that failed, lands nothing,
+  // and would otherwise leave the anchor set and growth held off.
+  useLayoutEffect(() => {
+    if (!isFetchingNextPage) heightBeforePrepend.current = null
+  }, [isFetchingNextPage])
 
   // A 404 from a window load is the jump's to handle — back to the present, with
   // a notice — and never the list's error (decision 19). Until the reset clears

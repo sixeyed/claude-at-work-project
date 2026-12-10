@@ -380,8 +380,11 @@ With the file's `renderPanel`, `scroller()`, `arrives`, `reply`:
 
 ## Found while building
 
-*Filled in by the code-writer: every deviation from this plan, and every bug the first real run
-found, each with the test that now pins it down. Empty until then.*
+- No departure from the plan: the hook, both components and the doc 06 changes are built as
+  written. No bug was found by the build; every Task 2–4 test passed on first green.
+- `settle` is a stable `useCallback` and is a dependency of both components' layout effects (the
+  lint rule requires it); it never changes identity, so the effects still run on their own keys.
+- The first real run by hand (two browsers) is left for the human; the journeys (36) pass.
 
 ## Not in this plan
 

@@ -18,7 +18,9 @@
  * own element: older replies are loaded when the reader reaches the top, and the
  * scroll position is held by the height they add; a new reply sticks to the
  * bottom when it is yours, or when the reader was already at the live end —
- * decided before the render that adds it. The root sits above the scroller, not
+ * decided before the render that adds it. A reader at the bottom also stays there when a reply,
+ * the root or the panel changes height (gh-59, `useStickToBottom`), except while an older page is
+ * being anchored. The root sits above the scroller, not
  * in it, so it stays in view.
  *
  * **The replies take focus and page keys** (gh-41, D57): the log is in the Tab order, and PageUp,
@@ -26,7 +28,8 @@
  * PageUp and PageDown. The panel's width is the right column's, given by `ChannelView`.
  */
 
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { Button } from '../../components/Button'
 import { ProblemBanner } from '../../components/ProblemBanner'
@@ -34,10 +37,12 @@ import type { Message } from '../../lib/api/messaging'
 import { useReadOnly } from '../../lib/auth/readOnly'
 import { onListKeyDown } from '../../lib/layout/keys'
 import { MessageItem } from '../channels/MessageItem'
-import { LOAD_THRESHOLD, STICK_THRESHOLD } from '../channels/MessageList'
+import { LOAD_THRESHOLD } from '../channels/MessageList'
+import { atLiveEnd, useStickToBottom } from '../channels/useStickToBottom'
 import { useWorkspaceMembers } from '../channels/useWorkspaceMembers'
 import { useMarkThreadSeen } from '../mentions/useMentions'
 import { ThreadComposer } from './ThreadComposer'
+import { threadKeys } from './threadCache'
 import { useThreadJump } from './useThreadJump'
 import { useThread, useThreadActions } from './useThread'
 
@@ -62,11 +67,6 @@ interface Props {
 
 /** Nothing loaded yet — one array, so the layout effect is not re-run each render. */
 const NO_REPLIES: Message[] = []
-
-/** The gap below the viewport, as `MessageList`'s `measure` takes it. */
-function atLiveEnd(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight < STICK_THRESHOLD
-}
 
 export function ThreadPanel({
   accessToken,
@@ -107,6 +107,13 @@ export function ThreadPanel({
 
   const newest = replies.at(-1)
 
+  // A reader at the bottom stays there when a reply, the root or the panel changes
+  // height — except while an older page is being anchored.
+  const { settle } = useStickToBottom(scroller, {
+    wasAtBottom,
+    suspended: () => heightBeforePrepend.current !== null,
+  })
+
   // Anchor on a prepend, and stick to the bottom for your own reply, or for
   // someone else's when you were at the live end.
   useLayoutEffect(() => {
@@ -125,20 +132,37 @@ export function ThreadPanel({
         element.scrollTop = element.scrollHeight
       }
     }
-  }, [replies.length, newest?.authorId, userId, showing])
+    // Measure what this layout left, and record its height for the observer.
+    settle()
+  }, [replies.length, newest?.authorId, userId, showing, settle])
+
+  // Declared after the anchor effect, which consumes the anchor in the commit a
+  // page lands in: whenever no page fetch is running, none is waiting to be
+  // anchored. A page cancelled by a refetch, or one that failed, lands nothing,
+  // and would otherwise leave the anchor set and growth held off.
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = thread
+  useLayoutEffect(() => {
+    if (!isFetchingNextPage) heightBeforePrepend.current = null
+  }, [isFetchingNextPage])
 
   /**
    * Fetch the next older page, holding the view where it was — for a scroll to the
    * top and for a link's jump paging back to a reply alike. Never cancels a fetch
-   * in flight.
+   * in flight, and sets no anchor when one is running (a refetch): the page
+   * fetch would only join it and land nothing to anchor against.
    */
-  const { fetchNextPage, hasNextPage } = thread
+  const queryClient = useQueryClient()
+  const threadKey = useMemo(
+    () => threadKeys.detail(workspaceId, channelId, rootId),
+    [workspaceId, channelId, rootId],
+  )
   const loadOlder = useCallback(() => {
+    if (queryClient.isFetching({ queryKey: threadKey, exact: true }) > 0) return
     const element = scroller.current
     // Remember where the content started so the prepend can be undone.
     if (element) heightBeforePrepend.current = element.scrollHeight
     void fetchNextPage({ cancelRefetch: false })
-  }, [fetchNextPage])
+  }, [fetchNextPage, queryClient, threadKey])
 
   // A reply link: page back to the reply and highlight it (decision 21: the URL is
   // the channel's to tidy, never this jump's).

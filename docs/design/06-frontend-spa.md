@@ -340,6 +340,11 @@ offline/reconnecting UI.
   window is focused **and** its list is measured within 80px of the bottom
   (`STICK_THRESHOLD`, `<`, not `≤`). The bottom is measured — after a scroll and after
   any programmatic scroll — never assumed.
+- **Staying at the bottom (gh-59).** When the list's content or viewport height changes and
+  the reader was within 80px of the bottom as last measured, the list goes to the bottom and
+  measures again; never while a jump runs, the window is detached, or an older page is being
+  anchored. Keyed on size (a `ResizeObserver` on the scroller and its rows), not on what
+  grew. The end of every layout the list makes is measured too.
 - **Target.** The newest non-pending loaded message, the user's own and tombstones
   included. A `temp:` send is never a target.
 - **Throttle and timing.** `mark_read` over the socket, per channel, leading and trailing:
@@ -549,7 +554,9 @@ is in `/features/threads`.
   count bump.
 - **Scroll**: older replies load at `scrollTop < 120` and hold position by the
   height added; a new reply sticks to the bottom when it is yours or when the
-  reader was within 80px of it, measured before the render.
+  reader was within 80px of it, measured before the render; and a reader at the bottom
+  stays there when a reply, the root or the panel changes height, except while an older
+  page is being anchored.
 - **Drafts**: `threadDrafts[rootId]` in the store, apart from the channel's.
 - **A thread that is not there** (no data and an error, or a root from another
   channel) shows "This thread isn't available."; a failed refetch over loaded data
