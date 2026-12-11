@@ -20,6 +20,8 @@ ARG VITE_AUTH_URL=""
 ARG VITE_MESSAGING_URL=""
 ARG VITE_CANVAS_URL=""
 ARG VITE_ASSET_URL=""
+# The version the SPA shows: scripts/build.sh passes the image tag. Empty shows "dev".
+ARG VITE_APP_VERSION=""
 
 RUN npm run build
 

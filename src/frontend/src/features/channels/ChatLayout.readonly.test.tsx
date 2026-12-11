@@ -91,6 +91,8 @@ describe('ChatLayout for a read-only viewer', () => {
     expect(within(panel).getByText('Ada Lovelace')).toBeInTheDocument()
     expect(within(panel).queryByRole('link')).not.toBeInTheDocument()
     expect(screen.getByText(BANNER)).toBeInTheDocument()
+    // The demo shows which release it is running, as every build does.
+    expect(within(panel).getByText('CollabHub dev')).toBeInTheDocument()
   })
 
   it('asks for the mentions count when it may, and never when read only', async () => {

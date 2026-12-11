@@ -158,3 +158,34 @@ def test_a_bare_build_adds_demo_only_in_demo_mode(tmp_path: Path) -> None:
     assert len(demo.builds) == 7
     assert len([c for c in demo.builds if "collabhub/demo:" in c]) == 1
     assert len(demo.gh) == 1
+
+
+def test_the_frontend_is_built_with_its_version_the_image_tag(tmp_path: Path) -> None:
+    """The SPA shows the version it was built as; Vite inlines it, so it is a build arg."""
+    built = build(tmp_path, "frontend", IMAGE_TAG="v0.3.0")
+
+    assert built.done.returncode == 0, built.done.stderr
+    (call,) = built.builds
+    assert "--build-arg VITE_APP_VERSION=v0.3.0" in call
+
+
+def test_only_the_frontend_gets_the_version_arg(tmp_path: Path) -> None:
+    built = build(tmp_path, "auth")
+
+    assert built.done.returncode == 0, built.done.stderr
+    (call,) = built.builds
+    assert "VITE_APP_VERSION" not in call
+
+
+def test_every_image_names_the_repo_it_was_built_from(tmp_path: Path) -> None:
+    """ghcr.io links a package to its repo by this label, and a package pushed from that repo's
+    workflow may only be written by it once linked."""
+    built = build(tmp_path, DEMO_MODE="1")
+
+    assert built.done.returncode == 0, built.done.stderr
+    assert len(built.builds) == 7
+    for call in built.builds:
+        assert (
+            "--label org.opencontainers.image.source=https://github.com/sixeyed/claude-at-work-project"
+            in call
+        ), call

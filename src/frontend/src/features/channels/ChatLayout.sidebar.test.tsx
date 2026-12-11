@@ -186,6 +186,13 @@ describe('ChatLayout — the user panel', () => {
     expect(controls[controls.length - 1]).toBe(within(panel).getByRole('button', { name: 'Sign out' }))
   })
 
+  it('ends with the version this SPA was built as — in Vitest, which sets none, “dev”', async () => {
+    const { aside } = await renderShell()
+    const panel = within(aside).getByRole('region', { name: 'Your account' })
+
+    expect(within(panel).getByText('CollabHub dev')).toBeInTheDocument()
+  })
+
   it('Settings goes to /settings', async () => {
     const { aside, user, location } = await renderShell()
     expect(location().pathname).toBe('/')

@@ -433,8 +433,8 @@ export function ChatLayout({ current, children }: Props) {
           inert={shown}
           className={
             narrow
-              ? 'min-h-0 overflow-y-auto bg-surface-sunken'
-              : `relative h-full overflow-y-auto bg-surface-sunken${sidebarHidden ? ' pl-14' : ''}`
+              ? 'flex min-h-0 flex-col overflow-y-auto bg-surface-sunken'
+              : `relative flex h-full flex-col overflow-y-auto bg-surface-sunken${sidebarHidden ? ' pl-14' : ''}`
           }
         >
           {!narrow && sidebarHidden && (
@@ -459,7 +459,9 @@ export function ChatLayout({ current, children }: Props) {
               A read-only demo of CollabHub.
             </p>
           )}
-          {children}
+          {/* The page takes the height left under the banner, not all of main's: sized to main,
+              it would push its own end below the window by the banner's height. */}
+          <div className="min-h-0 flex-1">{children}</div>
         </main>
       </div>
       </MentionDirectoryContext.Provider>

@@ -15,6 +15,7 @@ import { Avatar } from '../../components/Avatar'
 import { SettingsIcon } from '../../components/icons'
 import { IconButton } from '../../components/IconButton'
 import { useReadOnly } from '../../lib/auth/readOnly'
+import { APP_VERSION } from '../../lib/config'
 import * as session from '../../lib/auth/session'
 import type { Session } from '../../lib/auth/session'
 import { useChatStore } from '../../stores/chat'
@@ -106,6 +107,8 @@ export function UserPanel({ current, onNavigate }: Props) {
           Sign out
         </button>
       )}
+      {/* Which build this is, so a report or a screenshot names it. */}
+      <p className="mt-1 truncate text-xs text-muted-on-ink">CollabHub {APP_VERSION}</p>
     </section>
   )
 }

@@ -41,3 +41,15 @@ export const ASSET_URL: string = baseUrlFrom(import.meta.env.VITE_ASSET_URL, 'ht
  * `/canvas/socket.io` (`lib/realtime/socket.ts`).
  */
 export const CANVAS_URL: string = baseUrlFrom(import.meta.env.VITE_CANVAS_URL, 'http://localhost:8003')
+
+/**
+ * The version this SPA was built as, shown at the foot of the sidebar: `scripts/build.sh` passes
+ * the image tag — a release's `vX.Y.Z`, else the commit's short SHA — so it names the images
+ * running. Nothing set (the dev server, Vitest, a bare `docker build`) is `dev`.
+ */
+export function appVersionFrom(value: string | undefined): string {
+  const version = value?.trim()
+  return version ? version : 'dev'
+}
+
+export const APP_VERSION: string = appVersionFrom(import.meta.env.VITE_APP_VERSION)

@@ -53,6 +53,9 @@ for component in "${selected[@]}"; do
         --file "$REPO_ROOT/docker/$component/Dockerfile"
         --tag "$ref"
         --label "org.opencontainers.image.revision=$revision"
+        # ghcr.io links a package to its repo by this label, which is what lets the repo's
+        # release workflow write to it.
+        --label "org.opencontainers.image.source=$IMAGE_SOURCE"
     )
     if [ "$component" = frontend ]; then
         # Vite inlines these into the bundle. Empty means "same origin": every
@@ -63,6 +66,8 @@ for component in "${selected[@]}"; do
             --build-arg "VITE_MESSAGING_URL=${VITE_MESSAGING_URL-}"
             --build-arg "VITE_CANVAS_URL=${VITE_CANVAS_URL-}"
             --build-arg "VITE_ASSET_URL=${VITE_ASSET_URL-}"
+            # Shown at the foot of the sidebar: the images' own tag, so the page names them.
+            --build-arg "VITE_APP_VERSION=$IMAGE_TAG"
         )
     fi
 

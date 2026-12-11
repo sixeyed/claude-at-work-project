@@ -544,6 +544,21 @@ class ChatPage:
         """Whether the read-only demo's banner is on screen, waiting for it (gh-50 Req 11)."""
         return _holds(lambda: expect(self.page.get_by_test_id("demo-banner")).to_be_visible())
 
+    def message_list_overhang(self) -> float:
+        """How far, in px, the message list's bottom edge reaches past the window's, with the
+        list scrolled to its end — 0 when the last message can be read in full.
+
+        A layout that sizes the channel page to its parent's height while something else
+        shares that parent pushes the list's end below the window, where no scroll reaches.
+        """
+        self._settle_messages()
+        return self.page.get_by_test_id("message-list").evaluate(
+            """(el) => {
+              el.scrollTop = el.scrollHeight
+              return Math.max(0, el.getBoundingClientRect().bottom - window.innerHeight)
+            }"""
+        )
+
     def channel_error(self) -> str:
         """What the open channel is complaining about."""
         error = self.page.get_by_test_id("channel-error")
