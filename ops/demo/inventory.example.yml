@@ -28,3 +28,7 @@ all:
 
           # Anything else on the LAN the checks should prove unreachable, as host:port.
           # demo_probe_extra_targets: ["nas.example.lan:445", "10.0.0.5:6443"]
+
+          # Public addresses of the lab's own the VM may never reach, in either phase — its WAN
+          # address above all, which the build phase's "anywhere on 80/443" would include.
+          # demo_blocked_extra_v4: ["203.0.113.7/32"]

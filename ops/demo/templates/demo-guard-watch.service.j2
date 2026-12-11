@@ -1,0 +1,7 @@
+[Unit]
+Description=Destroy the demo VM if its guard is gone (ops/demo)
+After=demo-guard.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/demo-guard check

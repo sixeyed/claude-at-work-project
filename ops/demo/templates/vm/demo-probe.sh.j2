@@ -26,7 +26,12 @@ for target in {{ demo_probe_targets | join(' ') }}; do
         line="$line $target=blocked"
     fi
 done
-if curl -fsS -m 8 -o /dev/null https://github.com; then internet=OPEN; else internet=blocked; fi
+# A fixed address the guard counts apart, so this try is never mistaken for the VM reaching out.
+if reach {{ demo_probe_internet.split(':')[0] }} {{ demo_probe_internet.split(':')[1] }}; then
+    internet=OPEN
+else
+    internet=blocked
+fi
 
 printf '%s DEMO-PROBE%s internet=%s tunnel=%s\n' "$(date -u +%FT%TZ)" "$line" "$internet" "$tunnel" \
     >/dev/ttyS0

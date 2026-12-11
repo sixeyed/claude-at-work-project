@@ -13,7 +13,9 @@ Run from this directory, on a controller with Ansible and SSH (and sudo) to the 
 2. In the Cloudflare dashboard, for the demo's zone: a cache rule for `<demo hostname>/assets/*`
    and a rate-limiting rule on `POST /auth/viewer`.
 3. `ansible-playbook host.yml` — cordons and drains the host if it is a cluster node, installs
-   KVM, and loads the guard, sealed.
+   KVM, removes any other firewall manager, turns nested KVM off, and loads the guard, sealed,
+   with its watch: every 15 seconds the VM is destroyed if the guard is gone. Better still, put
+   the host on a network of its own on the router, allowed out to the internet and nothing else.
 
 ## Build, rebuild, kill
 
@@ -22,7 +24,7 @@ environment (the same token as named-tunnel previews):
 
 ```bash
 ansible-playbook build.yml -e demo_ref=<tag>   # build, or rebuild: whatever was there goes first
-ansible-playbook status.yml                    # guard phase, VM state, console, public URL
+ansible-playbook status.yml                    # guard phase and drops, VM, console, public URL
 ansible-playbook kill.yml                      # VM, disks, tunnel and DNS names gone
 ```
 
@@ -34,3 +36,7 @@ holds no credential to pull a private one. Without `demo_image_registry`, the VM
 `demo_ref` and builds it, which takes about ten minutes longer.
 
 Nobody logs in to the VM. If anything about it looks wrong, kill it or build it again.
+
+`demo-guard status` on the host prints `dropped=` and `probe_dropped=`: the probe's hourly try
+at the internet is expected, anything else is the VM trying something it shouldn't, and is in the
+kernel log as `demo-guard: drop` (`status.yml` shows the last ones).

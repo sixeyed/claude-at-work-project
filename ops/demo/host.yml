@@ -18,10 +18,45 @@
   hosts: demo_host
   become: true
   tasks:
-    - name: KVM, libvirt and nftables
+    - name: KVM, libvirt, nftables and conntrack
       ansible.builtin.apt:
-        name: [qemu-system-x86, qemu-utils, libvirt-daemon-system, virtinst, cloud-image-utils, nftables]
+        name: [qemu-system-x86, qemu-utils, libvirt-daemon-system, virtinst, cloud-image-utils, nftables,
+               conntrack]
         update_cache: true
+
+    # Each flushes the whole ruleset when it starts, and the guard's table with it.
+    - name: No other firewall manager
+      ansible.builtin.apt:
+        name: [ufw, firewalld]
+        state: absent
+        purge: true
+
+    # Nested KVM is where escape bugs cluster. The VM's CPU hides it too (build.yml); this
+    # takes effect when the module next loads — at the host's next boot.
+    - name: No nested virtualisation
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/demo-no-nesting.conf
+        mode: "0644"
+        content: |
+          options kvm_intel nested=0
+          options kvm_amd nested=0
+
+    # networkd removes routing rules it didn't make whenever it reconfigures — the guard's second
+    # layer among them — unless it is told they aren't its business.
+    - name: networkd leaves the guard's routing rules alone
+      ansible.builtin.copy:
+        dest: /etc/systemd/networkd.conf.d/demo-guard.conf
+        mode: "0644"
+        content: |
+          [Network]
+          ManageForeignRoutingPolicyRules=no
+      register: networkd_conf
+
+    - name: networkd, with that
+      when: networkd_conf.changed
+      ansible.builtin.systemd_service:
+        name: systemd-networkd
+        state: restarted
 
     - name: The host's demo directories
       ansible.builtin.file:
@@ -65,6 +100,20 @@
     - name: Seal now too — a rerun mid-build closes the window
       ansible.builtin.command: /usr/local/sbin/demo-guard sealed
       changed_when: false
+
+    - name: The watch, which destroys the VM if the guard is ever gone
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: /etc/systemd/system/{{ item }}
+        mode: "0644"
+      loop: [demo-guard-watch.service, demo-guard-watch.timer]
+
+    - name: Watch every 15 seconds, from boot
+      ansible.builtin.systemd_service:
+        name: demo-guard-watch.timer
+        enabled: true
+        state: started
+        daemon_reload: true
 
     - name: libvirt's default network is not used
       ansible.builtin.shell: |

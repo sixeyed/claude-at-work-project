@@ -38,14 +38,19 @@ anything looks wrong, it is destroyed and rebuilt from a tag, not investigated i
 - High availability. One VM, one host. Downtime during a rebuild (about half an hour) is fine.
 - Shell access to the running VM, for anyone, for any reason.
 - Updating the demo in place. A new version is a rebuild from a new tag.
-- A VLAN on the router, and images from a registry. Both later (see *Later*).
+- Watching the VM from inside. What it does is judged from the host: its console, and what the
+  guard drops.
 
 ## Decided with the author (2026-12-10)
 
 1. **The demo host may also be a node of a Kubernetes cluster.** If so it is cordoned and drained
-   and stays a member; taking it out is a later step. Its context and node name are inventory
+   and stays a member; taking it out is a later step. (Done for the lab on 2026-12-11: its host is
+   no longer a node, and the cluster settings are empty.) Its context and node name are inventory
    settings, and with none set the cluster steps are skipped.
-2. **Isolation is the host's nftables**, loaded before the VM's network exists. A router VLAN later.
+2. **Isolation is the host's nftables**, loaded before the VM's network exists, with routing rules
+   under it as a second layer (amended 2026-12-11, *Hardening* below). The router can add its own:
+   the lab's host now sits on a network of its own that the router lets reach the internet only,
+   with nothing in from the LAN but SSH to the host.
 3. **The VM runs a release's images** (amended 2026-12-11): a `vX.Y.Z` tag's images are built
    once by the repo's release workflow and pulled from ghcr.io (`demo_image_registry`), so the
    demo runs exactly what was released and names it in the sidebar. With no registry set, the VM
@@ -89,10 +94,13 @@ console, and the controller from outside, through the public URL.
    cluster has another ingress node and nothing on the LAN (a port-forward, a DNS record) points
    at this host for ingress.
 
-Then on the host: `qemu-system-x86 libvirt-daemon-system virtinst cloud-image-utils nftables`;
-the guard (below) installed and loaded sealed; libvirt's `default` network stopped; and the VM's
-network `demo-isolated` — NAT, one /24 nothing on the LAN uses (`demo_subnet_prefix`), **no IPv6**,
-and libvirt's DNS off, so the VM uses public resolvers and never the LAN's router.
+Then on the host: `qemu-system-x86 libvirt-daemon-system virtinst cloud-image-utils nftables
+conntrack`, with `ufw` and `firewalld` purged (either flushes the ruleset when it starts); nested
+KVM off (`/etc/modprobe.d`, from the next boot); networkd told to leave routing rules it didn't
+make alone; the guard (below) installed and loaded sealed, and its watch; libvirt's `default`
+network stopped; and the VM's network `demo-isolated` — NAT, one /24 nothing on the LAN uses
+(`demo_subnet_prefix`), **no IPv6**, **no DHCP** (cloud-init fixes the VM's address), and
+libvirt's DNS off, so the VM uses public resolvers and never the LAN's router.
 
 ### The guard: `table inet demo_guard`
 
@@ -100,7 +108,7 @@ A table of the host's own, loaded by `demo-guard.service` before libvirt starts 
 it: if the guard can't load, the VM can't start. It never edits k3s's or libvirt's tables: a
 `drop` in any nftables table is final, so this one can only take away, and nothing another table
 adds can let the VM out. Its chains hook at priority `-10`. Each phase is a whole file, checked by
-`nft -c` when rendered and swapped in one transaction (`demo-guard sealed|build|status`).
+`nft -c` when rendered and swapped in one transaction (`demo-guard sealed|build|status|check`).
 
 Both phases:
 
@@ -108,9 +116,9 @@ Both phases:
 |---|---|
 | forward | any IPv6 to or from the VM's bridge: **drop** |
 | forward | into the VM, anything but a reply: **drop** |
-| forward | VM → `demo_private_v4` (RFC 1918, link-local, CGNAT, multicast, reserved): **drop** |
-| input | VM → host: **drop**, but DHCP |
-| output | host → VM: **drop**, but DHCP replies |
+| forward | VM → `demo_private_v4` (RFC 1918, link-local, CGNAT, multicast, reserved) and `demo_blocked_extra_v4` (say, the lab's WAN address): **drop** |
+| input | VM → host: **drop**, all of it |
+| output | host → VM: **drop**, all of it |
 
 Both phases let the VM out to `demo_tunnel_edge` on 7844 tcp and udp and DNS to `demo_dns`.
 **Build** adds any public address on 80 and 443, and NTP. **Sealed** adds only NTP to `demo_ntp`
@@ -120,12 +128,41 @@ to answer.
 
 `demo-guard build` sets a systemd timer **before** it opens the internet, which seals the VM after
 `demo_build_window_minutes` (60) whatever happens. If the play dies or the laptop sleeps, the
-internet does not stay open. Every boot of the host loads *sealed*.
+internet does not stay open. Every boot of the host loads *sealed*. Sealing also deletes the VM's
+conntrack entries, so a connection opened in the build doesn't outlive it as "established".
+
+The egress chain ends by dropping the probe's own try at the internet (`demo_probe_internet`)
+under a counter of its own, then logging anything else it drops (rate-limited, `demo-guard: drop`
+in the kernel log) before counting it. `demo-guard status` prints both counts and `status.yml`
+the last logged drops: once the VM's own timers that need the internet are masked, a drop is
+the VM trying something it shouldn't.
+
+### Hardening (2026-12-11)
+
+From a security review of the running demo, on the assumption the VM is taken over:
+
+- **A second layer.** Both phases also add routing rules (`ip rule … iif <bridge> to <range>
+  unreachable`, priority 100) for every blocked range, so a flushed ruleset still leaves the LAN
+  unroutable from the VM. They sit after the kernel's `local` table, so the host's own addresses
+  are the guard's input chain's to protect, not theirs.
+- **A watch.** `demo-guard-watch.timer` runs `demo-guard check` every 15 seconds: if the table,
+  its private-address drop or any routing rule is gone, it logs and destroys the VM. It doesn't
+  repair either: a VM that outlived its guard is rebuilt.
+- **Less to attack in QEMU.** The VM's CPU hides `vmx`/`svm`, and it has no USB controller and no
+  memory balloon. The seed's CD drive is removed from its definition, not just emptied, and the
+  build powers the VM off and on (not a reboot, which keeps the QEMU process) so it is gone.
+- **Nothing on the host to talk to.** No DHCP server on the VM's network: the input chain drops
+  everything from the bridge.
+
+Accepted as they are: DNS and the tunnel itself as a channel out (the VM must have both); the
+tunnel's run token inside the VM (a new tunnel per build kills it); and the console log, which
+only the host's root reads.
 
 ## The VM — first boot
 
 4 vCPU, 10 GB, a 60 GB disk made from the Ubuntu 26.04 cloud image (checksum checked), an address
-fixed by cloud-init, no IPv6, the serial console logged by the host. cloud-init creates **no
+fixed by cloud-init, no IPv6, the serial console logged by the host; no nested virtualisation, no
+USB and no memory balloon. cloud-init creates **no
 users** and no keys. `/usr/local/sbin/demo-build` then:
 
 1. Installs Docker (Ubuntu's packages), and k3d, kubectl, Helm and cloudflared at the versions and
@@ -147,7 +184,8 @@ users** and no keys. `/usr/local/sbin/demo-build` then:
 8. Runs the probe, then prints `DEMO-BUILD-DONE <ref>` to the console.
 
 Only step names reach the console; the detail stays in `/var/log/demo-build.log` inside the VM.
-After that the VM's only telemetry is the console: `DEMO-STATUS` every 5 minutes (pods running,
+cloud-init also masks `apt-daily`, `apt-daily-upgrade` and `motd-news`: sealed, they could only
+fail, and each try would be a drop on the host. After that the VM's only telemetry is the console: `DEMO-STATUS` every 5 minutes (pods running,
 cycle id, disk, memory) and `DEMO-PROBE` at every boot and hourly — whether each target in
 `demo_probe_targets` (the host, its gateway, the bridge's host side, plus any
 `demo_probe_extra_targets`), the internet and the tunnel answer.
@@ -176,9 +214,9 @@ the demo hostname's `/assets/*` (cache everything, long edge TTL) and a rate-lim
 | | |
 |---|---|
 | `host.yml` | The host, above. Safe to rerun; a rerun also seals. |
-| `build.yml [-e demo_ref=<tag>]` | Kill what is there; a new tunnel; the seed image; the build phase; the VM; wait for `DEMO-BUILD-DONE`; seal; eject and shred the seed; reboot under seal; check. Any failure: seal, print the console's tail, fail. |
+| `build.yml [-e demo_ref=<tag>]` | Kill what is there; a new tunnel; the seed image; the build phase; the VM; wait for `DEMO-BUILD-DONE`; seal; eject, remove and shred the seed; power off and on under seal; check. Any failure: seal, print the console's tail, fail. |
 | `kill.yml` | Seal, destroy the VM and its disks, `demo-tunnel.sh down`. |
-| `status.yml` | The guard's phase, the VM's state, the console's last lines, the public URL. |
+| `status.yml` | The guard's phase and drop counts, the VM's state, the console's last lines, the guard's last logged drops, the public URL. |
 
 A rebuild is `build.yml` again. There is no other way to change the VM.
 
@@ -187,7 +225,7 @@ A rebuild is `build.yml` again. There is no other way to change the VM.
 `build.yml` passes only if:
 
 1. **The build-phase probe** shows every private target blocked and the tunnel up.
-2. **After a reboot under seal**, the probe shows every target blocked, the internet blocked and
+2. **After a power cycle under seal**, the VM has no CD drive, and the probe shows every target blocked, the internet blocked and
    the tunnel up — so the stack comes back with nothing but the edge, pulling no image.
 3. `https://<demo hostname>/api/v1/auth/config` answers through Cloudflare with `demoMode: true`
    and a cycle id.
@@ -209,5 +247,5 @@ raised for the test's address, or it measures the limit); 24 hours sealed with a
 
 ## Later
 
-- A VLAN for the demo on the router, so isolation does not rest on one host's rules.
-- Taking the demo host out of its cluster.
+Both earlier items are done for the lab (2026-12-11): the host left its cluster, and sits on a
+network of its own on the router. In the repo they stay inventory choices.

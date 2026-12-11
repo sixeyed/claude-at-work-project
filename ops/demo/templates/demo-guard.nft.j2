@@ -12,7 +12,7 @@ delete table inet demo_guard
 table inet demo_guard {
     set private4 {
         type ipv4_addr; flags interval
-        elements = { {{ demo_private_v4 | join(', ') }} }
+        elements = { {{ (demo_private_v4 + demo_blocked_extra_v4) | join(', ') }} }
     }
     set dns4 {
         type ipv4_addr
@@ -53,20 +53,22 @@ table inet demo_guard {
 {% else %}
         ip daddr @ntp4 udp dport 123 accept
 {% endif %}
+        # The probe's hourly try at the internet: expected, so counted apart from the rest.
+        ip daddr {{ demo_probe_internet.split(':')[0] }} tcp dport {{ demo_probe_internet.split(':')[1] }} counter drop comment "probe"
+        # Anything else is the VM trying something it shouldn't: logged (journalctl -k), counted.
+        limit rate 6/minute burst 5 packets log prefix "demo-guard: drop " level info
         counter drop
     }
 
     chain input {
         type filter hook input priority -10; policy accept;
-        # The VM may ask the host for an address, and nothing else.
-        iifname "{{ demo_bridge }}" udp dport 67 accept
+        # No process on the host is the VM's to talk to — not even DHCP: its address is fixed.
         iifname "{{ demo_bridge }}" counter drop
     }
 
     chain output {
         type filter hook output priority -10; policy accept;
-        # The host answers DHCP, and starts nothing towards the VM either.
-        oifname "{{ demo_bridge }}" udp sport 67 accept
+        # And the host starts nothing towards the VM.
         oifname "{{ demo_bridge }}" drop
     }
 }
