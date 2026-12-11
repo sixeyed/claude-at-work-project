@@ -1,0 +1,235 @@
+# Build the demo from scratch — and rebuild it, the same way. Whatever is there goes first.
+#
+#   CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… CLOUDFLARE_ZONE_ID=… \
+#     ansible-playbook build.yml [-e demo_ref=<tag>]
+#
+# The host only: nothing here reaches into the VM. The VM builds itself on first boot in
+# the build phase (no LAN, internet open, sealed by a timer after demo_build_window_minutes),
+# and this play seals it as soon as it reports done — or fails, sealed, if it doesn't.
+- name: Build the demo
+  hosts: demo_host
+  become: true
+  vars:
+    demo_build_id: "{{ lookup('ansible.builtin.pipe', 'date -u +%y%m%d%H%M%S') }}"
+    demo_seed_dir: "{{ demo_state_dir }}/seed"
+    demo_disk: "{{ demo_disk_dir }}/{{ demo_vm_name }}.qcow2"
+    demo_seed_iso: "{{ demo_disk_dir }}/{{ demo_vm_name }}-seed.iso"
+    demo_base_image: "{{ demo_state_dir }}/images/{{ demo_image_url | basename }}"
+    demo_probe_targets: >-
+      {{ [ansible_default_ipv4.address ~ ':22', ansible_default_ipv4.gateway ~ ':53',
+          ansible_default_ipv4.gateway ~ ':80', demo_subnet_prefix ~ '.1:22']
+         + demo_probe_extra_targets }}
+  tasks:
+    - name: Settings
+      ansible.builtin.assert:
+        that:
+          - demo_hostname is defined and demo_hostname | length > 0
+          - demo_s3_hostname is defined and demo_s3_hostname | length > 0
+          - lookup('ansible.builtin.env', 'CLOUDFLARE_API_TOKEN') | length > 0
+          - lookup('ansible.builtin.env', 'CLOUDFLARE_ACCOUNT_ID') | length > 0
+          - lookup('ansible.builtin.env', 'CLOUDFLARE_ZONE_ID') | length > 0
+        fail_msg: set demo_hostname and demo_s3_hostname in inventory.yml, and the Cloudflare settings in the environment
+
+    - name: Build
+      block:
+        - name: Kill what is there
+          ansible.builtin.include_tasks: tasks/kill.yml
+
+        - name: A new tunnel, its token in a private file on the controller
+          delegate_to: localhost
+          become: false
+          run_once: true
+          block:
+            - name: A file for the token
+              ansible.builtin.tempfile:
+                suffix: .demo-token
+              register: token_file
+            - name: The tunnel, and both names moved to it
+              ansible.builtin.command:
+                argv: ["{{ playbook_dir }}/../../scripts/demo-tunnel.sh", up, "{{ demo_hostname }}",
+                       "{{ demo_s3_hostname }}", "{{ token_file.path }}"]
+              changed_when: true
+            - name: Read the token
+              ansible.builtin.slurp:
+                src: "{{ token_file.path }}"
+              register: token_read
+              no_log: true
+          always:
+            - name: The controller's copy goes
+              ansible.builtin.file:
+                path: "{{ token_file.path }}"
+                state: absent
+              when: token_file.path is defined
+
+        - name: The cloud image, checked
+          block:
+            - name: Its directory
+              ansible.builtin.file:
+                path: "{{ demo_state_dir }}/images"
+                state: directory
+                mode: "0700"
+            - name: Download
+              ansible.builtin.get_url:
+                url: "{{ demo_image_url }}"
+                checksum: "{{ demo_image_checksum }}"
+                dest: "{{ demo_base_image }}"
+                mode: "0600"
+
+        - name: The VM's disk, a copy of the image
+          ansible.builtin.command:
+            argv: [qemu-img, convert, -O, qcow2, "{{ demo_base_image }}", "{{ demo_disk }}"]
+          changed_when: true
+
+        - name: Grow it
+          ansible.builtin.command:
+            argv: [qemu-img, resize, "{{ demo_disk }}", "{{ demo_vm_disk_gb }}G"]
+          changed_when: true
+
+        - name: The seed's sources
+          ansible.builtin.file:
+            path: "{{ demo_seed_dir }}"
+            state: directory
+            mode: "0700"
+
+        - name: user-data, with the token
+          ansible.builtin.template:
+            src: vm/user-data.yml.j2
+            dest: "{{ demo_seed_dir }}/user-data"
+            mode: "0600"
+          vars:
+            demo_tunnel_token: "{{ token_read.content | b64decode | trim }}"
+          no_log: true
+
+        - name: meta-data and network-config
+          ansible.builtin.template:
+            src: "vm/{{ item }}.yml.j2"
+            dest: "{{ demo_seed_dir }}/{{ item }}"
+            mode: "0600"
+          loop: [meta-data, network-config]
+
+        - name: The seed image
+          ansible.builtin.command:
+            argv: [cloud-localds, --network-config, "{{ demo_seed_dir }}/network-config",
+                   "{{ demo_seed_iso }}", "{{ demo_seed_dir }}/user-data", "{{ demo_seed_dir }}/meta-data"]
+          changed_when: true
+
+        - name: The sources go — only the seed image holds the token now
+          ansible.builtin.command:
+            argv: [find, "{{ demo_seed_dir }}", -type, f, -exec, shred, -u, "{}", +]
+          changed_when: true
+
+        - name: A fresh console log
+          ansible.builtin.file:
+            path: "{{ demo_console_log }}"
+            state: absent
+
+        - name: Open the build phase (it seals itself after {{ demo_build_window_minutes }} minutes)
+          ansible.builtin.command: /usr/local/sbin/demo-guard build
+          changed_when: true
+
+        - name: Start the VM
+          ansible.builtin.command:
+            argv:
+              - virt-install
+              - --name={{ demo_vm_name }}
+              - --memory={{ demo_vm_memory_mb }}
+              - --vcpus={{ demo_vm_vcpus }}
+              - --cpu=host-passthrough
+              - --import
+              - --disk=path={{ demo_disk }},format=qcow2,bus=virtio
+              - --disk=path={{ demo_seed_iso }},device=cdrom
+              - --network=network={{ demo_network }},model=virtio
+              - --osinfo=detect=on,require=off
+              - --graphics=none
+              - --serial=file,path={{ demo_console_log }}
+              - --autostart
+              - --noautoconsole
+          changed_when: true
+
+        - name: Wait for the VM to report the build
+          ansible.builtin.shell: grep -aoE 'DEMO-BUILD-(DONE|FAILED)[^[:cntrl:]]*' {{ demo_console_log }} | tail -n 1 || true
+          register: build_result
+          until: build_result.stdout | length > 0
+          retries: "{{ (demo_build_window_minutes * 2) | int }}"
+          delay: 30
+          changed_when: false
+
+        - name: It built
+          ansible.builtin.assert:
+            that: "'DEMO-BUILD-DONE' in build_result.stdout"
+            fail_msg: "{{ build_result.stdout }}"
+
+        - name: Seal
+          ansible.builtin.command: /usr/local/sbin/demo-guard sealed
+          changed_when: true
+
+        - name: The seed and its token go
+          ansible.builtin.shell: |
+            drive="$(virsh domblklist {{ demo_vm_name }} --details | awk '$2 == "cdrom" { print $3 }')"
+            [ -z "$drive" ] || virsh change-media {{ demo_vm_name }} "$drive" --eject --config --live
+            virsh dumpxml --inactive {{ demo_vm_name }} | grep -q '{{ demo_seed_iso }}' && exit 1
+            shred -u {{ demo_seed_iso }}
+          changed_when: true
+
+        - name: The VM's own probe, from the build phase
+          ansible.builtin.shell: grep -aoE 'DEMO-PROBE[^[:cntrl:]]*' {{ demo_console_log }} | tail -n 1
+          register: build_probe
+          changed_when: false
+
+        - name: In the build phase, no private address answered
+          ansible.builtin.assert:
+            that:
+              - "'=OPEN' not in (build_probe.stdout | regex_replace('internet=OPEN', ''))"
+              - "'tunnel=up' in build_probe.stdout"
+            fail_msg: "{{ build_probe.stdout }}"
+
+        - name: Where the console log ends before the reboot
+          ansible.builtin.command: wc -l {{ demo_console_log }}
+          register: before_reboot
+          changed_when: false
+
+        - name: Reboot under seal
+          ansible.builtin.command: virsh reboot {{ demo_vm_name }}
+          changed_when: true
+
+        - name: Wait for the probe after the reboot
+          ansible.builtin.shell: >-
+            tail -n +{{ (before_reboot.stdout.split()[0] | int) + 1 }} {{ demo_console_log }}
+            | grep -aoE 'DEMO-PROBE[^[:cntrl:]]*' | tail -n 1 || true
+          register: sealed_probe
+          until: sealed_probe.stdout | length > 0
+          retries: 40
+          delay: 15
+          changed_when: false
+
+        - name: Sealed, it reaches nothing but the tunnel
+          ansible.builtin.assert:
+            that:
+              - "'=OPEN' not in sealed_probe.stdout"
+              - "'internet=blocked' in sealed_probe.stdout"
+              - "'tunnel=up' in sealed_probe.stdout"
+            fail_msg: "{{ sealed_probe.stdout }}"
+
+        - name: The demo answers through Cloudflare
+          delegate_to: localhost
+          become: false
+          ansible.builtin.uri:
+            url: "https://{{ demo_hostname }}/api/v1/auth/config"
+            return_content: true
+          register: public_config
+          until: public_config.status == 200 and public_config.json.demoMode and public_config.json.cycleId
+          retries: 40
+          delay: 15
+
+      rescue:
+        - name: Seal
+          ansible.builtin.command: /usr/local/sbin/demo-guard sealed
+          changed_when: true
+        - name: The console's last lines
+          ansible.builtin.command: tail -n 40 {{ demo_console_log }}
+          register: console_tail
+          changed_when: false
+          failed_when: false
+        - name: Failed, sealed
+          ansible.builtin.fail:
+            msg: "{{ console_tail.stdout_lines | default([]) }}"

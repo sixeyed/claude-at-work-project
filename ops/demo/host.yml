@@ -1,0 +1,102 @@
+# The demo host, once: off its cluster's scheduling (if it has one), KVM installed, and
+# the guard loaded — sealed — before the VM's network exists. Safe to rerun.
+#
+#   ansible-playbook host.yml
+- name: Keep the cluster's work off the host
+  hosts: demo_host
+  gather_facts: false
+  tasks:
+    - name: Cordon and drain
+      when: demo_k8s_context | length > 0
+      ansible.builtin.include_tasks:
+        file: tasks/k8s_node.yml
+        apply:
+          delegate_to: localhost
+          run_once: true
+
+- name: Prepare the host
+  hosts: demo_host
+  become: true
+  tasks:
+    - name: KVM, libvirt and nftables
+      ansible.builtin.apt:
+        name: [qemu-system-x86, qemu-utils, libvirt-daemon-system, virtinst, cloud-image-utils, nftables]
+        update_cache: true
+
+    - name: The host's demo directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ demo_state_dir }}", mode: "0700" }
+        - { path: "{{ demo_state_dir }}/guard", mode: "0700" }
+        - { path: "{{ demo_disk_dir }}", mode: "0711" }
+
+    - name: The guard's two phases, checked by nft before they are kept
+      ansible.builtin.template:
+        src: demo-guard.nft.j2
+        dest: "{{ demo_state_dir }}/guard/{{ phase }}.nft"
+        mode: "0600"
+        validate: nft -c -f %s
+      loop: [sealed, build]
+      loop_control:
+        loop_var: phase
+
+    - name: demo-guard
+      ansible.builtin.template:
+        src: demo-guard.sh.j2
+        dest: /usr/local/sbin/demo-guard
+        mode: "0755"
+
+    - name: The guard's unit, ahead of libvirt
+      ansible.builtin.template:
+        src: demo-guard.service.j2
+        dest: /etc/systemd/system/demo-guard.service
+        mode: "0644"
+
+    - name: Load the guard, sealed, now and at every boot
+      ansible.builtin.systemd_service:
+        name: demo-guard
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Seal now too — a rerun mid-build closes the window
+      ansible.builtin.command: /usr/local/sbin/demo-guard sealed
+      changed_when: false
+
+    - name: libvirt's default network is not used
+      ansible.builtin.shell: |
+        virsh net-autostart default --disable 2>/dev/null || true
+        virsh net-destroy default 2>/dev/null || true
+      changed_when: false
+
+    - name: The VM's network definition
+      ansible.builtin.template:
+        src: network.xml.j2
+        dest: "{{ demo_state_dir }}/network.xml"
+        mode: "0600"
+      register: network_xml
+
+    - name: Define the VM's network
+      ansible.builtin.shell: |
+        set -e
+        if virsh net-info {{ demo_network }} >/dev/null 2>&1; then
+          {% if network_xml.changed %}
+          virsh net-destroy {{ demo_network }} || true
+          virsh net-undefine {{ demo_network }}
+          {% else %}
+          exit 0
+          {% endif %}
+        fi
+        virsh net-define {{ demo_state_dir }}/network.xml
+        echo defined
+      register: net_define
+      changed_when: "'defined' in net_define.stdout"
+
+    - name: Start it, and at boot
+      ansible.builtin.shell: |
+        virsh net-autostart {{ demo_network }}
+        virsh net-info {{ demo_network }} | grep -q 'Active:.*yes' || virsh net-start {{ demo_network }}
+      changed_when: false

@@ -747,3 +747,147 @@ def test_down_needs_only_the_token_and_ids_not_the_domain(sb: Sandbox) -> None:
 
     assert done.returncode == 0, done.stderr
     assert f"/accounts/{ACCT}/cfd_tunnel/t-9" in sb.api.calls("DELETE")
+
+
+# --- the public demo's tunnel: scripts/demo-tunnel.sh (ch10 design 06) ---------------
+#
+# The demo VM holds only a run token. The Mac makes a new tunnel per build and moves the two
+# CNAMEs to it, and `down` deletes every demo tunnel. Only tunnels named collabhub-demo-* and
+# CNAMEs of the two names given, pointing at one of them, are ever changed or deleted.
+
+APP, S3 = "demo.example.test", "demo-s3.example.test"
+DEMO_TUNNELS_LIST = f"{TUNNELS}\\?"
+
+
+def _demo(sb: Sandbox, *args: str, **extra: str) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(  # noqa: S603 — the script and literals
+        [BASH, "scripts/demo-tunnel.sh", *args],
+        env=sb.env(**extra),
+        cwd=REPO,
+        text=True,
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode != 127, f"missing: {done.stderr.strip()}"
+    return done
+
+
+def _route_up(sb: Sandbox) -> None:
+    sb.api.route("POST", f"{TUNNELS}$", ok({"id": "d-new"}))
+    sb.api.route("PUT", f"{TUNNELS}/d-new/configurations$", ok({}))
+    sb.api.route("GET", f"{CNAMES}\\?", ok([]))
+    sb.api.route("POST", f"{CNAMES}$", ok({"id": "r-new"}))
+    sb.api.route("GET", f"{TUNNELS}/d-new/token$", ok(TUNNEL_TOKEN))
+
+
+def test_demo_up_makes_a_demo_tunnel_serving_both_names_from_traefik(sb: Sandbox) -> None:
+    _route_up(sb)
+
+    done = _demo(sb, "up", APP, S3, str(sb.root / "token"))
+
+    assert done.returncode == 0, done.stderr
+    created = next(r for r in sb.api.requests() if r["method"] == "POST" and "dns" not in r["path"])
+    assert created["body"]["name"].startswith("collabhub-demo-")
+    assert created["body"]["config_src"] == "cloudflare"
+    (configured,) = [r for r in sb.api.requests() if r["method"] == "PUT"]
+    assert configured["body"]["config"]["ingress"] == [
+        {"hostname": APP, "service": "http://localhost:8080"},
+        {"hostname": S3, "service": "http://localhost:8080"},
+        {"service": "http_status:404"},
+    ]
+
+
+def test_demo_up_points_both_names_at_the_new_tunnel(sb: Sandbox) -> None:
+    _route_up(sb)
+
+    done = _demo(sb, "up", APP, S3, str(sb.root / "token"))
+
+    assert done.returncode == 0, done.stderr
+    made = [r["body"] for r in sb.api.requests() if r["method"] == "POST" and "dns" in r["path"]]
+    assert sorted(b["name"] for b in made) == [S3, APP]
+    assert all(b["content"] == "d-new.cfargotunnel.com" and b["proxied"] for b in made)
+
+
+def test_demo_up_writes_the_run_token_only_to_a_private_file(sb: Sandbox) -> None:
+    _route_up(sb)
+    token_file = sb.root / "token"
+
+    done = _demo(sb, "up", APP, S3, str(token_file))
+
+    assert done.returncode == 0, done.stderr
+    assert token_file.read_text().strip() == TUNNEL_TOKEN
+    assert token_file.stat().st_mode & 0o777 == 0o600
+    assert TUNNEL_TOKEN not in done.stdout + done.stderr
+    assert done.stdout.strip() == "d-new"
+    _no_token_in_argv(sb)
+
+
+def test_demo_down_deletes_every_demo_tunnel_and_no_other(sb: Sandbox) -> None:
+    sb.api.route(
+        "GET",
+        DEMO_TUNNELS_LIST,
+        ok(
+            [
+                {"id": "d-1", "name": "collabhub-demo-261210090000"},
+                {"id": "d-2", "name": "collabhub-demo-261210100000"},
+                {"id": "p-1", "name": "collabhub-preview-x-1"},
+                {"id": "o-1", "name": "someone-elses"},
+            ]
+        ),
+    )
+    sb.api.route("GET", f"{CNAMES}\\?", ok([]))
+    for tunnel in ("d-1", "d-2"):
+        sb.api.route("DELETE", f"{TUNNELS}/{tunnel}/connections$", ok({}))
+        sb.api.route("DELETE", f"{TUNNELS}/{tunnel}$", ok({}))
+
+    done = _demo(sb, "down", APP, S3)
+
+    assert done.returncode == 0, done.stderr
+    deleted = sb.api.calls("DELETE")
+    assert f"/accounts/{ACCT}/cfd_tunnel/d-1" in deleted
+    assert f"/accounts/{ACCT}/cfd_tunnel/d-2" in deleted
+    assert not [p for p in deleted if "p-1" in p or "o-1" in p]
+
+
+def test_demo_down_deletes_a_name_only_while_it_points_at_a_demo_tunnel(sb: Sandbox) -> None:
+    sb.api.route("GET", DEMO_TUNNELS_LIST, ok([{"id": "d-1", "name": "collabhub-demo-1"}]))
+    sb.api.route(
+        "GET",
+        f"{CNAMES}\\?.*name=demo\\.example",
+        ok([{"id": "r-app", "name": APP, "content": "d-1.cfargotunnel.com"}]),
+    )
+    sb.api.route(
+        "GET",
+        f"{CNAMES}\\?.*name=demo-s3",
+        ok([{"id": "r-s3", "name": S3, "content": "elsewhere.example.test"}]),
+    )
+    sb.api.route("DELETE", f"{CNAMES}/r-app$", ok({}))
+    sb.api.route("DELETE", f"{TUNNELS}/d-1/connections$", ok({}))
+    sb.api.route("DELETE", f"{TUNNELS}/d-1$", ok({}))
+
+    done = _demo(sb, "down", APP, S3)
+
+    assert done.returncode == 0, done.stderr
+    deleted = sb.api.calls("DELETE")
+    assert f"/zones/{ZONE}/dns_records/r-app" in deleted
+    assert f"/zones/{ZONE}/dns_records/r-s3" not in deleted
+
+
+@pytest.mark.parametrize(
+    "missing", ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_ZONE_ID"]
+)
+def test_demo_tunnel_without_its_settings_calls_nothing(sb: Sandbox, missing: str) -> None:
+    done = _demo(sb, "up", APP, S3, str(sb.root / "token"), **{missing: ""})
+
+    assert done.returncode != 0
+    assert missing in done.stderr
+    assert sb.api.requests() == []
+
+
+@pytest.mark.parametrize("bad", ["https://demo.example.test", "demo.example.test/x", ""])
+def test_demo_tunnel_refuses_a_name_that_is_not_a_hostname(sb: Sandbox, bad: str) -> None:
+    done = _demo(sb, "up", bad, S3, str(sb.root / "token"))
+
+    assert done.returncode != 0
+    assert sb.api.requests() == []

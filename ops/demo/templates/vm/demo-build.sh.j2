@@ -1,0 +1,111 @@
+#!/bin/bash
+# The demo VM's first boot, run once by cloud-init: install, start the tunnel, clone
+# {{ demo_ref }}, build its images or pull a release's, deploy in demo mode, lock the box.
+#
+# Only step names and the result reach the serial console, which the host logs; the
+# detail stays in /var/log/demo-build.log, inside the VM. Credentials are made here and
+# never leave it.
+set -euo pipefail
+
+console() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >/dev/ttyS0; }
+step() { console "DEMO-BUILD step $*"; }
+trap 'console "DEMO-BUILD-FAILED at line $LINENO"' ERR
+exec >>/var/log/demo-build.log 2>&1
+export DEBIAN_FRONTEND=noninteractive HOME=/root
+
+step packages
+apt-get update -q
+apt-get install -y -q ca-certificates curl git jq openssl apache2-utils docker.io docker-buildx
+systemctl enable --now docker
+# Updates come from rebuilding, and a sealed VM can't reach a mirror anyway.
+systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service || true
+
+step tools
+fetch() { # URL SHA256 FILE
+    curl -fsSL -o "$3" "$1"
+    printf '%s  %s\n' "$2" "$3" | sha256sum -c --quiet -
+}
+fetch https://github.com/k3d-io/k3d/releases/download/{{ demo_tools.k3d.version }}/k3d-linux-amd64 \
+    {{ demo_tools.k3d.sha256 }} /usr/local/bin/k3d
+fetch https://dl.k8s.io/release/{{ demo_tools.kubectl.version }}/bin/linux/amd64/kubectl \
+    {{ demo_tools.kubectl.sha256 }} /usr/local/bin/kubectl
+fetch https://github.com/cloudflare/cloudflared/releases/download/{{ demo_tools.cloudflared.version }}/cloudflared-linux-amd64 \
+    {{ demo_tools.cloudflared.sha256 }} /usr/local/bin/cloudflared
+fetch https://get.helm.sh/helm-{{ demo_tools.helm.version }}-linux-amd64.tar.gz \
+    {{ demo_tools.helm.sha256 }} /tmp/helm.tar.gz
+tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components=1 linux-amd64/helm
+rm -f /tmp/helm.tar.gz
+chmod 0755 /usr/local/bin/k3d /usr/local/bin/kubectl /usr/local/bin/cloudflared /usr/local/bin/helm
+
+step tunnel
+# Before the deploy: deploy.sh checks the app answers on its public origin.
+install -d -m 0700 /etc/cloudflared
+install -m 0600 /dev/null /etc/cloudflared/demo.env
+printf 'TUNNEL_TOKEN=%s\n' "$(cat /var/lib/demo/tunnel-token)" >/etc/cloudflared/demo.env
+shred -u /var/lib/demo/tunnel-token
+# cloud-init keeps its own copies of the user-data, which carried the token.
+find /var/lib/cloud -name 'user-data.txt*' -exec shred -u {} +
+systemctl daemon-reload
+systemctl enable --now demo-tunnel.service
+
+step clone {{ demo_ref }}
+git clone -q --depth 1 --branch {{ demo_ref }} {{ demo_repo_url }} /opt/collabhub
+cd /opt/collabhub
+
+step credentials
+# The k3d values' credentials are in a public repo, so every one is replaced.
+hex() { openssl rand -hex "$1"; }
+dex_hash="$(printf '%s\n' "$(hex 24)" | htpasswd -niBC 10 "" | tr -d ':\n')"
+creds=(
+    --set-string "postgres.password=$(hex 24)"
+    --set-string "garage.adminToken=$(hex 32)"
+    --set-string "garage.rpcSecret=$(hex 32)"
+    --set-string "garage.accessKeyId=GK$(hex 12)"
+    --set-string "garage.secretAccessKey=$(hex 32)"
+    --set-string "dex.clientSecret=$(hex 24)"
+    --set-string "dex.passwordHash=$dex_hash"
+    --set-string "workerClientSecret=$(hex 24)"
+    --set-string "messagingClientSecret=$(hex 24)"
+    --set-string "demoClientSecret=$(hex 24)"
+)
+
+export KUBE_CONTEXT=k3d-collabhub NAMESPACE={{ demo_namespace }} DEMO_MODE=1 \
+    APP_ORIGIN=https://{{ demo_hostname }} OBJECT_STORE_ORIGIN=https://{{ demo_s3_hostname }}
+step cluster
+scripts/deploy.sh cluster
+{% if demo_image_registry %}
+# A release's images, built once by the repo's release workflow: pulled, not built here.
+export IMAGE_REGISTRY={{ demo_image_registry }} IMAGE_TAG={{ demo_ref }}
+step images from {{ demo_image_registry }} at {{ demo_ref }}
+{% else %}
+step images
+scripts/build.sh --push
+{% endif %}
+step infra
+# Steps, not `up`: `up` doesn't build, and arguments after -- would reach both charts.
+scripts/deploy.sh infra -- "${creds[@]}"
+unset creds dex_hash
+step app
+scripts/deploy.sh app
+
+step waiting for the demo
+ready=false
+for _ in $(seq 1 90); do
+    if curl -fsS -m 5 -H 'Host: {{ demo_hostname }}' http://127.0.0.1:8080/api/v1/auth/config |
+        jq -e '.demoMode == true and .cycleId != null' >/dev/null 2>&1; then
+        ready=true
+        break
+    fi
+    sleep 10
+done
+[ "$ready" = true ]
+
+step lock
+apt-get purge -y -q openssh-server
+for user in $(awk -F: '$2 !~ /^[!*]/ { print $1 }' /etc/shadow); do passwd -l "$user"; done
+touch /etc/cloud/cloud-init.disabled
+systemctl enable demo-probe.service demo-probe.timer demo-status.timer
+systemctl start demo-status.timer demo-probe.timer
+
+/usr/local/sbin/demo-probe
+console "DEMO-BUILD-DONE {{ demo_ref }}"

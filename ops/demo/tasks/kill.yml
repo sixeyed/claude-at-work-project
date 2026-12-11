@@ -1,0 +1,33 @@
+# The VM gone, its disks gone, its tunnel and names gone, the guard sealed. Every step
+# runs even when an earlier one finds nothing to do.
+- name: Seal the guard first
+  ansible.builtin.command: /usr/local/sbin/demo-guard sealed
+  changed_when: false
+
+- name: Stop and remove the VM
+  ansible.builtin.shell: |
+    virsh dominfo {{ demo_vm_name }} >/dev/null 2>&1 || exit 0
+    virsh destroy {{ demo_vm_name }} >/dev/null 2>&1 || true
+    virsh undefine {{ demo_vm_name }} --nvram >/dev/null 2>&1 || virsh undefine {{ demo_vm_name }}
+    echo removed
+  register: vm_removed
+  changed_when: "'removed' in vm_removed.stdout"
+
+- name: Its disk and seed
+  ansible.builtin.file:
+    path: "{{ demo_disk_dir }}"
+    state: absent
+
+- name: An empty place for the next one
+  ansible.builtin.file:
+    path: "{{ demo_disk_dir }}"
+    state: directory
+    mode: "0711"
+
+- name: Every demo tunnel, and the names while they point at one
+  delegate_to: localhost
+  become: false
+  run_once: true
+  ansible.builtin.command:
+    argv: ["{{ playbook_dir }}/../../scripts/demo-tunnel.sh", down, "{{ demo_hostname }}", "{{ demo_s3_hostname }}"]
+  changed_when: true

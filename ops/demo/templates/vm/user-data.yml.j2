@@ -1,0 +1,90 @@
+#cloud-config
+# The demo VM's first boot. Holds the tunnel's run token, so the host keeps this file
+# only until the seed image is made, and the seed image only until the build is done.
+hostname: {{ demo_vm_name }}
+# No users, no keys, no passwords: nobody logs in to this VM.
+users: []
+disable_root: true
+ssh_pwauth: false
+package_update: false
+
+write_files:
+  - path: /var/lib/demo/tunnel-token
+    permissions: "0600"
+    content: {{ demo_tunnel_token | to_json }}
+  - path: /usr/local/sbin/demo-build
+    permissions: "0755"
+    content: |
+      {{ lookup('template', 'vm/demo-build.sh.j2') | indent(6) }}
+  - path: /usr/local/sbin/demo-probe
+    permissions: "0755"
+    content: |
+      {{ lookup('template', 'vm/demo-probe.sh.j2') | indent(6) }}
+  - path: /usr/local/sbin/demo-status
+    permissions: "0755"
+    content: |
+      {{ lookup('template', 'vm/demo-status.sh.j2') | indent(6) }}
+  - path: /etc/systemd/timesyncd.conf.d/demo.conf
+    content: |
+      [Time]
+      NTP={{ demo_ntp | join(' ') }}
+      FallbackNTP=
+  - path: /etc/systemd/system/demo-tunnel.service
+    content: |
+      [Unit]
+      Description=The demo's Cloudflare tunnel
+      After=network-online.target docker.service
+      Wants=network-online.target
+
+      [Service]
+      EnvironmentFile=/etc/cloudflared/demo.env
+      ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run
+      Restart=always
+      RestartSec=5
+      DynamicUser=yes
+      NoNewPrivileges=yes
+      ProtectSystem=strict
+      ProtectHome=yes
+
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/systemd/system/demo-probe.service
+    content: |
+      [Unit]
+      Description=What the demo VM can reach, to the console
+      After=demo-tunnel.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/demo-probe
+
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/systemd/system/demo-probe.timer
+    content: |
+      [Timer]
+      OnBootSec=1h
+      OnUnitActiveSec=1h
+
+      [Install]
+      WantedBy=timers.target
+  - path: /etc/systemd/system/demo-status.service
+    content: |
+      [Unit]
+      Description=The demo's status, to the console
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/demo-status
+  - path: /etc/systemd/system/demo-status.timer
+    content: |
+      [Timer]
+      OnBootSec=5min
+      OnUnitActiveSec=5min
+
+      [Install]
+      WantedBy=timers.target
+
+runcmd:
+  - [systemctl, restart, systemd-timesyncd]
+  - [/usr/local/sbin/demo-build]

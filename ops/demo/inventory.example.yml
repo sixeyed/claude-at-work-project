@@ -1,0 +1,30 @@
+# Copy to inventory.yml (gitignored) and fill in. Everything about a real lab goes there,
+# never in group_vars/all.yml or a playbook.
+#
+# Settings sit on the host, not under `vars:`: a playbook's group_vars/all.yml outranks an
+# inventory file's group vars, so a default there would win; host vars outrank it.
+all:
+  children:
+    demo_host:
+      hosts:
+        demo-host:
+          ansible_host: demo-host.example.lan
+          ansible_user: admin
+          # The public names. Both are proxied CNAMEs to the demo's tunnel.
+          demo_hostname: demo.example.com
+          demo_s3_hostname: demo-s3.example.com
+
+          # The release the VM runs: a `vX.Y.Z` tag, whose images the release workflow pushed
+          # to this registry (packages public). Leave the registry out to build the ref in the VM.
+          demo_ref: v0.1.0
+          demo_image_registry: ghcr.io/example-owner
+
+          # Only when the host is also a node of a Kubernetes cluster — the context is the
+          # controller's kubectl context for it.
+          # demo_k8s_context: home-cluster
+          # demo_k8s_node: demo-host
+          # demo_k8s_labels_to_remove: [example.org/ingress]
+          # demo_k8s_longhorn: true
+
+          # Anything else on the LAN the checks should prove unreachable, as host:port.
+          # demo_probe_extra_targets: ["nas.example.lan:445", "10.0.0.5:6443"]

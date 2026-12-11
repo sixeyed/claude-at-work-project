@@ -1,0 +1,17 @@
+#!/bin/bash
+# Every five minutes, one line to the serial console: the VM's only telemetry, and it
+# needs no network.
+#
+#   DEMO-STATUS pods=<running>/<all> cycle=<id> disk=<used>% mem=<used>%
+set -u
+export HOME=/root
+
+pods="$(kubectl --context k3d-collabhub -n {{ demo_namespace }} get pods --no-headers 2>/dev/null |
+    awk '{ n++ } $3 == "Running" { r++ } END { printf "%d/%d", r, n }')"
+cycle="$(curl -fsS -m 5 -H 'Host: {{ demo_hostname }}' http://127.0.0.1:8080/api/v1/auth/config 2>/dev/null |
+    jq -r '.cycleId // "none"' 2>/dev/null)"
+disk="$(df --output=pcent / | tail -n 1 | tr -dc '0-9')"
+mem="$(free | awk '/^Mem:/ { printf "%d", $3 * 100 / $2 }')"
+
+printf '%s DEMO-STATUS pods=%s cycle=%s disk=%s%% mem=%s%%\n' \
+    "$(date -u +%FT%TZ)" "${pods:-0/0}" "${cycle:-none}" "$disk" "$mem" >/dev/ttyS0

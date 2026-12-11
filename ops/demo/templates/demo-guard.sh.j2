@@ -1,0 +1,40 @@
+#!/bin/bash
+# demo-guard sealed|build|status — the demo VM's firewall phase, on the host.
+#
+#   sealed  DNS, NTP and Cloudflare's tunnel edge only. What every boot loads.
+#   build   the internet (80/443) too, for {{ demo_build_window_minutes }} minutes at most: a
+#           timer seals the VM when they are up, whether or not anyone is watching.
+#   status  the phase now, and the build window's timer if one is set.
+#
+# The LAN, the host and anything into the VM are blocked in both.
+set -euo pipefail
+
+dir={{ demo_state_dir }}/guard
+timer=demo-guard-window
+
+case "${1:-}" in
+sealed)
+    nft -f "$dir/sealed.nft"
+    echo sealed >"$dir/phase"
+    systemctl stop "$timer.timer" 2>/dev/null || true
+    ;;
+build)
+    systemctl stop "$timer.timer" 2>/dev/null || true
+    systemctl reset-failed "$timer.service" "$timer.timer" 2>/dev/null || true
+    # The timer first: if it cannot be set, the internet is never opened.
+    systemd-run --quiet --unit="$timer" --on-active={{ demo_build_window_minutes }}m \
+        /usr/local/sbin/demo-guard sealed
+    nft -f "$dir/build.nft"
+    echo build >"$dir/phase"
+    ;;
+status)
+    printf 'phase=%s\n' "$(cat "$dir/phase" 2>/dev/null || echo none)"
+    if systemctl is-active --quiet "$timer.timer"; then
+        printf 'seals=%s\n' "$(systemctl show -P NextElapseUSecRealtime "$timer.timer")"
+    fi
+    ;;
+*)
+    echo "usage: demo-guard sealed|build|status" >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,72 @@
+# Defaults for the public demo environment (docs/plans/ch10/06-demo-environment-design.md).
+#
+# Nothing private lives here. The host, its cluster, the domain and anything else about a
+# real lab go in inventory.yml, copied from inventory.example.yml and never committed.
+
+# --- the VM ------------------------------------------------------------------------
+demo_vm_name: collabhub-demo
+demo_vm_vcpus: 4
+demo_vm_memory_mb: 10240
+demo_vm_disk_gb: 60
+demo_image_url: https://cloud-images.ubuntu.com/releases/resolute/release/ubuntu-26.04-server-cloudimg-amd64.img
+demo_image_checksum: sha256:https://cloud-images.ubuntu.com/releases/resolute/release/SHA256SUMS
+
+# --- the VM's network, on the host ---------------------------------------------------
+demo_network: demo-isolated
+demo_bridge: virbr-demo
+# A /24 nothing on the LAN uses. The VM is .10, the host's side of the bridge .1.
+demo_subnet_prefix: 192.168.250
+
+# Never reachable from the VM, in either phase.
+demo_private_v4:
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+  - 169.254.0.0/16
+  - 100.64.0.0/10
+  - 224.0.0.0/4
+  - 240.0.0.0/4
+demo_dns: [1.1.1.1, 1.0.0.1]
+demo_ntp: [162.159.200.1, 162.159.200.123] # time.cloudflare.com
+# Cloudflare's tunnel edge (region1/region2.v2.argotunnel.com), port 7844 tcp and udp:
+# all a sealed VM can reach besides DNS and NTP. Check against Cloudflare's published
+# list for tunnel firewalls when it changes.
+demo_tunnel_edge: [198.41.192.0/24, 198.41.200.0/24]
+
+# How long the build phase may stay open before the host seals the VM regardless.
+demo_build_window_minutes: 60
+
+# --- what the VM builds --------------------------------------------------------------
+demo_repo_url: https://github.com/sixeyed/claude-at-work-project.git
+demo_ref: main # a tag, for a real build
+# Where a release's images are, as `IMAGE_REGISTRY` (e.g. ghcr.io/<owner>): set, the VM pulls
+# demo_ref's images from it rather than building them, so demo_ref must be a release tag whose
+# packages are public. Empty: the VM builds demo_ref itself.
+demo_image_registry: ""
+demo_namespace: collabhub-demo
+demo_tools:
+  k3d: { version: v5.9.0, sha256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0 }
+  kubectl: { version: v1.34.1, sha256: 7721f265e18709862655affba5343e85e1980639395d5754473dafaadcaa69e3 }
+  helm: { version: v3.19.0, sha256: a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496 }
+  cloudflared: { version: 2026.9.3, sha256: 77e26d8d900e0b8469f416239d14b5f296525fdf79fee6f511ef55609e3fbac2 }
+
+# --- the host's own paths ------------------------------------------------------------
+demo_state_dir: /var/lib/demo
+# The VM's disk and seed: under libvirt's own directory, where QEMU may read them.
+demo_disk_dir: /var/lib/libvirt/images/demo
+# The serial console, where libvirt's AppArmor profile lets QEMU write.
+demo_console_log: "/var/log/libvirt/qemu/{{ demo_vm_name }}-console.log"
+
+# --- optional: the host is also a Kubernetes node ------------------------------------
+# Empty context: host.yml leaves any cluster alone.
+demo_k8s_context: ""
+demo_k8s_node: ""
+# Node labels whose DaemonSets must leave the host (cordoning does not move DaemonSets).
+demo_k8s_labels_to_remove: []
+# Turn off Longhorn scheduling on the node and wait for its replicas to move first.
+demo_k8s_longhorn: false
+
+# --- the checks ----------------------------------------------------------------------
+# host:port the VM must never reach, on top of the host itself and its gateway, which
+# come from facts.
+demo_probe_extra_targets: []
