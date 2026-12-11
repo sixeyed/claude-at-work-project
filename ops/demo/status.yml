@@ -1,0 +1,42 @@
+# How the demo is doing, from outside: the guard's phase, the VM's state, its last
+# status and probe lines from the console, and the public URL.
+#
+#   ansible-playbook status.yml
+- name: Demo status
+  hosts: demo_host
+  become: true
+  gather_facts: false
+  tasks:
+    - name: The guard
+      ansible.builtin.command: /usr/local/sbin/demo-guard status
+      register: guard
+      changed_when: false
+
+    - name: The VM
+      ansible.builtin.command: virsh domstate {{ demo_vm_name }}
+      register: domstate
+      changed_when: false
+      failed_when: false
+
+    - name: The console's last word
+      ansible.builtin.shell: grep -aoE 'DEMO-(STATUS|PROBE|BUILD)[^[:cntrl:]]*' {{ demo_console_log }} | tail -n 6
+      register: console
+      changed_when: false
+      failed_when: false
+
+    - name: The public URL
+      delegate_to: localhost
+      become: false
+      ansible.builtin.uri:
+        url: "https://{{ demo_hostname }}/api/v1/auth/config"
+        return_content: true
+      register: public_config
+      failed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          guard: "{{ guard.stdout_lines }}"
+          vm: "{{ domstate.stdout | default(domstate.stderr) }}"
+          console: "{{ console.stdout_lines }}"
+          public: "{{ public_config.json | default(public_config.msg | default('no answer')) }}"

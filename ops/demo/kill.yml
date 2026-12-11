@@ -1,0 +1,19 @@
+# Take the demo down now: the VM and its disks, its tunnel and both names. Needs the
+# Cloudflare settings in the environment, as build.yml does.
+#
+#   ansible-playbook kill.yml
+- name: Kill the demo
+  hosts: demo_host
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Settings
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'CLOUDFLARE_API_TOKEN') | length > 0
+          - lookup('ansible.builtin.env', 'CLOUDFLARE_ACCOUNT_ID') | length > 0
+          - lookup('ansible.builtin.env', 'CLOUDFLARE_ZONE_ID') | length > 0
+        fail_msg: set the Cloudflare settings in the environment
+
+    - name: Kill
+      ansible.builtin.include_tasks: tasks/kill.yml

@@ -1,0 +1,13 @@
+<network>
+  <name>{{ demo_network }}</name>
+  <forward mode='nat'/>
+  <bridge name='{{ demo_bridge }}' stp='on' delay='0'/>
+  <!-- No DNS from the host: the VM is told to use public resolvers. -->
+  <dns enable='no'/>
+  <ip address='{{ demo_subnet_prefix }}.1' netmask='255.255.255.0'>
+    <dhcp>
+      <range start='{{ demo_subnet_prefix }}.10' end='{{ demo_subnet_prefix }}.10'/>
+    </dhcp>
+  </ip>
+  <!-- No <ip family='ipv6'>: the VM gets no IPv6. -->
+</network>

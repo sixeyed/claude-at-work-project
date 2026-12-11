@@ -1,0 +1,32 @@
+#!/bin/bash
+# One line to the serial console: what this VM can reach. Run at the end of the build,
+# at every boot and hourly. The host's playbook reads the line and decides; the VM
+# doesn't know which phase it is in.
+#
+#   DEMO-PROBE <host:port>=blocked|OPEN ... internet=blocked|OPEN tunnel=up|down
+set -u
+
+reach() { timeout 4 bash -c ">/dev/tcp/$1/$2" 2>/dev/null; }
+
+# The tunnel gets two minutes to connect after a boot.
+tunnel=down
+for _ in $(seq 1 24); do
+    if curl -fsS -m 3 -o /dev/null http://127.0.0.1:20241/ready; then
+        tunnel=up
+        break
+    fi
+    sleep 5
+done
+
+line=""
+for target in {{ demo_probe_targets | join(' ') }}; do
+    if reach "${target%:*}" "${target##*:}"; then
+        line="$line $target=OPEN"
+    else
+        line="$line $target=blocked"
+    fi
+done
+if curl -fsS -m 8 -o /dev/null https://github.com; then internet=OPEN; else internet=blocked; fi
+
+printf '%s DEMO-PROBE%s internet=%s tunnel=%s\n' "$(date -u +%FT%TZ)" "$line" "$internet" "$tunnel" \
+    >/dev/ttyS0

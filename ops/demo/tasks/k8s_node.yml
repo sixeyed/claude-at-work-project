@@ -1,0 +1,42 @@
+# The host is also a node of a Kubernetes cluster: keep everything off it, but leave it a
+# member. Run on the controller, with its kubectl context for that cluster.
+- name: Longhorn — stop scheduling on the node and ask for its replicas to move
+  when: demo_k8s_longhorn | bool
+  ansible.builtin.command:
+    argv: [kubectl, --context, "{{ demo_k8s_context }}", -n, longhorn-system, patch,
+           nodes.longhorn.io, "{{ demo_k8s_node }}", --type, merge,
+           -p, '{"spec":{"allowScheduling":false,"evictionRequested":true}}']
+  register: longhorn_patch
+  changed_when: "'no change' not in longhorn_patch.stdout"
+
+- name: Longhorn — wait until no replica lives on the node
+  when: demo_k8s_longhorn | bool
+  ansible.builtin.command:
+    argv: [kubectl, --context, "{{ demo_k8s_context }}", -n, longhorn-system, get,
+           replicas.longhorn.io, -o, "jsonpath={.items[*].spec.nodeID}"]
+  register: replica_nodes
+  until: demo_k8s_node not in replica_nodes.stdout.split()
+  retries: 60
+  delay: 30
+  changed_when: false
+
+- name: Cordon the node
+  ansible.builtin.command:
+    argv: [kubectl, --context, "{{ demo_k8s_context }}", cordon, "{{ demo_k8s_node }}"]
+  register: cordon
+  changed_when: "'already cordoned' not in cordon.stdout"
+
+- name: Drain the node (DaemonSets stay until their labels go)
+  ansible.builtin.command:
+    argv: [kubectl, --context, "{{ demo_k8s_context }}", drain, "{{ demo_k8s_node }}",
+           --ignore-daemonsets, --delete-emptydir-data, --timeout=10m]
+  register: drain
+  changed_when: "'evicting' in drain.stdout or 'evicted' in drain.stdout"
+
+- name: Remove the labels that bring DaemonSets to the node
+  loop: "{{ demo_k8s_labels_to_remove }}"
+  ansible.builtin.command:
+    argv: [kubectl, --context, "{{ demo_k8s_context }}", label, node, "{{ demo_k8s_node }}",
+           "{{ item }}-"]
+  register: unlabel
+  changed_when: "'unlabeled' in unlabel.stdout"

@@ -112,3 +112,6 @@ logs/
 # repo: the generator and the validator read it.
 tools/seed/story/*
 !tools/seed/story/style.yaml
+
+# The demo environment: a real lab's names and addresses (ops/demo/inventory.example.yml)
+ops/demo/inventory.yml

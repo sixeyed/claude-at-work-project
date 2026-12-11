@@ -1,0 +1,16 @@
+[Unit]
+Description=The demo VM's firewall, sealed (ops/demo)
+DefaultDependencies=no
+Wants=network-pre.target
+After=local-fs.target
+Before=network-pre.target libvirtd.service virtnetworkd.service virtqemud.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/demo-guard sealed
+
+[Install]
+WantedBy=multi-user.target
+# libvirt never starts without it: if the guard cannot load, neither can the VM.
+RequiredBy=libvirtd.service virtnetworkd.service virtqemud.service
