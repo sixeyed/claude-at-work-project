@@ -217,7 +217,12 @@
             url: "https://{{ demo_hostname }}/api/v1/auth/config"
             return_content: true
           register: public_config
-          until: public_config.status == 200 and public_config.json.demoMode and public_config.json.cycleId
+          # Each part a boolean: a cycle id still null (a reset under way after the reboot) must
+          # mean "not yet", not a conditional Ansible refuses.
+          until: >-
+            public_config.status == 200
+            and (public_config.json.demoMode | default(false) | bool)
+            and ((public_config.json.cycleId | default('', true)) | length > 0)
           retries: 40
           delay: 15
 
