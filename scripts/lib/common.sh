@@ -9,7 +9,9 @@
 #                   `deploy.sh cluster` creates. Set it empty for bare
 #                   `collabhub/<component>` names.
 #   IMAGE_TAG       default: the short commit SHA, plus `-dirty` when the
-#                   worktree has uncommitted changes. Never `latest`.
+#                   worktree has uncommitted changes. Never `latest`. A release
+#                   is its `vX.Y.Z` tag (.github/workflows/release.yml). The SPA
+#                   shows it at the foot of the sidebar.
 #   KUBE_CONTEXT    default: the k3d cluster's context. Nothing here falls back
 #                   to kubectl's current context, which might be a real cluster.
 #   DEPLOY_ENV      default: k3d. Selects charts/*/values-$DEPLOY_ENV.yaml.
@@ -55,6 +57,9 @@ OBJECT_STORE_ORIGIN="${OBJECT_STORE_ORIGIN:-}"
 # The cluster add-on charts/collabhub's Worker pools scale with. Keep in step with
 # the KEDA entry in docs/platform/versions.md.
 KEDA_VERSION=2.20.2
+
+# The repo every image is built from, as its `org.opencontainers.image.source` label.
+IMAGE_SOURCE=https://github.com/sixeyed/claude-at-work-project
 
 # `-` not `:-` so an explicitly empty registry stays empty.
 IMAGE_REGISTRY="${IMAGE_REGISTRY-localhost:5500}"

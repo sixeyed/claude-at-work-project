@@ -1,0 +1,40 @@
+# A release: pushing a `vX.Y.Z` tag builds every image once — the six components and the demo's
+# replay — and pushes them to ghcr.io at that tag, with the same `scripts/build.sh` a developer
+# runs. A deploy then pins the tag (`IMAGE_REGISTRY=ghcr.io/<owner> IMAGE_TAG=vX.Y.Z`); the
+# public demo's `demo_image_registry` does, and pulls instead of building.
+#
+# Packages a workflow creates on ghcr.io start private, and no API makes them public: after the
+# first release, each package's visibility is set to public once, by hand, so the sealed demo VM
+# can pull without a credential.
+name: release
+run-name: "release ${{ github.ref_name }}"
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Build and push every image at the tag
+        env:
+          IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          IMAGE_TAG: ${{ github.ref_name }}
+          # A bare build adds the demo's image in demo mode; it bakes in the seed package, a
+          # release download that `gh` makes with this token.
+          DEMO_MODE: "1"
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/build.sh --push

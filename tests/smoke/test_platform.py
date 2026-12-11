@@ -86,6 +86,36 @@ def test_the_demo_opens_as_the_viewer(
         context.close()
 
 
+@pytest.mark.parametrize(
+    ("viewport", "phone"),
+    [({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)],
+    ids=["desktop", "phone"],
+)
+def test_the_demo_shows_the_last_message_in_full(
+    browser: Browser,
+    origin: str,
+    shot: Shot,
+    demo_mode: bool,
+    viewport: dict[str, int],
+    phone: bool,
+) -> None:
+    """The demo banner shares the main pane with the channel, so the channel must take only the
+    height left under it: scrolled to its end, the message list ends inside the window."""
+    if not demo_mode:
+        pytest.skip("not a demo deploy")
+    context = browser.new_context(viewport=viewport, has_touch=phone)
+    page = context.new_page()
+    try:
+        chat = ChatPage(page, origin, touch=phone, phone=phone)
+        chat.open()
+        assert chat.demo_banner_visible()
+        overhang = chat.message_list_overhang()
+        shot(page, f"demo-last-message-{'phone' if phone else 'desktop'}")
+        assert overhang == 0, f"the message list ends {overhang:.0f}px below the window"
+    finally:
+        context.close()
+
+
 def test_a_viewer_cannot_post(api: APIRequestContext, demo_mode: bool, run_id: str) -> None:
     """Demo mode, Req 6: the viewer's token reads `#general` and its post is a 403."""
     if not demo_mode:
