@@ -86,7 +86,14 @@ step infra
 scripts/deploy.sh infra -- "${creds[@]}"
 unset creds dex_hash
 step app
+{% if demo_image_registry %}
+# A release tag never changes, so its images are pulled once. The k3d values say Always, which
+# suits a rebuilt `-dirty` tag in the VM's own registry; for a release on a public registry, it
+# would make every pod pull again after a reboot under seal, when the registry is out of reach.
+scripts/deploy.sh app -- --set-string imagePullPolicy=IfNotPresent
+{% else %}
 scripts/deploy.sh app
+{% endif %}
 
 step waiting for the demo
 ready=false
