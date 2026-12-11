@@ -1,20 +1,44 @@
 #!/bin/bash
-# demo-guard sealed|build|status — the demo VM's firewall phase, on the host.
+# demo-guard sealed|build|status|check — the demo VM's containment, on the host.
 #
-#   sealed  DNS, NTP and Cloudflare's tunnel edge only. What every boot loads.
+#   sealed  DNS, NTP and Cloudflare's tunnel edge only. What every boot loads. Cuts every
+#           connection the VM already has, so nothing opened in the build outlives it.
 #   build   the internet (80/443) too, for {{ demo_build_window_minutes }} minutes at most: a
 #           timer seals the VM when they are up, whether or not anyone is watching.
-#   status  the phase now, and the build window's timer if one is set.
+#   status  the phase now, the build window's timer if one is set, and what the guard dropped.
+#   check   destroys the VM if either layer is gone. demo-guard-watch.timer runs it.
 #
-# The LAN, the host and anything into the VM are blocked in both.
+# Two layers, in both phases: nftables (table inet demo_guard), and routing rules that make
+# every blocked range unreachable from the VM's bridge, which no nftables flush touches. The
+# LAN, the host and anything into the VM are blocked in both.
 set -euo pipefail
 
 dir={{ demo_state_dir }}/guard
 timer=demo-guard-window
+bridge={{ demo_bridge }}
+vm={{ demo_subnet_prefix }}.10
+blocked=({{ (demo_private_v4 + demo_blocked_extra_v4) | join(' ') }})
+
+# A range is blocked in routing when a rule sends it from the bridge to `unreachable`. (`ip rule`
+# shows `iif <bridge> [detached]` while the bridge doesn't exist yet, as at boot.)
+routed() {
+    grep -F "to $2 iif $bridge" <<<"$1" | grep -q unreachable
+}
+
+routing() {
+    local rules range
+    rules="$(ip rule show)"
+    for range in "${blocked[@]}"; do
+        routed "$rules" "$range" || ip rule add priority 100 iif "$bridge" to "$range" unreachable
+    done
+}
 
 case "${1:-}" in
 sealed)
     nft -f "$dir/sealed.nft"
+    routing
+    # Swapping the table leaves conntrack's entries, and an established connection is allowed.
+    conntrack -D -s "$vm" >/dev/null 2>&1 || true
     echo sealed >"$dir/phase"
     systemctl stop "$timer.timer" 2>/dev/null || true
     ;;
@@ -24,6 +48,7 @@ build)
     # The timer first: if it cannot be set, the internet is never opened.
     systemd-run --quiet --unit="$timer" --on-active={{ demo_build_window_minutes }}m \
         /usr/local/sbin/demo-guard sealed
+    routing
     nft -f "$dir/build.nft"
     echo build >"$dir/phase"
     ;;
@@ -32,9 +57,32 @@ status)
     if systemctl is-active --quiet "$timer.timer"; then
         printf 'seals=%s\n' "$(systemctl show -P NextElapseUSecRealtime "$timer.timer")"
     fi
+    egress="$(nft list chain inet demo_guard egress 2>/dev/null || true)"
+    count() { awk "$1"' { for (i = 1; i < NF; i++) if ($i == "packets") print $(i + 1) }' <<<"$egress"; }
+    printf 'dropped=%s\n' "$(count '$1 == "counter" && $NF == "drop"')"
+    printf 'probe_dropped=%s\n' "$(count '/comment "probe"/')"
+    ;;
+check)
+    problem=""
+    if ! nft list table inet demo_guard >/dev/null 2>&1; then
+        problem="the guard's table is gone"
+    elif ! nft list chain inet demo_guard forward | grep -qF "ip daddr @private4 drop"; then
+        problem="the guard no longer blocks private addresses"
+    else
+        rules="$(ip rule show)"
+        for range in "${blocked[@]}"; do
+            routed "$rules" "$range" || { problem="no routing block for $range"; break; }
+        done
+    fi
+    if [ -n "$problem" ]; then
+        logger -p auth.crit -t demo-guard "$problem: destroying {{ demo_vm_name }}"
+        virsh destroy {{ demo_vm_name }} >/dev/null 2>&1 || true
+        echo "$problem" >&2
+        exit 1
+    fi
     ;;
 *)
-    echo "usage: demo-guard sealed|build|status" >&2
+    echo "usage: demo-guard sealed|build|status|check" >&2
     exit 2
     ;;
 esac

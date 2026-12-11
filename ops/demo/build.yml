@@ -134,13 +134,17 @@
               - --name={{ demo_vm_name }}
               - --memory={{ demo_vm_memory_mb }}
               - --vcpus={{ demo_vm_vcpus }}
-              - --cpu=host-passthrough
+              # The host's CPU, but no virtualisation extensions: the VM can't run VMs of its own.
+              - --cpu=host-passthrough,disable={{ 'svm' if 'AuthenticAMD' in ansible_processor else 'vmx' }}
               - --import
               - --disk=path={{ demo_disk }},format=qcow2,bus=virtio
               - --disk=path={{ demo_seed_iso }},device=cdrom
               - --network=network={{ demo_network }},model=virtio
               - --osinfo=detect=on,require=off
               - --graphics=none
+              # Nothing it doesn't need: every device is code in QEMU the VM can talk to.
+              - --controller=usb,model=none
+              - --memballoon=none
               - --serial=file,path={{ demo_console_log }}
               - --autostart
               - --noautoconsole
@@ -163,11 +167,17 @@
           ansible.builtin.command: /usr/local/sbin/demo-guard sealed
           changed_when: true
 
+        # Ejected now, and the drive itself gone from the definition: it takes effect when the VM
+        # is next powered on, below. (A CD drive can't be unplugged from a running VM.)
         - name: The seed and its token go
           ansible.builtin.shell: |
+            set -e
             drive="$(virsh domblklist {{ demo_vm_name }} --details | awk '$2 == "cdrom" { print $3 }')"
-            [ -z "$drive" ] || virsh change-media {{ demo_vm_name }} "$drive" --eject --config --live
-            virsh dumpxml --inactive {{ demo_vm_name }} | grep -q '{{ demo_seed_iso }}' && exit 1
+            if [ -n "$drive" ]; then
+              virsh change-media {{ demo_vm_name }} "$drive" --eject --live
+              virsh detach-disk {{ demo_vm_name }} "$drive" --config
+            fi
+            if virsh dumpxml --inactive {{ demo_vm_name }} | grep -q "device='cdrom'"; then exit 1; fi
             shred -u {{ demo_seed_iso }}
           changed_when: true
 
@@ -183,19 +193,34 @@
               - "'tunnel=up' in build_probe.stdout"
             fail_msg: "{{ build_probe.stdout }}"
 
-        - name: Where the console log ends before the reboot
-          ansible.builtin.command: wc -l {{ demo_console_log }}
-          register: before_reboot
+        - name: When the restart begins
+          ansible.builtin.command: date -u +%FT%TZ
+          register: restart_at
           changed_when: false
 
-        - name: Reboot under seal
-          ansible.builtin.command: virsh reboot {{ demo_vm_name }}
+        # Off and on, not a reboot: a reboot keeps the QEMU process, and with it the seed drive.
+        - name: Restart under seal
+          ansible.builtin.shell: |
+            virsh shutdown {{ demo_vm_name }}
+            for _ in $(seq 1 60); do
+              virsh domstate {{ demo_vm_name }} | grep -q 'shut off' && break
+              sleep 5
+            done
+            virsh domstate {{ demo_vm_name }} | grep -q 'shut off' || virsh destroy {{ demo_vm_name }}
+            virsh start {{ demo_vm_name }}
           changed_when: true
 
-        - name: Wait for the probe after the reboot
+        - name: No seed drive left
+          ansible.builtin.shell: virsh domblklist {{ demo_vm_name }} --details | awk '$2 == "cdrom"'
+          register: cdrom_left
+          changed_when: false
+          failed_when: cdrom_left.stdout | length > 0
+
+        # By the probe's own timestamp: QEMU starts the console log afresh when it starts.
+        - name: Wait for the probe after the restart
           ansible.builtin.shell: >-
-            tail -n +{{ (before_reboot.stdout.split()[0] | int) + 1 }} {{ demo_console_log }}
-            | grep -aoE 'DEMO-PROBE[^[:cntrl:]]*' | tail -n 1 || true
+            grep -aoE '[0-9-]{10}T[0-9:]{8}Z DEMO-PROBE[^[:cntrl:]]*' {{ demo_console_log }}
+            | awk -v since={{ restart_at.stdout }} '$1 >= since' | tail -n 1 || true
           register: sealed_probe
           until: sealed_probe.stdout | length > 0
           retries: 40
@@ -217,7 +242,7 @@
             url: "https://{{ demo_hostname }}/api/v1/auth/config"
             return_content: true
           register: public_config
-          # Each part a boolean: a cycle id still null (a reset under way after the reboot) must
+          # Each part a boolean: a cycle id still null (a reset under way after the restart) must
           # mean "not yet", not a conditional Ansible refuses.
           until: >-
             public_config.status == 200

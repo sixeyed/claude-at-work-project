@@ -23,6 +23,8 @@ dependencies = [
     "asyncpg>=0.30",
     "uvicorn>=0.32",
     "pyjwt[crypto]>=2.9",
+    # Renders ops/demo's templates, as Ansible would, for their unit tests.
+    "jinja2>=3.1",
 ]
 
 # Loaded by every pytest run in the workspace, with no conftest import — which

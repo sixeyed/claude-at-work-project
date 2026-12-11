@@ -4,10 +4,8 @@
   <bridge name='{{ demo_bridge }}' stp='on' delay='0'/>
   <!-- No DNS from the host: the VM is told to use public resolvers. -->
   <dns enable='no'/>
-  <ip address='{{ demo_subnet_prefix }}.1' netmask='255.255.255.0'>
-    <dhcp>
-      <range start='{{ demo_subnet_prefix }}.10' end='{{ demo_subnet_prefix }}.10'/>
-    </dhcp>
-  </ip>
+  <!-- No DHCP: cloud-init fixes the VM's address, so a DHCP server would only be a process
+       on the host the VM could talk to. -->
+  <ip address='{{ demo_subnet_prefix }}.1' netmask='255.255.255.0'/>
   <!-- No <ip family='ipv6'>: the VM gets no IPv6. -->
 </network>

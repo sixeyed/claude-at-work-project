@@ -86,5 +86,7 @@ write_files:
       WantedBy=timers.target
 
 runcmd:
+  # Sealed, these can only fail, and every try is a drop on the host that would hide a real one.
+  - [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer, motd-news.timer]
   - [systemctl, restart, systemd-timesyncd]
   - [/usr/local/sbin/demo-build]

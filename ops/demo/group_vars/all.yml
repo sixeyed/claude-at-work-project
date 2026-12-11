@@ -26,6 +26,9 @@ demo_private_v4:
   - 100.64.0.0/10
   - 224.0.0.0/4
   - 240.0.0.0/4
+# More addresses the VM may never reach, in either phase: public ones of the lab's own, like
+# its WAN address, which "any address on 80/443" in the build phase would otherwise include.
+demo_blocked_extra_v4: []
 demo_dns: [1.1.1.1, 1.0.0.1]
 demo_ntp: [162.159.200.1, 162.159.200.123] # time.cloudflare.com
 # Cloudflare's tunnel edge (region1/region2.v2.argotunnel.com), port 7844 tcp and udp:
@@ -70,3 +73,7 @@ demo_k8s_longhorn: false
 # host:port the VM must never reach, on top of the host itself and its gateway, which
 # come from facts.
 demo_probe_extra_targets: []
+# host:port the probe tries for "the internet". Sealed, the guard drops it under a counter of
+# its own, so the probe's hourly try never reads as the VM reaching out.
+demo_probe_internet: "1.1.1.1:443"
+
