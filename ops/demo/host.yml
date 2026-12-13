@@ -43,6 +43,12 @@
 
     # networkd removes routing rules it didn't make whenever it reconfigures — the guard's second
     # layer among them — unless it is told they aren't its business.
+    - name: networkd's drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/networkd.conf.d
+        state: directory
+        mode: "0755"
+
     - name: networkd leaves the guard's routing rules alone
       ansible.builtin.copy:
         dest: /etc/systemd/networkd.conf.d/demo-guard.conf
