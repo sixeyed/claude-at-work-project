@@ -559,6 +559,16 @@ class ChatPage:
             }"""
         )
 
+    def main_pane_overscroll(self) -> float:
+        """How far, in px, the main pane itself scrolls — 0 when only the message list does.
+
+        Anything absolutely positioned inside the list (a reaction's screen-reader label) whose
+        containing block is outside the list escapes its clipping, and stretches the main pane
+        to the length of the whole history: scrolling it shows empty space past the end.
+        """
+        self._settle_messages()
+        return self.page.locator("main").evaluate("(el) => el.scrollHeight - el.clientHeight")
+
     def channel_error(self) -> str:
         """What the open channel is complaining about."""
         error = self.page.get_by_test_id("channel-error")

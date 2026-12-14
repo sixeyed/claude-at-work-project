@@ -236,7 +236,7 @@ export function ThreadPanel({
         <p className="p-4 text-sm text-ink-muted">Loading thread…</p>
       ) : (
         <>
-          <div className="max-h-48 shrink-0 overflow-y-auto border-b-2 border-ink">{row(root)}</div>
+          <div className="relative max-h-48 shrink-0 overflow-y-auto border-b-2 border-ink">{row(root)}</div>
 
           {jump.missing && (
             <p role="status" className="border-b-2 border-ink px-4 py-2 text-xs text-ink-muted">
@@ -251,7 +251,8 @@ export function ThreadPanel({
             role="log"
             aria-label="Replies"
             tabIndex={0}
-            className="min-h-0 flex-1 overflow-y-auto"
+            // `relative`, as in MessageList: it clips the reactions' absolute sr-only labels.
+            className="relative min-h-0 flex-1 overflow-y-auto"
           >
             {thread.isFetchingNextPage && (
               <p className="p-2 text-center text-xs text-ink-muted">Loading older replies…</p>
