@@ -56,7 +56,7 @@ anything looks wrong, it is destroyed and rebuilt from a tag, not investigated i
    demo runs exactly what was released and names it in the sidebar. With no registry set, the VM
    builds the images itself from the public repo at `demo_ref`, as first built.
 4. **The VM holds only a tunnel's run token**, never a Cloudflare API token. Cloudflare caches the
-   hashed SPA bundle and rate-limits `/auth/viewer`.
+   hashed SPA bundle (by default, no rule needed) and rate-limits `/auth/viewer`.
 5. **The firewall has two phases**: *build* (no LAN, internet open) then *sealed* (Cloudflare's
    tunnel edge, DNS and NTP only). That is how a locked-down VM gets its code: the lock is on the
    LAN from the start, and on the internet once the build is done.
@@ -116,7 +116,7 @@ Both phases:
 |---|---|
 | forward | any IPv6 to or from the VM's bridge: **drop** |
 | forward | into the VM, anything but a reply: **drop** |
-| forward | VM → `demo_private_v4` (RFC 1918, link-local, CGNAT, multicast, reserved) and `demo_blocked_extra_v4` (say, the lab's WAN address): **drop** |
+| forward | VM → `demo_private_v4` (RFC 1918, link-local, CGNAT, multicast, reserved) and `demo_blocked_extra_v4` (any other address the lab wants out of reach): **drop** |
 | input | VM → host: **drop**, all of it |
 | output | host → VM: **drop**, all of it |
 
@@ -135,7 +135,9 @@ The egress chain ends by dropping the probe's own try at the internet (`demo_pro
 under a counter of its own, then logging anything else it drops (rate-limited, `demo-guard: drop`
 in the kernel log) before counting it. `demo-guard status` prints both counts and `status.yml`
 the last logged drops: once the VM's own timers that need the internet are masked, a drop is
-the VM trying something it shouldn't.
+the VM trying something it shouldn't. **Open (2026-12-14):** the first hardened build, sealed,
+still logs a steady retry to a GitHub address on 443 (488 drops in its first hours). Blocked as it
+should be, but unexplained: until it is found and stopped, it is noise that hides a real drop.
 
 ### Hardening (2026-12-11)
 
@@ -155,8 +157,13 @@ From a security review of the running demo, on the assumption the VM is taken ov
   everything from the bridge.
 
 Accepted as they are: DNS and the tunnel itself as a channel out (the VM must have both); the
-tunnel's run token inside the VM (a new tunnel per build kills it); and the console log, which
-only the host's root reads.
+tunnel's run token inside the VM (a new tunnel per build kills it); the console log, which
+only the host's root reads; and **the lab's own WAN address in the build phase** (decided
+2026-12-14). Sealed, the VM can't reach it: it isn't on the allow-list. During a build, "any
+public address on 80 and 443" includes it, and so whatever the router forwards on those ports.
+That window is minutes long, runs only the VM's own cloud-init pulling a pinned release, and comes
+before the demo is public; and the address is dynamic, so a fixed `demo_blocked_extra_v4` entry
+would go stale. The setting stays for addresses that don't move.
 
 ## The VM — first boot
 
@@ -205,9 +212,10 @@ Run on the controller, with `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and
 
 A new tunnel per build means a token taken from a compromised VM dies with it.
 
-**Once, by hand in the dashboard** (zone settings the preview token can't write): a cache rule for
-the demo hostname's `/assets/*` (cache everything, long edge TTL) and a rate-limiting rule on
-`POST /auth/viewer`, per IP, 10-second window.
+**Once, by hand in the dashboard** (a zone setting the preview token can't write): a rate-limiting
+rule on `POST /auth/viewer` — 10 requests per 10 seconds per IP, then blocked for 10 seconds. Made
+and tested (the 11th request answers 429). No cache rule: the SPA serves `/assets/*` as `public,
+max-age=31536000, immutable`, which Cloudflare caches by default (`07-demo-load-test.md`).
 
 ## The playbooks — `ops/demo/`
 
@@ -235,15 +243,22 @@ demo checks skip sign-in); the rate limit answering 429; the 100-viewer load tes
 raised for the test's address, or it measures the limit); 24 hours sealed with a reset seen in
 `DEMO-STATUS`; and `kill.yml` leaving the hostname dead.
 
-## What this assumes — the first build checks it
+Done: the load test (2026-12-10, `07-demo-load-test.md`: no errors, p95 under 170 ms) and the
+429. Still to record: a full smoke run on the hardened build (its new overscroll check fails
+until a release carries the fix), 24 hours sealed with a reset, and `kill.yml`.
+
+## What this assumed — what the builds found
 
 - libvirt's NAT works on a host also running a k3s agent, and `demo_guard` sits beside k3s's and
   libvirt's tables without either flushing it (the host's own `nftables.service` stays disabled:
-  its config starts with `flush ruleset`).
-- A running cloudflared needs only the edge on 7844 (no `api.cloudflare.com` on 443). If it needs
-  more, add Cloudflare's published ranges on 443 only.
-- k3d's containers come back after a reboot, and nothing pulls an image after the build.
-- 10 GB is enough for a cycle's peak with 100 viewers (about 2.7 GB idle on k3d).
+  its config starts with `flush ruleset`). **Held** on the first build, while the host was still a
+  node; moot for the lab since it left its cluster.
+- A running cloudflared needs only the edge on 7844 (no `api.cloudflare.com` on 443). **Held:**
+  every sealed probe shows the tunnel up, and the demo answers through it.
+- k3d's containers come back after a reboot, and nothing pulls an image after the build. **Held
+  once the release was pinned** (#65): before that, an image pull after the reboot under seal failed.
+- 10 GB is enough for a cycle's peak with 100 viewers (about 2.7 GB idle on k3d). **Held:** 44 %
+  under the load test.
 
 ## Later
 
