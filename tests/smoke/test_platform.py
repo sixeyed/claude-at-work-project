@@ -116,6 +116,35 @@ def test_the_demo_shows_the_last_message_in_full(
         context.close()
 
 
+@pytest.mark.parametrize(
+    ("viewport", "phone"),
+    [({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)],
+    ids=["desktop", "phone"],
+)
+def test_the_demo_scrolls_no_further_than_its_messages(
+    browser: Browser,
+    origin: str,
+    shot: Shot,
+    demo_mode: bool,
+    viewport: dict[str, int],
+    phone: bool,
+) -> None:
+    """Only the message list scrolls: the main pane around it has nothing past the window. The
+    demo's seeded channels have reactions, whose labels once stretched it to the history's length."""
+    if not demo_mode:
+        pytest.skip("not a demo deploy")
+    context = browser.new_context(viewport=viewport, has_touch=phone)
+    page = context.new_page()
+    try:
+        chat = ChatPage(page, origin, touch=phone, phone=phone)
+        chat.open()
+        overscroll = chat.main_pane_overscroll()
+        shot(page, f"demo-overscroll-{'phone' if phone else 'desktop'}")
+        assert overscroll == 0, f"the main pane scrolls {overscroll:.0f}px past the window"
+    finally:
+        context.close()
+
+
 def test_a_viewer_cannot_post(api: APIRequestContext, demo_mode: bool, run_id: str) -> None:
     """Demo mode, Req 6: the viewer's token reads `#general` and its post is a 403."""
     if not demo_mode:

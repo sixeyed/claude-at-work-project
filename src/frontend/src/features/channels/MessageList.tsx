@@ -482,7 +482,10 @@ export function MessageList({
         data-testid="message-list"
         role="region"
         aria-label="Messages"
-        className="flex-1 overflow-y-auto px-(--gutter)"
+        // `relative` makes the list the containing block of what it holds: a reaction's
+        // sr-only label is `position: absolute`, and without it escapes the list's clipping
+        // and stretches the page by the history's height.
+        className="relative flex-1 overflow-y-auto px-(--gutter)"
         // Where focus goes when the row holding it goes away (a live delete).
         data-focus-fallback
         tabIndex={0}
